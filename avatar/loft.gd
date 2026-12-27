@@ -71,6 +71,10 @@ func finish(skinned: bool = true) -> ArrayMesh:
 	arrays[Mesh.ARRAY_VERTEX] = vertices
 	arrays[Mesh.ARRAY_NORMAL] = normals
 	arrays[Mesh.ARRAY_COLOR] = colors
+	var uv := PackedVector2Array()
+	for v in vertices:
+		uv.append(Vector2(v.x+.27*v.z,v.y+.15*v.z)*5.0)
+	arrays[Mesh.ARRAY_TEX_UV] = uv
 	arrays[Mesh.ARRAY_INDEX] = indices
 	if skinned:
 		arrays[Mesh.ARRAY_BONES] = bones

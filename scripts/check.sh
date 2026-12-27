@@ -15,6 +15,10 @@ run --script res://tests/run_tests.gd
 run --script res://tests/smoke_test.gd
 run --fixed-fps 60 --script res://tests/movement.gd
 run --fixed-fps 60 --script res://tests/rig.gd
+run --script res://tests/storage.gd
+run --fixed-fps 60 --script res://tests/sets.gd
+run --fixed-fps 60 --script res://tests/wardrobe.gd -- --wardrobe-test
+run --fixed-fps 60 --script res://tests/wardrobe.gd -- --wardrobe-test --reload
 run --fixed-fps 60 --script res://tests/routes.gd
 if [[ ${1:-} == apk ]]; then
   apk="$PWD/build/IslandLife.apk"

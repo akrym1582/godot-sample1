@@ -20,7 +20,10 @@ func restore(path: String = FILE) -> Dictionary:
 	var file := FileAccess.open(path,FileAccess.READ)
 	if file == null or file.get_length()>LIMIT:
 		return result
-	var data: Variant = JSON.parse_string(file.get_as_text())
+	var json := JSON.new()
+	if json.parse(file.get_as_text(),false)!=OK:
+		return result
+	var data: Variant = json.data
 	if not data is Dictionary or typeof(data.get("version")) not in [TYPE_INT,TYPE_FLOAT] or data.version!=1:
 		return result
 	var parts: Variant = data.get("parts")

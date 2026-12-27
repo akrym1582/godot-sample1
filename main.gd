@@ -9,6 +9,7 @@ var arm := SpringArm3D.new()
 var controls := preload("res://controls.gd").new()
 var distance := 5.4
 var moving := false
+var editor := preload("res://wardrobe/editor.gd").new()
 
 func _ready() -> void:
 	add_child(island)
@@ -46,6 +47,22 @@ func _ready() -> void:
 	panel.visibility_changed.connect(func() -> void:
 		controls.clear()
 		controls.visible = not panel.visible)
+	ui.add_child(editor)
+	if OS.has_feature("editor") and "--wardrobe-test" in OS.get_cmdline_user_args():
+		editor.path = "user://test-wardrobe.json"
+	model.wear(Traveler.catalog.restore(editor.path))
+	controls.wardrobe_requested.connect(func() -> void:
+		controls.clear()
+		controls.hide()
+		island.hide()
+		model.hide()
+		editor.start(model))
+	editor.finished.connect(func() -> void:
+		island.show()
+		model.show()
+		controls.show())
+	if OS.has_feature("avd"):
+		print("IslandLife restored ",model.look.Hair)
 	home()
 	print("IslandLife ready")
 	if OS.has_feature("avd"):
@@ -74,6 +91,8 @@ func update_zoom() -> void:
 	arm.spring_length = distance*(1.2 if controls.size.y > controls.size.x else 1.0)
 
 func _physics_process(delta: float) -> void:
+	if editor.visible:
+		return
 	var direction := Vector3(controls.stick.x,0,controls.stick.y).rotated(Vector3.UP,arm.rotation.y)
 	var speed := 8.0 if controls.dash_id >= 0 else 4.0
 	player.velocity.x = direction.x*speed
