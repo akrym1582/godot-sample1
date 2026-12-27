@@ -1,0 +1,19 @@
+[gd_resource type="Resource" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://wardrobe/catalog.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+models = {
+"Hair":["Ponytail","Bob","Twin buns","Long"],
+"Jacket":["Haori","Oracle","Ranger","Guard"],
+"Bottom":["Hakama","Leggings","Shinobi"],
+"Shoes":["Laced","Tabi","Greaves"],
+"Pin":["Camellia","Crescent","None"]
+}
+palettes = {
+"Hair dye":["181828","563528","90352c","c28856","edd7a1","cecfde","40386a","204b54"],
+"Skin":["ecb79c","f8d7bd","cd9069","a76348","674033"],
+"Eyes":["995337","397868","4c95bc","8059b0","d89c32","4a3b42"],
+"Fabric":["fff4de","d65645","679e94","344271","92537c","cd9141","363342","8bb3cf"]
+}
