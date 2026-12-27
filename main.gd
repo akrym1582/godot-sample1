@@ -131,7 +131,7 @@ func probe() -> void:
 	var safe := screen*Rect2(Vector2.ZERO,controls.size)
 	var hud := controls
 	var status := {
-		"frame":Engine.get_frames_drawn(),"size":[get_window().size.x,get_window().size.y],
+		"wall":player.is_on_wall(),"ms":controls.average_ms,"stats":controls.stats,"eco":controls.eco,"frame":Engine.get_frames_drawn(),"size":[get_window().size.x,get_window().size.y],
 		"safe":[safe.position.x,safe.position.y,safe.size.x,safe.size.y],
 		"pos":[player.position.x,player.position.y,player.position.z],
 		"camera":[arm.rotation.x,arm.rotation.y,distance],"length":arm.spring_length,
@@ -140,9 +140,13 @@ func probe() -> void:
 		"hair_vertices":model.detailed[model.get_node("Hair") as MeshInstance3D].surface_get_array_len(0),
 		"licenses":ui.get_node("Notices").visible
 	}
-	for key in ["walk","jump","license","view"]:
+	for key in ["walk","jump","license","view","tree","plaza","meter","detail"]:
 		var point: Vector2
 		match key:
+			"tree": point = hud.center()+Vector2(55,-55)
+			"plaza": point = Vector2(hud.size.x-108,50)
+			"meter": point = hud.STATS.get_center()
+			"detail": point = Vector2(hud.size.x-270,50)
 			"walk": point = hud.center()+Vector2.UP*54
 			"jump": point = hud.jump_center()
 			"license": point = Vector2(102,50)

@@ -5,6 +5,33 @@ signal zoom(delta: float)
 signal reset_requested
 signal quality_requested
 var eco := false
+var stats := false
+var average_ms := 0.
+var samples := 0
+var started := 0
+const STATS := Rect2(192,24,102,52)
+
+func reset_stats() -> void:
+	started = 0
+	samples = 0
+	average_ms = 0.
+	queue_redraw()
+
+func _process(_delta: float) -> void:
+	if not stats or not visible:
+		return
+	# Wall time includes GPU stalls, unlike the capped physics delta.
+	var now := Time.get_ticks_usec()
+	if started == 0:
+		started = now
+		return
+	samples += 1
+	if now-started>=2000000:
+		average_ms = (now-started)/1000./samples
+		samples = 0
+		started = now
+		queue_redraw()
+
 
 var stick := Vector2.ZERO
 var jump := false
@@ -22,6 +49,7 @@ func dash_center() -> Vector2:
 	return size-Vector2(207,83)
 
 func clear() -> void:
+	reset_stats()
 	stick_id = -1
 	dash_id = -1
 	stick = Vector2.ZERO
@@ -60,6 +88,9 @@ func _input(event: InputEvent) -> void:
 			jump = true
 		elif p.distance_to(dash_center()) <= 52 and dash_id < 0:
 			dash_id = id
+		elif STATS.has_point(p):
+			stats = not stats
+			reset_stats()
 		elif Rect2(size.x-348,24,150,52).has_point(p):
 			clear()
 			quality_requested.emit()
@@ -115,3 +146,11 @@ func _draw() -> void:
 	style.bg_color = Color("29445a")
 	draw_style_box(style,Rect2(size.x-348,24,150,52))
 	draw_string(ThemeDB.fallback_font,Vector2(size.x-348,57),("Detail: Low" if eco else "Detail: High"),HORIZONTAL_ALIGNMENT_CENTER,150,18)
+
+	draw_style_box(style,STATS)
+	draw_string(ThemeDB.fallback_font,Vector2(192,57),"Stats",HORIZONTAL_ALIGNMENT_CENTER,102,18)
+	if stats:
+		style.bg_color = Color("112635e0")
+		draw_style_box(style,Rect2(32,88,263,49))
+		var label := "%.1f fps   %.1f ms"%[1000./average_ms,average_ms] if average_ms>0 else "Sampling..."
+		draw_string(ThemeDB.fallback_font,Vector2(32,120),label,HORIZONTAL_ALIGNMENT_CENTER,263,19)

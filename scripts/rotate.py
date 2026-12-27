@@ -209,7 +209,22 @@ def run():
     print([r for r in adb("logcat","-d","--pid="+pid,"-v","raw").decode().splitlines()
            if "IslandLife profile" in r])
     shell("am","force-stop",pkg)
-    cold(landscape)
+    s = cold(landscape)
+    shell("input","motionevent","DOWN",*s["tree"])
+    def blocked(v):
+        x,_,z = v["pos"]
+        return v["stick"]>=0 and 3<x<3.55 and -3.55<z<-3 and v["wall"]
+    s = frame(landscape,blocked,"stick held against plaza tree")
+    shell("input","motionevent","UP",*s["tree"])
+    frame(landscape,idle,"released at tree")
+    tap(s,"plaza")
+    s = frame(landscape,lambda v: idle(v) and math.dist(v["pos"],[0,0,0])<.04,"return to plaza")
+    tap(s,"meter")
+    s = frame(landscape,lambda v: v["eco"] and v["stats"] and v["ms"]>0,"Low frame time")
+    tap(s,"detail")
+    s = frame(landscape,lambda v: not v["eco"] and v["ms"]>0,"High frame time")
+    tap(s,"meter")
+    frame(landscape,lambda v: not v["stats"],"meter hidden")
     check(shell("run-as",pkg,"cat","files/wardrobe.json")==old,"saved preference untouched")
 
 
