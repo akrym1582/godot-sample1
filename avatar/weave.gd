@@ -17,7 +17,7 @@ static func apply(mesh: ArrayMesh,kind: String) -> void:
 				if kind=="Face":
 					value = rng.randf_range(.963,1.0)
 				image.set_pixel(x,y,Color(value,value,value))
-				normal.set_pixel(x,y,Color(.5+warp*.145,.5+weft*.12,1))
+				normal.set_pixel(x,y,Color(.5+warp*.092,.5+weft*.073,1))
 		image.generate_mipmaps()
 		normal.generate_mipmaps()
 		tiles[kind] = [ImageTexture.create_from_image(image),ImageTexture.create_from_image(normal)]

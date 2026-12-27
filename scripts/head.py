@@ -40,6 +40,18 @@ blend=np.clip((4.91-Y)*2.4,0,1)
 P[:,2]+=blend*.022
 P[:,0]*=1-.44*blend
 P[:,2]=P[:,2]*(1-.23*blend)
+# Sculpt in metres, before normals, makeup and LOD construction.
+# Shorten lower facial third, round chin and taper the mandibular angle.
+ax = abs(P[:,0])
+front = np.clip((P[:,2] + .012)/.052,0,1)
+jaw = np.exp(-((P[:,1]-1.537)/.043)**2)
+P[:,0] *= 1-.108*jaw*front
+P[:,1] += .011*jaw*front
+P[:,2] += front*(.003*jaw-.004*np.exp(-((Y-5.46)/.18)**2-(x/.13)**2))
+# Expand orbital loop while keeping the tear duct and temples continuous.
+orbit = np.exp(-((x-.278)/.20)**4-((Y-5.79)/.15)**2)*front
+P[:,0] += .17*(x-.278)*.113*np.sign(X)*orbit
+P[:,1] += (.0018*np.clip((x-.278)/.14,-1,1)+.25*(P[:,1]-1.625))*orbit
 # Smooth per-vertex masks for lips, eyelids, cheek and ambient occlusion.
 lip=np.clip(1.45-((Y-5.159)/.103)**2-(x/.207)**3,0,1)*(Z>1.266)
 blush=np.exp(-((Y-5.56)/.15)**2-((x-.377)/.19)**2)*(Z>1.01)

@@ -39,6 +39,25 @@ func bindings_ok() -> bool:
 	print("Blended vertices ",mixed)
 	return mixed>300
 
+func triangle_count() -> int:
+	var total := 0
+	for instance: MeshInstance3D in actor.detailed:
+		total += instance.mesh.surface_get_array_index_len(0)
+	return floori(total/3.)
+
+func separated_panels() -> bool:
+	const FORM = preload("res://avatar/haori.tres")
+	for indices: PackedInt32Array in [FORM.near_faces,FORM.far_faces]:
+		for i in range(0,indices.size(),3):
+			var a := indices[i]
+			var b := indices[i+1]
+			var c := indices[i+2]
+			if maxf(FORM.points[a].y,maxf(FORM.points[b].y,FORM.points[c].y))<1.24:
+				var weights := [FORM.makeup[a].r,FORM.makeup[b].r,FORM.makeup[c].r]
+				if weights.max()-weights.min()>=.05:
+					return false
+	return true
+
 func lapels_follow_chest() -> bool:
 	var arrays: Array = actor.get_node("Tunic").mesh.surface_get_arrays(0)
 	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
@@ -71,11 +90,15 @@ func run() -> void:
 	check(rig.get_bone_count()==17 and actor.binding.get_bind_count()==17,"17 bone shared skin")
 	actor.update_detail(2.7)
 	check(bindings_ok(),"weights, slots and binding targets")
-	check(actor.detailed.size()==8 and actor.get_node("Hair").mesh.surface_get_array_len(0)==15326,"fixed ponytail and outfit")
+	check(actor.detailed.size()==8 and actor.get_node("Hair").mesh.surface_get_array_len(0)==15950,"fixed ponytail and outfit")
+	check(separated_panels(),"sleeves stay separate from sash in both LODs")
+	var near_count := triangle_count()
 	check(lapels_follow_chest(),"both lapels bound to chest")
 	var detailed := actor.get_node("Tunic").mesh as Mesh
 	actor.update_detail(5.4)
 	var reduced := actor.get_node("Tunic").mesh as Mesh
+	print("Hero triangles ",near_count," distant ",triangle_count())
+	check(triangle_count()<near_count*.5,"gameplay LOD removes half the triangles")
 	check(reduced.surface_get_array_index_len(0)<detailed.surface_get_array_index_len(0) and bindings_ok(),"distant indices preserve binding")
 	for instance in actor.detailed:
 		var near_mesh := actor.detailed[instance]

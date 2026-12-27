@@ -13,7 +13,7 @@ static func mantle(rig: Skeleton3D) -> ArrayMesh:
 		var rows := []
 		for i in 19:
 			var t := i/18.0
-			rows.append([lerpf(h,1.423,t),.12-.048*t,.018+.017*sin(PI*t),
+			rows.append([lerpf(h,1.401,t),.12-.065*t,.018+.017*sin(PI*t),
 				-.25+.16*t+.013*sin(6*t),d*(.149-.081*t+.012*cos(PI*2*t))])
 		m.folds(rows,LINEN,40,7,.006,d)
 		for i in 40:

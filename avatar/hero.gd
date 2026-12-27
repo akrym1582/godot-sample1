@@ -19,10 +19,14 @@ static func hands(rig: Skeleton3D) -> ArrayMesh:
 			var p: Vector3 = HAND.points[i]*Vector3(side,1,1)
 			var n: Vector3 = HAND.directions[i]*Vector3(side,1,1)
 			# Relax the fingertips inward rather than holding both palms flat.
-			var curl := 1.-smoothstep(.644,.751,p.y)
-			p.x -= side*.017*curl
-			p.z += .009*curl
-			n = n.rotated(Vector3.BACK,-.28*side*curl)
+			var curl := 1.-smoothstep(.649,.759,p.y)
+			# Cup the palm and stagger distal joints across the little finger.
+			var outer := 1.-smoothstep(-.029,.027,p.z)
+			p.y += (.011+.017*outer)*curl
+			p.z = lerpf(p.z,.008,.23*curl)
+			p.x -= side*(.035+.007*outer)*curl
+			p.z += .017*curl
+			n = n.rotated(Vector3.BACK,-.48*side*curl)
 			var w := smoothstep(.79,.862,p.y)
 			m.vertices.append(p)
 			m.normals.append(n)
@@ -69,8 +73,8 @@ static func mane(rig: Skeleton3D) -> ArrayMesh:
 			m.sweep(path,.014,.008,HAIR.lightened(.016*(i%4)),.018,16,Vector3.BACK,i%2==1)
 		for i in 5:
 			var x := (.079+.004*i)*side
-			m.sweep([Vector3(x*.82,1.698,.057),Vector3(x*1.3,1.62,.069),
-				Vector3(x*.62,1.529,.091),Vector3(x*1.12,1.47+.017*i,.079)],
+			m.sweep([Vector3(x*.82,1.698,.057),Vector3(x*1.21,1.62,.052),
+				Vector3(x*.74,1.529,.068),Vector3(x*1.11,1.46+.021*i,.044)],
 				.009-.0015*i,.005,HAIR.lightened(.021*i),.008,16,Vector3.BACK,i>1)
 		for strand in 4:
 			var u := float(strand)/3.
@@ -79,9 +83,15 @@ static func mane(rig: Skeleton3D) -> ArrayMesh:
 				.0014,.0007,HAIR.lightened(.038+u*.034),.02,14,Vector3.BACK,true)
 	# Asymmetric, broken fringe leaves both eyes visible.
 	for i in 7:
-		var x := -.042+.011*i
-		m.sweep([Vector3(-.018,1.74,.066),Vector3(x,1.698,.109),Vector3(x+.014,1.681,.104),
-			Vector3(x+.028+.008*sin(i),1.661-.019*sin(i*.74),.092)],.008,.003,HAIR.lightened(.022*(i%4)),.01,12,Vector3.BACK,i%2==1)
+		var x := -.059+.015*i
+		m.sweep([Vector3(-.018,1.74,.066),Vector3(x-.006,1.698,.108),Vector3(x+.009,1.681,.099),
+			Vector3(x+.013+.011*sin(i),1.667-.025*sin(i*.74),.089)],.011,.004,HAIR.lightened(.019*(i%4)),.01,12,Vector3.BACK,i%2==1)
+	# Fine crossing strands break up the hard boundary of the fringe.
+	for i in 6:
+		var x := -.064+.021*i
+		m.sweep([Vector3(-.017,1.727,.078),Vector3(x-.018,1.701,.113),
+			Vector3(x+.002,1.669,.095),Vector3(x+.009,1.653+.012*cos(2*i),.087)],
+			.0013,.00065,HAIR.lightened(.044),.014,12,Vector3.BACK,true)
 	m.bind(rig.find_bone("Ponytail"),head,1.707,.071)
 	for i in 21:
 		var a := i*2.39996
@@ -90,8 +100,8 @@ static func mane(rig: Skeleton3D) -> ArrayMesh:
 		var z := r*sin(a)
 		var tone := HAIR.lightened(.016*(i%5))
 		var path := [Vector3(x*.012,1.747,-.119),Vector3(.066*x,1.901+.059*z,-.253),
-			Vector3(-.088+.068*x,1.41,-.225+.065*z),Vector3(.065*x+.074,1.14+.085*z+.05*sin(i),-.374+.068*z)]
-		m.sweep(path,.021 if i<15 else .009,.014 if i<15 else .005,tone,.006,24,Vector3.BACK,i%3!=0)
+			Vector3(-.111+.086*x,1.37,-.193+.078*z),Vector3(.039*x+.101,1.108+.095*z+.067*sin(i),-.348+.043*z)]
+		m.sweep(path,.029 if i<11 else .008,.016 if i<11 else .004,tone,.006,24,Vector3.BACK,i%3!=0)
 		if i>=12:
 			path[1] += Vector3(.034*x,.015,.023*z)
 			path[2] += Vector3(.059*x,.023,.052*z)
@@ -120,10 +130,10 @@ static func jacket(rig: Skeleton3D) -> ArrayMesh:
 		var sleeve: float = CLOTH.makeup[idx].r
 		# Tuck the unhemmed helper boundary inside the cuff. The sleeve
 		# and its facing share the same blend across the bending elbow.
-		var tuck := 1.-smoothstep(1.128,1.208,v.y)
+		var tuck := 1.-smoothstep(1.081,1.168,v.y)
 		if sleeve>.5 and v.y<1.208:
 			var axis := Vector3(signf(v.x)*(.264-.19*(v.y-1.107)),v.y,-.012)
-			v = v.lerp(axis,.78*tuck)
+			v = v.lerp(axis,.86*tuck)
 			sleeve = lerpf(sleeve,1.,tuck)
 		elif v.y<1.18:
 			var gather := smoothstep(1.1,1.18,v.y)
@@ -149,9 +159,6 @@ static func jacket(rig: Skeleton3D) -> ArrayMesh:
 		var dye := SILK.lerp(Color("c4ab92"),.24+.19*sin(v.y*35+v.x*7))
 		var underarm := smoothstep(.085,.161,absf(v.x))*(1.-smoothstep(.162,.227,absf(v.x)))
 		dye = dye.darkened(.17*crease+.18*underarm*(1.-smoothstep(1.26,1.38,v.y)))
-		var cuff_edge := v.y+.13*v.z-.09*absf(v.x)
-		if sleeve>.96 and cuff_edge>1.19 and cuff_edge<1.232:
-			dye = NIGHT.lerp(Color("494056"),.2+.45*drape)
 		m.colors.append(dye)
 	m.bind(waist,chest,1.12,.14)
 	# Indigo obi over a deep red under-sash, finished with two braided cords.
@@ -174,25 +181,47 @@ static func jacket(rig: Skeleton3D) -> ArrayMesh:
 	m.oval(Vector3(0,1.05,.158),Vector3(.036,.035,.011),GOLD)
 	m.oval(Vector3(0,1.05,.167),Vector3(.023,.024,.009),Color("28665d"))
 	m.bind(chest)
-	m.loft([[1.329,.009,.117,.0],[1.368,.046,.121],[1.417,.059,.095],[1.478,.073,.067],[1.487,.067,.061]],NIGHT,32)
-	m.loft([[1.473,.076,.071],[1.48,.075,.07]],GOLD,32)
+	m.loft([[1.329,.009,.117,.0],[1.368,.046,.121],[1.417,.059,.095],[1.455,.069,.065],[1.469,.061,.058],[1.47,.049,.048]],NIGHT,32)
+	m.loft([[1.461,.067,.063],[1.465,.065,.062]],GOLD,32)
 	for s: int in [-1,1]:
 		m.bind(chest)
 		# Offset lapel layers along the surface with a fine gilded selvedge.
 		for j in 4:
 			var inset: float = [0.,.009,.018,.025][j]
 			var dye: Color = [RED,GOLD,NIGHT,SILK][j]
-			var path: Array = [Vector3(.067*s,1.473,.04),Vector3(.055*s,1.397,.109),
+			var path: Array = [Vector3(.052*s,1.46,.037),Vector3(.055*s,1.397,.109),
 				Vector3(.0,1.339,.141),Vector3(-.006*s,1.329,.151)]
 			if s>0:
-				path = [Vector3(.071,1.473,.039),Vector3(.057,1.372,.139),Vector3(-.061,1.266,.194),Vector3(-.101,1.125,.091)]
+				path = [Vector3(.055,1.46,.037),Vector3(.057,1.372,.139),Vector3(-.061,1.266,.194),Vector3(-.101,1.136,.081)]
 			for k in 4:
 				path[k] += Vector3(s*inset,0,-inset*.36)
-			m.sweep(path,[.013,.003,.007,.009][j],.006 if j!=1 else .009,dye,.85,18)
+			m.sweep(path,[.013,.003,.007,.009][j],.005 if j!=1 else .006,dye,.85,18)
 		var suffix := "L" if s>0 else "R"
 		var arm := rig.find_bone("Arm"+suffix)
 		var elbow := rig.find_bone("Elbow"+suffix)
+		# The outer sleeve hangs below the elbow. Roll the lining around
+		# the opening, then pull the leading edge up clear of the wrist.
 		m.bind(elbow,arm,1.112,.103)
+		var edge := m.vertices.size()
+		m.folds([[1.067,.058,.079,-.028,.274*s],[1.043,.076,.102,-.034,.274*s],
+			[1.039,.084,.109,-.034,.274*s],[1.045,.086,.111,-.034,.274*s],
+			[1.057,.085,.11,-.033,.274*s],[1.061,.085,.109,-.033,.274*s],
+			[1.073,.084,.105,-.029,.273*s],[1.105,.083,.099,-.025,.269*s],
+			[1.145,.079,.091,-.019,.259*s],[1.177,.076,.085,-.016,.249*s],
+			[1.199,.067,.074,-.014,.242*s],[1.222,.054,.06,-.015,.238*s],
+			[1.25,.039,.046,-.016,.233*s]],SILK,32,6,.014,s)
+		for i in range(edge,m.vertices.size()):
+			var row := floori((i-edge)/32.)
+			var p := m.vertices[i]
+			var hang := (1.-smoothstep(-.135,.04,p.z))*(1.-smoothstep(1.04,1.22,p.y))
+			p.y -= .098*hang+.012*smoothstep(.02,.08,p.z)
+			p.x += s*.016*hang
+			m.vertices[i] = p
+			if row<6:
+				m.colors[i] = [NIGHT,NIGHT,RED,RED,GOLD,NIGHT][row]
+			else:
+				m.colors[i] = m.colors[i].darkened(.17*hang)
+		m.relight(edge,32)
 		m.folds([[.912,.044,.053,.006,.282*s],[.983,.058,.064,-.007,.28*s],
 			[1.027,.069,.069,-.018,.278*s],[1.061,.062,.073,-.017,.275*s],
 			[1.11,.059,.065,-.011,.267*s],[1.16,.055,.056,-.011,.254*s],
@@ -202,11 +231,11 @@ static func jacket(rig: Skeleton3D) -> ArrayMesh:
 		m.loft([[1.144,.060,.063,-.011,.257*s],[1.15,.06,.063,-.011,.256*s]],GOLD,24)
 		m.bind(elbow)
 		var p := Vector3(.282*s,0,.008)
-		m.loft([[.809,.032,.041,.01],[.847,.041,.047,.009],[.94,.059,.063],
+		m.loft([[.809,.032,.041,.01],[.847,.037,.043,.009],[.94,.051,.058],
 			[1.007,.069,.079,-.018],[1.03,.066,.073,-.019]],NIGHT,20,p)
 		for i in 3:
 			var y := .831+.074*i
-			var r := .042+.015*i
+			var r := .039+.014*i
 			m.loft([[y,r,r+.01],[y+.012,r+.002,r+.013]],GOLD,20,p+Vector3(0,0,.006-.009*i))
 	return m.finish()
 
@@ -226,17 +255,25 @@ static func hakama(rig: Skeleton3D) -> ArrayMesh:
 		m.bind(thigh,rig.find_bone("Pelvis"),.935,.088)
 		# Split panels folded from the waist. A narrower inside avoids knee contact.
 		var start := m.vertices.size()
-		m.folds([[.542,.134,.16,.002,s*1.19],[.55,.136,.162,.002,s*1.19],
+		m.folds([[.578,.119,.144,.002,s*1.19],[.546,.128,.155,.002,s*1.19],
+			[.542,.134,.16,.002,s*1.19],[.55,.136,.162,.002,s*1.19],
 			[.582,.133,.161,.004,s*1.18],[.639,.125,.153,.001,s*1.15],
 			[.73,.116,.144,-.003,s*1.12],[.798,.112,.142,.0,s*1.07],[.856,.105,.135,0,s],
-			[.907,.099,.13,0,s],[.963,.086,.119,0,s*.9],[.985,.066,.094,0,s*.92]],Color("33304c"),48,9,.035,side*.51)
+			[.907,.099,.13,0,s],[.963,.086,.119,0,s*.9],[.985,.066,.094,0,s*.92]],Color("33304c"),48,8,.046,side*.51)
 		for i in range(start,m.vertices.size()):
 			var p := m.vertices[i]
 			var height := p.y
-			p.y += (1.-smoothstep(.54,.816,height))*(.034*sin((i-start)*TAU/48)*side+.009*cos(5*(i-start)*TAU/48))
-			if height<.551:
+			var a := (i-start)*TAU/48
+			var hem := 1.-smoothstep(.54,.816,height)
+			p.y += hem*(.042*sin(a)*side+.017*cos(3*a)+.007*sin(5*a))
+			p.x += side*.038*hem*maxf(0.,side*sin(a))
+			p.z += hem*(.025*cos(a)-.015)
+			if (i-start)<96:
+				m.colors[i] = NIGHT
+			elif height<.551:
 				m.colors[i] = GOLD if height<.547 else RED
 			m.vertices[i] = p
+		m.relight(start,48)
 	return m.finish()
 
 static func boots(rig: Skeleton3D) -> ArrayMesh:
@@ -246,11 +283,21 @@ static func boots(rig: Skeleton3D) -> ArrayMesh:
 		var foot := rig.find_bone("Foot"+suffix)
 		var p := Vector3(.1*s,0,0)
 		m.bind(foot)
+		var toe := m.vertices.size()
 		m.loft([[.002,.001,.001,.044],[.002,.057,.139,.044],[.015,.061,.141,.044],
 			[.026,.06,.141,.044]],Color("251621"),20,p)
 		m.loft([[.024,.06,.14,.044],[.035,.06,.143,.044],[.066,.057,.139,.041],
 			[.076,.055,.119,.03],[.103,.051,.089,.013],[.131,.05,.076],
 			[.164,.051,.071],[.178,.043,.056]],Color("3c2630"),20,p)
+		# Taper the arch and tip, preserving the contact plane.
+		for i in range(toe,m.vertices.size()):
+			var v := m.vertices[i]
+			var tip := smoothstep(.114,.184,v.z)
+			var arch := exp(-pow((v.z-.016)/.041,2))
+			v.x = p.x+(v.x-p.x)*(1.-.25*arch-.094*tip)-.006*s*tip
+			v.y += .008*tip+.003*arch
+			m.vertices[i] = v
+		m.relight(toe,20)
 		m.bind(foot,rig.find_bone("Knee"+suffix),.145,.068)
 		m.loft([[.112,.053,.081],[.173,.057,.074],[.198,.055,.07,-.002],
 			[.253,.061,.072,-.009],[.316,.069,.084,-.014],[.369,.074,.09,-.014],

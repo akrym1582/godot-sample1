@@ -123,9 +123,9 @@ func sample_pose(id: int,t: float) -> Dictionary:
 		pose["Thigh"+suffix] = Vector3(leg.x,0,0)
 		pose["Knee"+suffix] = Vector3(leg.y,0,0)
 		pose["Foot"+suffix] = Vector3(toe-leg.x-leg.y,0,0)
-		pose["Arm"+suffix] = Vector3(swing-elbow*.49+lean,0,side*(.014 if not jump else .22))
+		pose["Arm"+suffix] = Vector3(swing-elbow*.49+lean,0,side*(.045 if not jump else .22))
 		pose["Elbow"+suffix] = Vector3(elbow,0,0)
-		pose["Hand"+suffix] = Vector3(-.052+.067*swing,side*(.22 if sprint else .12),side*.052)
+		pose["Hand"+suffix] = Vector3(-.052+.067*swing,side*(.41 if sprint else .19),side*.052)
 	return pose
 
 func update(delta: float,speed: float,dash: bool,grounded: bool,normal: Vector3) -> void:

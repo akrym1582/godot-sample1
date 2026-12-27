@@ -1,5 +1,5 @@
 # IslandLife • Android 試作
-## 0.10 端末試験
+## 0.11 端末試験
 
 1. Android 7.0 以降、ARM64、OpenGL ES 3.0 対応端末を使用。署名済み試験 APK を端末へコピーし、ファイル管理アプリで開く。必要ならそのアプリだけにインストールを許可し、終了後に戻す。同じ試験鍵の旧版は上書き更新。署名不一致時はデータを消さず中止する。
 2. 機内モードで縦・横それぞれから起動。左下で移動、右側の空き領域でスワイプ、2 本指でズーム。Dash で走り、Jump で跳ぶ。広場から右斜め前の木で停止し、To plaza で戻る。Licenses はオフラインで表示できる。
@@ -91,7 +91,7 @@ xvfb-run -a godot --audio-driver Dummy --fixed-fps 30 --script tests/reel.gd
 | 3dobjs/base.obj | 8e761e6624b8f54536409135d1636da63b32486a90d4897f84e121d144f6fb4c |
 | targets/macrodetails/asian-female-young.target.gz | ee17da733288434e5b6fa120497f1fa6e72bf7faad5d694b0431d7275139170d |
 
-頭と首を切り出し、表情・首の寸法を調整。スムーズ法線、肌・頬・唇・まぶたのマスク、近景 8676 面・遠景 1490 面を avatar/head.tres に保存。通常のビルドで元データは不要。再生成する場合は上記 2 ファイルをリポジトリ外の同じディレクトリに置き、NumPy 付き Python で `python scripts/head.py /path/to/assets`。
+頭と首を切り出し、表情・首の寸法を調整。スムーズ法線、肌・頬・唇・まぶたのマスク、近景 8676 面・遠景 1474 面を avatar/head.tres に保存。通常のビルドで元データは不要。再生成する場合は上記 2 ファイルをリポジトリ外の同じディレクトリに置き、NumPy 付き Python で `python scripts/head.py /path/to/assets`。
 
 ## Phase 5 固定主人公と画面回転
 
@@ -118,3 +118,15 @@ xvfb-run -a -s "-screen 0 1600x1280x24" godot --audio-driver Dummy --fixed-fps 6
 ## 0.10 描画の比較
 
 `xvfb-run -a godot --audio-driver Dummy --disable-vsync --fixed-fps 60 --script tests/views.gd -- --eco`。High は末尾の --eco を --high に変更。シミュレーションの刻みを固定し、描画後の実経過時間を集計する。Xvfb は同期制御をサポートしない場合がある。実機のフレーム時間は Stats を使う。地形の衝突は従来の 2 m 格子のまま。描画は 16 区画に分け、家の足元に頂点色で陰影を付ける。海は 4 m 格子。樹冠の葉の重なりを減らし、太陽の影の範囲を制限。肌とまぶたは元の頭部と独自のシェーダーで描画。追加の外部素材なし。
+
+## 0.11 主人公の形状確認
+
+同じ CC0 原型の顔と首、手、衣服用メッシュを使用。覆われる肌の面は追加していない。眼窩とあごの立体形状、襟の折り込み、肩から袖の張りを再生成した。簡略化の際は Blender の頂点属性で袖と胴の所属を引き継ぐ。袖口と袴は内側に戻る断面で厚みを作り、手指、髪、足の甲も調整。衣服の変形は共有リグに依存するため、極端な姿勢では袖と腕当て、髪と鞘の重なりを確認する。
+
+上記の character_views.gd は quarter.png を含む実行画面を保存。インポート後に以下で近景の確認用モデルを取り出せる。ゲーム同様の17骨と4動作を含む。GLB は頂点色近似で、まばたき・髪の光沢・布の織りは Godot 実行時のみ。build 以下の出力はバージョン管理と APK の対象外。
+
+```bash
+mkdir -p build
+godot --headless --script tests/model_export.gd
+# build/Traveler.glb
+```

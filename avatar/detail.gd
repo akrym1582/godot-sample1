@@ -55,9 +55,14 @@ func folds(rows: Array, color: Color, sides: int, count: int, amplitude: float, 
 			var idx := first+j*sides+k
 			vertices[idx] += Vector3(sin(a)*offset,.22*offset*cos(angle),cos(a)*offset)
 			colors[idx] = color.darkened(.155*valley+.028*sin(2*a+t*6))
-	for j in rows.size():
+	relight(first,sides)
+
+# Recompute normals after shaping the cloth, including the returned hem.
+func relight(first: int, sides: int) -> void:
+	var count := floori((vertices.size()-first)/float(sides))
+	for j in count:
 		for k in sides:
 			var start := first+j*sides
 			var du := vertices[start+(k+1)%sides]-vertices[start+(k+sides-1)%sides]
-			var dv := vertices[start+k+(sides if j<rows.size()-1 else 0)]-vertices[start+k-(sides if j else 0)]
+			var dv := vertices[start+k+(sides if j<count-1 else 0)]-vertices[start+k-(sides if j else 0)]
 			normals[start+k] = du.cross(dv).normalized()

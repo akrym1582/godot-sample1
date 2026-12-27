@@ -51,18 +51,26 @@ def fit(p):
     # Slightly flared sleeves with oblique compression creases.
     phase = 14*along+2*across+z*1.8
     fold = .064*np.sin(phase)+.025*np.sin(phase*2)
-    ease = .135+.014*along+fold*.12
-    ax = .183+.032*along+across*ease
-    ay = 1.373-.122*along+across*.026
+    # Weight of the hanging cloth: slope the shoulder and avoid the pinched
+    # elbow of the tight fitting template. Shape two tension folds at the seam.
+    ease = .137+.028*along+fold*.083
+    pull = np.exp(-((along-.73)/.62)**2)
+    ease += pull*.009*np.sin(8*along-4*z+across)
+    ax = .171+.039*along+across*ease
+    ay = 1.367-.122*along+across*.026-.009*pull
     az = (z-.20)*ease-.006*along
     # Bridge the centre front, ease cloth around ribs, gather above the obi.
-    bx = x*.12
+    bx = x*.116
     by = .941+.117*y
     bz = (z-.192)*.102
     front = np.clip((z-.7)*2,0,1)
     bz += .014*front*np.exp(-((y-2.94)/.68)**2-(x/.53)**2)
     crease = .006*np.sin(11*y+4*x+side)*np.exp(-((y-1.76)/.79)**2)
-    bz += np.sign(bz)*(.005+crease)
+    # Diagonal tension from the sash toward each shoulder.
+    fall = np.exp(-((y-2.18)/.92)**2)*np.clip(x/.56,0,1)
+    tuck = np.sin(9*y-7*x+side*.66)
+    bz += np.sign(bz)*(.005+crease+.008*fall*tuck)
+    by += .009*fall*tuck
     bz *= np.clip(.79+.52*(by-1.04),.76,1.0)
     bx += np.minimum(1,x)*(.01+crease)
     return np.array([side*(bx*(1-arm)+ax*arm),by*(1-arm)+ay*arm,bz*(1-arm)+az*arm]).T
@@ -77,6 +85,10 @@ sub.levels = 1
 smooth = obj.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh()
 source_points = np.array([v.co[:] for v in smooth.vertices])
 p = fit(source_points)
+# Turn the neck opening in under the standing collar, inside the bound edge.
+insert = np.clip((p[:,1]-1.416)/.052,0,1)**2
+p[:,1] -= insert*.025
+p[:,[0,2]] *= (1-insert*.21)[:,None]
 # Tag sleeves in the outstretched template, before arm and waist overlap.
 # Inner elbow vertices can sit closer to the spine than a point on the belt.
 side = np.abs(source_points[:,0])
@@ -104,10 +116,17 @@ kd = KDTree(len(p))
 for i, point in enumerate(p):
     kd.insert(point, i)
 kd.balance()
+# Carry panel identity through edge collapse, even if folded cloth lies
+# closer to a different panel than to its own original vertices.
+mask_attr = mesh.attributes.new("panel", "FLOAT", "POINT")
+mask_attr.data.foreach_set("value", arm.astype(np.float32))
 dec = obj.modifiers.new("Distance","DECIMATE")
 dec.ratio = .32
 low = obj.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh()
-mapping = np.array([kd.find(v.co)[1] for v in low.vertices])
+weights = low.attributes["panel"].data
+mapping = np.array([min(kd.find_n(v.co, 16),
+                        key=lambda hit: hit[2]+.12*abs(arm[hit[1]]-weights[v.index].value))[1]
+                    for v in low.vertices])
 low.calc_loop_triangles()
 far = mapping[np.array([t.vertices[:] for t in low.loop_triangles])]
 far = far[(far!=np.roll(far,1,axis=1)).all(1)][:,::-1]
