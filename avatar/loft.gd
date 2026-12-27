@@ -86,7 +86,39 @@ func finish(skinned: bool = true) -> ArrayMesh:
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
 	var low := ArrayMesh.new()
-	arrays[Mesh.ARRAY_INDEX] = distant
+	# Compatibility skinning may transform even unreferenced vertices. Pack
+	# only the vertices the far indices actually use, with matching weights.
+	var remap := PackedInt32Array()
+	remap.resize(vertices.size())
+	remap.fill(-1)
+	var compact := distant.duplicate()
+	var points := PackedVector3Array()
+	var directions := PackedVector3Array()
+	var tint := PackedColorArray()
+	var coords := PackedVector2Array()
+	var joints := PackedInt32Array()
+	var influence := PackedFloat32Array()
+	for i in distant.size():
+		var old := distant[i]
+		if remap[old]<0:
+			remap[old] = points.size()
+			points.append(vertices[old])
+			directions.append(normals[old])
+			tint.append(colors[old])
+			coords.append(uv[old])
+			if skinned:
+				for j in 4:
+					joints.append(bones[old*4+j])
+					influence.append(weights[old*4+j])
+		compact[i] = remap[old]
+	arrays[Mesh.ARRAY_INDEX] = compact
+	arrays[Mesh.ARRAY_VERTEX] = points
+	arrays[Mesh.ARRAY_NORMAL] = directions
+	arrays[Mesh.ARRAY_COLOR] = tint
+	arrays[Mesh.ARRAY_TEX_UV] = coords
+	if skinned:
+		arrays[Mesh.ARRAY_BONES] = joints
+		arrays[Mesh.ARRAY_WEIGHTS] = influence
 	low.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
 	mesh.set_meta("distant",low)
 	var mat := StandardMaterial3D.new()

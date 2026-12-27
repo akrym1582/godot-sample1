@@ -68,15 +68,21 @@ func run() -> void:
 	capsule = current_scene.player.get_child(0)
 	var rig := actor.rig
 	check(rig.get_bone_count()==17 and actor.binding.get_bind_count()==17,"17 bone shared skin")
+	actor.update_detail(2.7)
 	check(bindings_ok(),"weights, slots and binding targets")
 	check(lapels_follow_chest(),"both lapels bound to chest")
-	actor.update_detail(2.7)
 	var detailed := actor.get_node("Tunic").mesh as Mesh
 	actor.update_detail(5.4)
 	var reduced := actor.get_node("Tunic").mesh as Mesh
 	check(reduced.surface_get_array_index_len(0)<detailed.surface_get_array_index_len(0) and bindings_ok(),"distant indices preserve binding")
-	actor.update_detail(3.0)
+	for instance in actor.detailed:
+		var near_mesh := actor.detailed[instance]
+		var far_mesh := near_mesh.get_meta("distant") as Mesh
+		check(far_mesh.surface_get_array_len(0)<near_mesh.surface_get_array_len(0),"compact "+instance.name)
+	current_scene.change_distance(-200)
+	check(not actor.distant,"close zoom selects detailed geometry")
 	check(actor.get_node("Tunic").mesh==detailed,"restore detailed tunic")
+	current_scene.change_distance(168.75)
 	var attachment := rig.get_node("HeadSocket") as BoneAttachment3D
 	check(attachment.bone_idx==rig.find_bone("Head") and attachment.has_node("Hat"),"hairpin socket")
 	check(actor.motion.playback.get_current_node()=="Idle" and actor.motion.tree.active,"animated idle")

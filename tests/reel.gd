@@ -1,6 +1,6 @@
 extends "res://tests/movement.gd"
 
-# Record game frames at --fixed-fps 30. Orbit the camera before touching the stick.
+# Record game frames at --fixed-fps 30. Turn the model before touching the stick.
 func run() -> void:
 	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
 	await scene_changed

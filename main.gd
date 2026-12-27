@@ -100,6 +100,12 @@ func change_distance(delta: float) -> void:
 
 func update_zoom() -> void:
 	arm.spring_length = distance*(1.2 if controls.size.y > controls.size.x else 1.0)
+	model.update_detail(minf(arm.spring_length,arm.get_hit_length()))
+
+func _process(_delta: float) -> void:
+	# Use the final camera position after the physics step. A pinch or camera
+	# cut can shorten the arm before the next spring collision query.
+	model.update_detail(minf(arm.spring_length,arm.get_hit_length()))
 
 func _physics_process(delta: float) -> void:
 	if editor.visible:
@@ -126,7 +132,6 @@ func _physics_process(delta: float) -> void:
 		model.rotation.y = lerp_angle(model.rotation.y,atan2(direction.x,direction.z),1.0-exp(-18.0*delta))
 	var floor_normal := model.global_basis.inverse()*player.get_floor_normal() if player.is_on_floor() else Vector3.UP
 	model.motion.update(delta,speed_xz,controls.dash_id >= 0,player.is_on_floor(),floor_normal)
-	model.update_detail(arm.get_hit_length())
 	var active := speed_xz > 0.2
 	if active != moving:
 		moving = active
