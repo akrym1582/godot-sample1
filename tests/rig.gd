@@ -1,0 +1,100 @@
+extends "res://tests/movement.gd"
+const Traveler = preload("res://avatar/traveler.gd")
+var actor: Traveler
+var capsule: CollisionShape3D
+
+func bindings_ok() -> bool:
+	var mixed := 0
+	for id in ["Body","Face","Tunic","Mantle","Trousers","Hair","Boots"]:
+		var part := actor.get_node(id) as MeshInstance3D
+		if part.skin != actor.binding or part.get_node(part.skeleton)!=actor.rig:
+			return false
+		var arrays := part.mesh.surface_get_arrays(0)
+		var bones: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
+		var weights: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
+		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		if weights.size()!=vertices.size()*4 or bones.size()!=weights.size():
+			return false
+		for i in vertices.size():
+			var total := 0.0
+			var influences := 0
+			for j in 4:
+				var k := 4*i+j
+				if bones[k]<0 or bones[k]>=actor.binding.get_bind_count():
+					return false
+				total += weights[k]
+				if weights[k]>.001:
+					influences += 1
+			# Mesh stores each influence as UNORM16.
+			if absf(total-1)>2.0/65535:
+				return false
+			if influences>1:
+				mixed += 1
+	print("Blended vertices ",mixed)
+	return mixed>300
+
+func run() -> void:
+	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
+	await scene_changed
+	await frames(14)
+	actor = current_scene.model
+	capsule = current_scene.player.get_child(0)
+	var rig := actor.rig
+	check(rig.get_bone_count()==16 and actor.binding.get_bind_count()==16,"16 bone shared skin")
+	check(bindings_ok(),"weights, slots and binding targets")
+	actor.update_detail(2.7)
+	var detailed := actor.get_node("Tunic").mesh as Mesh
+	actor.update_detail(5.4)
+	var reduced := actor.get_node("Tunic").mesh as Mesh
+	check(reduced.surface_get_array_index_len(0)<detailed.surface_get_array_index_len(0) and bindings_ok(),"distant indices preserve binding")
+	actor.update_detail(3.0)
+	check(actor.get_node("Tunic").mesh==detailed,"restore detailed tunic")
+	var attachment := rig.get_node("HeadSocket") as BoneAttachment3D
+	check(attachment.bone_idx==rig.find_bone("Head") and attachment.has_node("Hat"),"circlet socket")
+	check(actor.motion.playback.get_current_node()=="Idle" and actor.motion.tree.active,"animated idle")
+	var height := (capsule.shape as CapsuleShape3D).height
+	var inside := true
+	for node in actor.get_children():
+		if node is MeshInstance3D:
+			var box: AABB = node.mesh.get_aabb()
+			inside = inside and box.position.y>=-.001 and box.end.y<=height and maxf(absf(box.position.x),box.end.x)<capsule.shape.radius
+	check(inside and is_equal_approx(height,1.9) and is_equal_approx(capsule.position.y,height/2),"bind-pose bounds and capsule")
+	var hud := current_scene.controls as Control
+	var stick: Vector2 = hud.center()
+	touch(stick+Vector2.RIGHT*65,true,1)
+	var grounded := true
+	var min_knee := PI
+	var max_knee := 0.0
+	var contact := 0
+	var foot := rig.find_bone("FootR")
+	var knee := rig.find_bone("KneeR")
+	for t in 120:
+		if t==60:
+			touch(hud.dash_center(),true,2)
+		await physics_frame
+		if t in [24,94]:
+			var state := "Walk" if t<60 else "Run"
+			check(actor.motion.playback.get_current_node()==StringName(state),state)
+		var flex := actor.motion.flexion(knee)
+		min_knee = minf(min_knee,flex)
+		max_knee = maxf(max_knee,flex)
+		for leg in [foot,rig.find_bone("FootL")]:
+			var pose := rig.get_bone_global_pose(leg)
+			var y := minf((pose*Vector3(0,-.098,-.095)).y,(pose*Vector3(0,-.098,.189)).y)
+			if y<-.004 or not pose.is_finite():
+				grounded = false
+			if absf(y)<.015:
+				contact += 1
+	check(grounded and contact>36,"sole clearance through gait blends")
+	check(max_knee-min_knee>1,"knee flexion")
+	check(current_scene.player.position.x>11.7 and actor.basis.z.dot(Vector3.RIGHT)>.99,"travel and facing")
+	touch(hud.jump_center(),true,3)
+	touch(hud.jump_center(),false,3)
+	await frames(16)
+	check(actor.motion.playback.get_current_node()=="Jump" and current_scene.player.position.y>1,"airborne pose")
+	touch(stick,false,1)
+	touch(stick,false,2)
+	await frames(48)
+	check(actor.motion.playback.get_current_node()=="Idle" and current_scene.player.is_on_floor(),"grounded recovery")
+	check(capsule.position.is_equal_approx(Vector3(0,.95,0)) and capsule.shape.height==height,"physics shape independent of animation")
+	quit(1 if failed else 0)

@@ -1,13 +1,12 @@
 extends Node3D
 
 const Island = preload("res://island.gd")
-const Art = preload("res://art.gd")
+const Traveler = preload("res://avatar/traveler.gd")
 var island := preload("res://island.tscn").instantiate() as Island
 var player := CharacterBody3D.new()
-var model := Node3D.new()
+var model := Traveler.new()
 var arm := SpringArm3D.new()
 var controls := preload("res://controls.gd").new()
-var phase := 0.0
 var distance := 5.4
 var moving := false
 
@@ -24,7 +23,6 @@ func _ready() -> void:
 	hit.position.y = 0.95
 	player.add_child(hit)
 	player.add_child(model)
-	build_avatar()
 	player.add_child(arm)
 	arm.position.y = 1.2
 	arm.add_excluded_object(player.get_rid())
@@ -92,11 +90,14 @@ func _physics_process(delta: float) -> void:
 		player.position = Vector3(before.x,player.position.y,before.z)
 	if player.position.y < -6:
 		home()
+	var velocity := (player.position-before)/delta
+	var speed_xz := Vector2(velocity.x,velocity.z).length()
 	if direction.length_squared() > 0:
-		model.rotation.y = lerp_angle(model.rotation.y,atan2(direction.x,direction.z),minf(delta*16,1))
-		phase += delta*speed*2.5
-	model.position.y = absf(sin(phase))*0.065 if not direction.is_zero_approx() and player.is_on_floor() else 0.0
-	var active := Vector2(player.get_real_velocity().x,player.get_real_velocity().z).length() > 0.2
+		model.rotation.y = lerp_angle(model.rotation.y,atan2(direction.x,direction.z),1.0-exp(-18.0*delta))
+	var floor_normal := model.global_basis.inverse()*player.get_floor_normal() if player.is_on_floor() else Vector3.UP
+	model.motion.update(delta,speed_xz,controls.dash_id >= 0,player.is_on_floor(),floor_normal)
+	model.update_detail(arm.get_hit_length())
+	var active := speed_xz > 0.2
 	if active != moving:
 		moving = active
 		print("IslandLife moving" if moving else "IslandLife stopped")
@@ -106,23 +107,3 @@ func _notification(what: int) -> void:
 		print("IslandLife paused")
 	if what == NOTIFICATION_APPLICATION_RESUMED:
 		print("IslandLife resumed")
-
-func build_avatar() -> void:
-	for side in [-1,1]:
-		var x: float = side*0.117
-		Art.part(model,Vector3(x,0.44,0),Vector3(0.205,0.77,0.23),"384550","disc")
-		Art.part(model,Vector3(x,0.11,0.045),Vector3(0.21,0.21,0.34),"664935")
-		Art.part(model,Vector3(side*0.275,1.03,0),Vector3(0.155,0.58,0.19),"b46141")
-		Art.part(model,Vector3(side*0.277,0.78,0),Vector3(0.136,0.19,0.14),"cf946f")
-	Art.part(model,Vector3(0,1.065,0),Vector3(0.5,0.665,0.38),"af5336","disc")
-	Art.part(model,Vector3(0,1.31,0),Vector3(0.61,0.26,0.43),"b86243")
-	Art.part(model,Vector3(0,1.6,0),Vector3(0.47,0.51,0.46),"e4ac84")
-	Art.part(model,Vector3(0,1.68,-0.06),Vector3(0.53,0.49,0.53),"583c2e")
-	for x in [-0.093,0.093]:
-		Art.part(model,Vector3(x,1.59,0.21),Vector3(0.037,0.059,0.028),"382d43")
-	Art.part(model,Vector3(0,1.81,0),Vector3(0.57,0.32,0.56),"c39550")
-	Art.part(model,Vector3(0,1.76,0.035),Vector3(0.81,0.055,0.85),"dfbb76")
-	Art.part(model,Vector3(0,1.805,0),Vector3(0.585,0.06,0.57),"694133","disc")
-	Art.part(model,Vector3(0,1.13,-0.204),Vector3(0.465,0.55,0.275),"345752")
-	Art.part(model,Vector3(0,1.235,-0.28),Vector3(0.435,0.23,0.16),"53736a")
-	Art.part(model,Vector3(0,1.135,-0.36),Vector3(0.075,0.125,0.03),"b68e54","box")

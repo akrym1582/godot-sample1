@@ -33,7 +33,7 @@ adb shell settings put secure immersive_mode_confirmations confirmed
 adb install -r "$apk"
 pkg=org.islandlife.ci
 launch() {
-  adb shell monkey -p "$pkg" -c android.intent.category.LAUNCHER 1
+  adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n "$pkg/com.godot.game.GodotAppLauncher"
 }
 wait_log() {
   for i in {1..30}; do
@@ -81,6 +81,8 @@ if adb logcat -d -v brief | grep -E 'E/godot.*ERROR:'; then exit 1; fi
 adb logcat -c
 adb shell input keyevent HOME
 wait_log paused
+# Let the launcher finish the HOME animation before restoring the task.
+sleep 2
 launch
 wait_log resumed
 adb logcat -c
