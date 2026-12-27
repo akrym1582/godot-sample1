@@ -28,7 +28,9 @@ adb shell wm dismiss-keyguard
 adb shell wm size 540x960
 adb shell wm density 180
 adb shell settings put system accelerometer_rotation 0
-adb shell settings put system user_rotation 1
+# Match the portrait launcher. HOME must exercise pause without a simultaneous
+# two-way surface rotation on the software renderer.
+adb shell settings put system user_rotation 0
 adb shell settings put secure immersive_mode_confirmations confirmed
 adb install -r "$apk"
 pkg=org.islandlife.ci
@@ -79,6 +81,7 @@ adb shell input tap "$((w-100*scale/1000))" "$((h-142*scale/1000))"
 wait_log jump
 if adb logcat -d -v brief | grep -E 'E/godot.*ERROR:'; then exit 1; fi
 adb logcat -c
+initial_pid=$(adb shell pidof "$pkg")
 adb shell input keyevent HOME
 wait_log paused
 # Let the launcher finish the HOME animation before restoring the task.
@@ -88,4 +91,5 @@ wait_log resumed
 adb logcat -c
 sleep 2
 walk
-adb shell pidof "$pkg"
+test "$(adb shell pidof "$pkg")" = "$initial_pid"
+echo "PASS same process after HOME"
