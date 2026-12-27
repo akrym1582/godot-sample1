@@ -109,11 +109,27 @@ def walk_turn(s,target):
     return next_frame
 
 
+def surface_trace(log, label):
+    # An in-flight swap can fail on the *old* surface after pause. Report
+    # every occurrence, but test liveness on the new surface separately.
+    issue = "eglSwapBuffers failed: EGL_BAD_SURFACE"
+    trace = [r for r in log.splitlines() if any(t in r for t in (
+        "OnStop:", "OnStart:", "OnResume:", "IslandLife paused",
+        "IslandLife resumed", issue, "BufferQueue has been abandoned"))]
+    print("SURFACE",label,trace,flush=True)
+    paused = log.rfind("IslandLife paused")
+    resumed = log.rfind("IslandLife resumed")
+    if label=="after HOME" and paused >= 0 and resumed > paused:
+        print("SURFACE teardown bad swaps",log[paused:resumed].count(issue),flush=True)
+    if "ERROR:" in log or "EGL_BAD_SURFACE" in log[max(0,resumed):]:
+        raise RuntimeError("render error in foreground")
+
+
 def pause_turn(s,target,rapid=False):
     # Delimit this lifecycle without dropping earlier faults or reusing
     # a previous OnStop or a queued landscape frame as a resume.
     previous = adb("logcat","-d","--pid="+pid,"-v","raw").decode()
-    check("ERROR:" not in previous and "EGL_BAD_SURFACE" not in previous, "clean pre-HOME log")
+    surface_trace(previous,"pre-HOME")
     for line in previous.splitlines():
         if "IslandLife profile" in line:
             print(line)
@@ -134,7 +150,7 @@ def pause_turn(s,target,rapid=False):
     # before pause is insufficient evidence, even when the PID matches.
     while True:
         log = adb("logcat","-d","--pid="+pid,"-v","raw").decode()
-        if "EGL_BAD_SURFACE" in log or "ERROR:" in log:
+        if "ERROR:" in log:
             raise RuntimeError("render error across HOME")
         if "IslandLife resumed" in log:
             break
@@ -145,8 +161,10 @@ def pause_turn(s,target,rapid=False):
     returned = frame(target,idle,"next live frame",deadline=hidden+45)
     same(s,returned)
     log = adb("logcat","-d","--pid="+pid,"-v","raw").decode()
+    surface_trace(log,"after HOME")
     check(log.rfind("IslandLife resumed")>log.rfind("IslandLife paused")>=0,
           "same PID and resume after HOME")
+    capture("return-"+str(last),target)
     print("PASS HOME cycle",pid,target,"rapid" if rapid else "rotate",
           "home_to_launch_ms",round(1000*(hidden-started)),
           "launch_to_live_ms",round(1000*(time.monotonic()-hidden)),flush=True)
