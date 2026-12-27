@@ -160,7 +160,7 @@ func quality(eco: bool) -> void:
 	get_viewport().scaling_3d_scale = .63 if eco else 1.
 	var sun := island.find_children("*","DirectionalLight3D",false,false)[0] as DirectionalLight3D
 	RenderingServer.directional_shadow_atlas_set_size(1024 if eco else 2048,true)
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL if eco else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	sun.directional_shadow_max_distance = 16 if eco else 40
 	for node in island.generated.get_children():
 		if node is MultiMeshInstance3D:

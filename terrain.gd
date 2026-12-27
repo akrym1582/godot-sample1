@@ -206,29 +206,38 @@ func headlands(parent: Node3D) -> void:
 	noise.seed = 774
 	noise.frequency = .014
 	noise.fractal_octaves = 4
-	var index := 0
+	const SAMPLES := 768
 	for layer in 2:
 		var radius := 960.-layer*285.
-		for i in 768:
-			var theta := TAU*i/768.
+		var contour := PackedVector3Array()
+		for i in SAMPLES:
+			var theta := TAU*i/SAMPLES
 			var dir := Vector2(sin(theta),cos(theta))
 			var group := sin(4.*theta+1.35)+.68*cos(theta*9.+.36)+.4*sin(theta*15.)
 			var height := (group-.06-layer*.46)*.028+noise.get_noise_2dv(dir*radius)*.028
-			var p := Vector3(dir.x*radius,SEA,dir.y*radius)
+			contour.append(Vector3(dir.x*radius,SEA+maxf(-3.,height*radius),dir.y*radius))
+		# Keep silhouette samples and crossing triangles. Discard only spans
+		# that are completely below the wave trough, including at the seam.
+		for i in SAMPLES:
+			var peak := contour[i]
+			var next := (i+1)%SAMPLES
 			st.set_color(Color("afcbd6"))
-			st.add_vertex(p+Vector3.DOWN*4.)
+			st.add_vertex(Vector3(peak.x,SEA-4.,peak.z))
 			st.set_color(Color("a3bfce") if layer==0 else Color("89adbc"))
-			st.add_vertex(p+Vector3.UP*maxf(-3.,height*radius))
-			var next := layer*1536+2*((i+1)%768)
-			for k in [index,index+1,next,next,index+1,next+1]:
+			st.add_vertex(peak)
+			if maxf(peak.y,contour[next].y)<SEA-.1:
+				continue
+			var a := (layer*SAMPLES+i)*2
+			var b := (layer*SAMPLES+next)*2
+			for k in [a,a+1,b,b,a+1,b+1]:
 				st.add_index(k)
-			index += 2
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.vertex_color_use_as_albedo = true
 	mat.disable_fog = true
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var ridges := MeshInstance3D.new()
+	ridges.name = "Headlands"
 	ridges.mesh = st.commit()
 	ridges.material_override = mat
 	ridges.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
