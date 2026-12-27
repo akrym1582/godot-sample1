@@ -2,6 +2,7 @@
 import json
 import math
 import os
+import re
 from pathlib import Path
 import struct
 import subprocess
@@ -146,6 +147,19 @@ def cold(size):
 
 
 def run():
+    # sys.boot_completed can precede SIM provisioning and display overrides.
+    # Godot handles rotation but its activity does not handle MCC/MNC changes.
+    # Wait for the API 35 AVD config before the single cold launch.
+    deadline = time.monotonic()+60
+    while True:
+        display = shell("dumpsys","window","displays")
+        config = next((r for r in display.splitlines() if "overrideConfig=" in r), "")
+        if re.search(r"[1-9]\d*mcc[1-9]\d*mnc",config) and "180dpi" in config and "540, 960" in config:
+            print("AVD ready",config)
+            break
+        if time.monotonic()>deadline:
+            raise RuntimeError("Missing AVD boot configuration: "+config)
+        time.sleep(.5)
     adb("logcat","-c")
     shell("settings","put","system","accelerometer_rotation",1)
     # An existing preference must remain untouched and must not override the hero.
@@ -189,5 +203,5 @@ except Exception:
     print([line for line in shell("dumpsys","window","displays").splitlines()
            if any(k in line for k in ("Rotation","Orientation","Sensor","mCurrentFocus"))][-45:])
     lines = adb("logcat","-d","-v","brief").decode(errors="replace").splitlines()
-    print("\n".join(r[:700] for r in lines if "godot" in r.lower() or "AndroidRuntime" in r)[-5000:])
+    print("\n".join(r[:700] for r in lines if any(key in r.lower() for key in ("godot","androidruntime","configuration","relaunch")))[-5000:])
     raise
