@@ -1,0 +1,105 @@
+extends Control
+
+signal orbit(delta: Vector2)
+signal zoom(delta: float)
+signal reset_requested
+
+var stick := Vector2.ZERO
+var jump := false
+var stick_id := -1
+var dash_id := -1
+var fingers: Dictionary[int,Vector2] = {}
+
+func center() -> Vector2:
+	return Vector2(124,size.y-118)
+
+func jump_center() -> Vector2:
+	return size-Vector2(100,142)
+
+func dash_center() -> Vector2:
+	return size-Vector2(207,83)
+
+func clear() -> void:
+	stick_id = -1
+	dash_id = -1
+	stick = Vector2.ZERO
+	jump = false
+	fingers.clear()
+	queue_redraw()
+
+func _notification(what: int) -> void:
+	if what in [NOTIFICATION_APPLICATION_PAUSED,NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_WM_WINDOW_FOCUS_OUT,NOTIFICATION_RESIZED]:
+		clear()
+
+func _input(event: InputEvent) -> void:
+	if not is_visible_in_tree():
+		return
+	if event is InputEventScreenTouch:
+		var p: Vector2 = event.position
+		var id: int = event.index
+		if not event.pressed or event.canceled:
+			if id == stick_id:
+				stick_id = -1
+				stick = Vector2.ZERO
+			elif id == dash_id:
+				dash_id = -1
+			elif fingers.has(id):
+				fingers.erase(id)
+			else:
+				return
+		elif p.distance_to(center()) <= 96 and stick_id < 0:
+			stick_id = id
+			move_stick(p)
+		elif p.distance_to(jump_center()) <= 58:
+			jump = true
+		elif p.distance_to(dash_center()) <= 52 and dash_id < 0:
+			dash_id = id
+		elif Rect2(size.x-182,24,150,52).has_point(p):
+			reset_requested.emit()
+		elif p.x > size.x*0.45 and fingers.size() < 2:
+			fingers[id] = p
+		else:
+			return
+	elif event is InputEventScreenDrag:
+		var id: int = event.index
+		var p: Vector2 = event.position
+		if id == stick_id:
+			move_stick(p)
+		elif fingers.has(id):
+			if fingers.size() == 1:
+				orbit.emit(p-fingers[id])
+			else:
+				var other: Vector2 = fingers.values()[1 if fingers.keys()[0] == id else 0]
+				zoom.emit(other.distance_to(fingers[id])-other.distance_to(p))
+			fingers[id] = p
+		else:
+			return
+	else:
+		return
+	get_viewport().set_input_as_handled()
+	queue_redraw()
+
+func move_stick(p: Vector2) -> void:
+	stick = ((p-center())/64).limit_length()
+	if stick.length() < 0.12:
+		stick = Vector2.ZERO
+
+func disc(p: Vector2, r: float, color: Color, caption: String = "") -> void:
+	draw_circle(p+Vector2(0,4),r,Color("173f5044"),true,-1,true)
+	draw_circle(p,r,color,true,-1,true)
+	draw_circle(p,r,Color("fff8da"),false,3,true)
+	if caption:
+		draw_string(ThemeDB.fallback_font,p+Vector2(-r,7),caption,HORIZONTAL_ALIGNMENT_CENTER,2*r,21)
+
+func _draw() -> void:
+	disc(center(),78,Color("15586670"))
+	disc(center()+stick*52,32,Color("fff4c9"))
+	disc(jump_center(),53,Color("da6245"),"Jump")
+	disc(dash_center(),45,Color("bd7826") if dash_id >= 0 else Color("106765"),"Dash")
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color("126261")
+	style.set_corner_radius_all(22)
+	style.set_border_width_all(2)
+	style.border_color = Color("fff8da")
+	draw_style_box(style,Rect2(size.x-182,24,150,52))
+	draw_string(ThemeDB.fallback_font,Vector2(size.x-182,57),"To plaza",HORIZONTAL_ALIGNMENT_CENTER,150,18)

@@ -13,16 +13,9 @@ func run() -> void:
 	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
 	await scene_changed
 	await process_frame
-	var screen := root.get_visible_rect().size
-	var tap := Vector2(screen.x/2,screen.y-62)
-	touch(tap,true)
-	touch(tap,false)
-	await process_frame
-	if not current_scene.changed or not root.get_camera_3d():
-		quit(1)
-		return
-	print("PASS startup and tap")
-	if not await capture("phase0"):
+	await physics_frame
+	await physics_frame
+	if not root.get_camera_3d() or not await capture("phase1"):
 		quit(1)
 		return
 	var button := Vector2(102,50)

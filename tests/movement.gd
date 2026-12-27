@@ -1,0 +1,79 @@
+extends "res://tests/smoke_test.gd"
+
+func drag(p: Vector2, id: int) -> void:
+	var e := InputEventScreenDrag.new()
+	e.position = p
+	e.index = id
+	root.push_input(e,true)
+
+func frames(n: int) -> void:
+	for i in n:
+		await physics_frame
+
+var failed := false
+func check(ok: bool, label: String) -> void:
+	if not ok:
+		failed = true
+		push_error(label)
+	else:
+		print("PASS ",label)
+
+func run() -> void:
+	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
+	await scene_changed
+	await frames(4)
+	var hud := current_scene.controls as Control
+	var body := current_scene.player as CharacterBody3D
+	var arm := current_scene.arm as SpringArm3D
+	var stick: Vector2 = hud.center()
+	var view := hud.size*Vector2(0.68,0.4)
+	var home := Vector2(hud.size.x-100,50)
+	touch(stick,true,3)
+	drag(stick+Vector2.UP*70,3)
+	await frames(12)
+	check(body.position.z < -0.65 and body.velocity.z > -5,"walk")
+	touch(hud.dash_center(),true,6)
+	touch(view,true,1)
+	drag(view+Vector2(70,30),1)
+	await frames(3)
+	check(body.velocity.length() > 7 and arm.rotation.y < -0.3,"dash and orbit")
+	touch(view+Vector2.RIGHT*150,true,2)
+	drag(view+Vector2.RIGHT*240,2)
+	check(arm.spring_length < 5,"pinch")
+	touch(view,false,1)
+	touch(view,false,2)
+	touch(view,false,6)
+	await frames(2)
+	check(hud.stick_id == 3 and hud.dash_id == -1 and hud.fingers.is_empty(),"independent releases")
+	touch(hud.jump_center(),true,4)
+	touch(hud.jump_center(),false,4)
+	await frames(8)
+	check(body.position.y > 0.5 and not body.is_on_floor(),"jump")
+	touch(view,false,3)
+	await frames(55)
+	check(body.is_on_floor() and body.velocity.length() < 0.1,"land and stop")
+	for what in [NOTIFICATION_APPLICATION_PAUSED,NOTIFICATION_APPLICATION_FOCUS_OUT,Control.NOTIFICATION_RESIZED]:
+		touch(stick+Vector2.UP*70,true,7)
+		touch(view,true,8)
+		touch(hud.dash_center(),true,9)
+		hud.notification(what)
+		drag(view,7)
+		check(hud.stick.is_zero_approx() and hud.fingers.is_empty() and hud.dash_id < 0,"clear inputs %s" % what)
+	touch(home,true)
+	touch(home,false)
+	await frames(3)
+	check(body.position.length() < 0.03,"return to plaza")
+	touch(stick+Vector2.UP*70,true,3)
+	touch(hud.dash_center(),true,4)
+	await frames(125)
+	check(body.position.y > 1.9 and body.is_on_floor(),"climb boardwalk")
+	touch(home,true)
+	touch(home,false)
+	touch(stick+Vector2(55,-55),true,3)
+	await frames(95)
+	check(body.position.x > 3 and body.position.x < 3.5 and body.position.z > -3.5,"tree collision")
+	touch(home,true)
+	touch(home,false)
+	await frames(3)
+	check(body.position.length() < 0.03 and hud.stick_id == -1,"reset while moving")
+	quit(1 if failed else 0)
