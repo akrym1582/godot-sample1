@@ -12,6 +12,7 @@ var moving := false
 var ui := preload("res://safe_frame.gd").new()
 
 func _ready() -> void:
+	preload("res://android_surface.gd").install()
 	add_child(island)
 	add_child(player)
 	player.floor_snap_length = 0.36
