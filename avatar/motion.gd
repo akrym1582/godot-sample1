@@ -83,6 +83,7 @@ func sample_pose(id: int,t: float) -> Dictionary:
 		"origin":Vector3(.015*wave if not jump else 0,height,0),
 		"Spine":Vector3(-lean,twist,0),
 		"Head":Vector3(lean*.84,-twist*.85,0),
+		"Ponytail":Vector3(.06+.045*wave+(.37 if sprint else .29*tuck if jump else .15 if not idle else 0.),-.11*wave,.077*wave),
 		"Cape":Vector3(lean+.085+.045*wave+(.28 if sprint else .21*tuck if jump else 0.),-twist*.55,wave*.047)
 	}
 	for side: int in [-1,1]:

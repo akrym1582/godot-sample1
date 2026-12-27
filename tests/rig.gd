@@ -40,7 +40,7 @@ func run() -> void:
 	actor = current_scene.model
 	capsule = current_scene.player.get_child(0)
 	var rig := actor.rig
-	check(rig.get_bone_count()==16 and actor.binding.get_bind_count()==16,"16 bone shared skin")
+	check(rig.get_bone_count()==17 and actor.binding.get_bind_count()==17,"17 bone shared skin")
 	check(bindings_ok(),"weights, slots and binding targets")
 	actor.update_detail(2.7)
 	var detailed := actor.get_node("Tunic").mesh as Mesh
@@ -50,7 +50,7 @@ func run() -> void:
 	actor.update_detail(3.0)
 	check(actor.get_node("Tunic").mesh==detailed,"restore detailed tunic")
 	var attachment := rig.get_node("HeadSocket") as BoneAttachment3D
-	check(attachment.bone_idx==rig.find_bone("Head") and attachment.has_node("Hat"),"circlet socket")
+	check(attachment.bone_idx==rig.find_bone("Head") and attachment.has_node("Hat"),"hairpin socket")
 	check(actor.motion.playback.get_current_node()=="Idle" and actor.motion.tree.active,"animated idle")
 	var height := (capsule.shape as CapsuleShape3D).height
 	var inside := true
@@ -68,6 +68,10 @@ func run() -> void:
 	var contact := 0
 	var foot := rig.find_bone("FootR")
 	var knee := rig.find_bone("KneeR")
+	var tail := rig.find_bone("Ponytail")
+	var train := rig.find_bone("Cape")
+	var idle_tail := actor.motion.flexion(tail)
+	var idle_train := actor.motion.flexion(train)
 	for t in 120:
 		if t==60:
 			touch(hud.dash_center(),true,2)
@@ -87,6 +91,7 @@ func run() -> void:
 				contact += 1
 	check(grounded and contact>36,"sole clearance through gait blends")
 	check(max_knee-min_knee>1,"knee flexion")
+	check(actor.motion.flexion(tail)>idle_tail+.19 and actor.motion.flexion(train)>idle_train+.24,"hair and coat trail behind sprint")
 	check(current_scene.player.position.x>11.7 and actor.basis.z.dot(Vector3.RIGHT)>.99,"travel and facing")
 	touch(hud.jump_center(),true,3)
 	touch(hud.jump_center(),false,3)
