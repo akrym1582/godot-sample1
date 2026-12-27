@@ -26,7 +26,6 @@ func _ready() -> void:
 		mat.set_shader_parameter("grain",ground.grain)
 		mat.set_shader_parameter("foliage",mat == leaf_mat)
 	leaf_mat.set_shader_parameter("leaves",Flora.crown_texture())
-	build_village()
 	for i in 4:
 		meshes.append(Flora.tree(i,leaf_mat))
 		distant.append(Flora.far_tree(i,leaf_mat))
@@ -34,6 +33,7 @@ func _ready() -> void:
 		meshes.append(Flora.rock(i,static_mat))
 	for i in 5:
 		meshes.append(Flora.tuft(i,leaf_mat))
+	build_village()
 	generated.name = "Generated"
 	add_child(generated)
 	regenerate()
@@ -68,11 +68,12 @@ func build_village() -> void:
 			block(self,house.position+house.basis*Vector3(side,1.27,3.7),Vector3(0.16,2.54,0.16))
 	var lamp := Village.lantern(static_mat)
 	var bench := Village.bench(static_mat)
+	var plaza_tree := meshes[1]
 	for side in [-1,1]:
 		var p := Vector3(side*4.2,0,4.2)
 		item(bench,p,PI)
 		block(self,p+Vector3.UP*0.5,Vector3(2.1,1,0.6))
-		item(Flora.tree(1,leaf_mat),Vector3(4*side,0,-4))
+		item(plaza_tree,Vector3(4*side,0,-4))
 		for z in [-18,19]:
 			var post := Vector3(side*2.9,0,z)
 			item(lamp,post)

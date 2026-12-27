@@ -18,6 +18,11 @@ static func hands(rig: Skeleton3D) -> ArrayMesh:
 		for i in HAND.points.size():
 			var p: Vector3 = HAND.points[i]*Vector3(side,1,1)
 			var n: Vector3 = HAND.directions[i]*Vector3(side,1,1)
+			# Relax the fingertips inward rather than holding both palms flat.
+			var curl := 1.-smoothstep(.644,.751,p.y)
+			p.x -= side*.017*curl
+			p.z += .009*curl
+			n = n.rotated(Vector3.BACK,-.28*side*curl)
 			var w := smoothstep(.79,.862,p.y)
 			m.vertices.append(p)
 			m.normals.append(n)
@@ -124,6 +129,11 @@ static func jacket(rig: Skeleton3D) -> ArrayMesh:
 			var gather := smoothstep(1.1,1.18,v.y)
 			v.z *= lerpf(.73,1.,gather)
 			v.x *= lerpf(.89,1.,gather)
+		# Compress the woven cloth into the sash and the inside of each elbow.
+		var drape := sin(77.*v.y+16.*absf(v.x)+6.*v.z)*.5+.5
+		var bunch := (1.-smoothstep(1.15,1.31,v.y))*smoothstep(1.125,1.18,v.y)
+		var crease := bunch*pow(drape,3.)
+		v -= m.normals[idx]*crease*.008
 		m.vertices[idx] = v
 		var cuff := sleeve*(1.-smoothstep(1.009,1.215,v.y))
 		var obi := (1.-sleeve)*(1.-smoothstep(.99,1.22,v.y))
@@ -137,6 +147,11 @@ static func jacket(rig: Skeleton3D) -> ArrayMesh:
 			m.weights.append(float(units)/65535.)
 		m.weights.append(float(remaining)/65535.)
 		var dye := SILK.lerp(Color("c4ab92"),.24+.19*sin(v.y*35+v.x*7))
+		var underarm := smoothstep(.085,.161,absf(v.x))*(1.-smoothstep(.162,.227,absf(v.x)))
+		dye = dye.darkened(.17*crease+.18*underarm*(1.-smoothstep(1.26,1.38,v.y)))
+		var cuff_edge := v.y+.13*v.z-.09*absf(v.x)
+		if sleeve>.96 and cuff_edge>1.19 and cuff_edge<1.232:
+			dye = NIGHT.lerp(Color("494056"),.2+.45*drape)
 		m.colors.append(dye)
 	m.bind(waist,chest,1.12,.14)
 	# Indigo obi over a deep red under-sash, finished with two braided cords.
@@ -211,10 +226,10 @@ static func hakama(rig: Skeleton3D) -> ArrayMesh:
 		m.bind(thigh,rig.find_bone("Pelvis"),.935,.088)
 		# Split panels folded from the waist. A narrower inside avoids knee contact.
 		var start := m.vertices.size()
-		m.folds([[.542,.123,.15,.002,s*1.19],[.55,.125,.152,.002,s*1.19],
-			[.582,.123,.151,.004,s*1.18],[.639,.119,.148,.001,s*1.15],
+		m.folds([[.542,.134,.16,.002,s*1.19],[.55,.136,.162,.002,s*1.19],
+			[.582,.133,.161,.004,s*1.18],[.639,.125,.153,.001,s*1.15],
 			[.73,.116,.144,-.003,s*1.12],[.798,.112,.142,.0,s*1.07],[.856,.105,.135,0,s],
-			[.907,.099,.13,0,s],[.963,.086,.119,0,s*.9],[.985,.066,.094,0,s*.92]],Color("33304c"),48,9,.028,side*.51)
+			[.907,.099,.13,0,s],[.963,.086,.119,0,s*.9],[.985,.066,.094,0,s*.92]],Color("33304c"),48,9,.035,side*.51)
 		for i in range(start,m.vertices.size()):
 			var p := m.vertices[i]
 			var height := p.y

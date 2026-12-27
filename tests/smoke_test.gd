@@ -51,6 +51,8 @@ func capture(stem: String) -> bool:
 	if DisplayServer.get_name() == "headless":
 		return true
 	await RenderingServer.frame_post_draw
+	if DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://build"))!=OK:
+		return false
 	return root.get_texture().get_image().save_png("res://build/" + stem + ".png") == OK
 
 func complete(value: String) -> bool:

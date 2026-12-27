@@ -19,7 +19,10 @@ void fragment() {
 	float verge = smoothstep(1.2,2.65,UV.x + (detail-.5)*1.4 + patches*.65);
 	// Pale compacted footpaths with a darker hollow at the verge.
 	float track = smoothstep(.58,.81,specks+.15*(patches-.5));
-	earth *= .94 + .11*track + .08*(1.-smoothstep(.1,1.5,UV.x));
+	float grit = smoothstep(.56,.73,specks+detail*.16);
+	float border = smoothstep(.91,1.53,UV.x);
+	earth = mix(earth,vec3(.46,.36,.25),border*grit*.55);
+	earth *= .93 + .18*track + .08*(1.-smoothstep(.1,1.5,UV.x));
 	grass *= .92+.17*smoothstep(.32,.74,patches+.19*(specks-.5));
 	vec3 ground = mix(earth,grass,verge) * (1.-.28*verge*(1.-verge));
 	float wet = 1.-smoothstep(.0,2.8,UV.y+detail*1.4+patches*.5);
@@ -27,5 +30,5 @@ void fragment() {
 	sand *= 1.+.032*ripple-.13*wet;
 	sand += vec3(.035,.044,.049)*wet;
 	float dune = smoothstep(9.,19.,UV.y+6.*(patches-.5)+detail);
-	ALBEDO = mix(sand,ground,dune) * (.89+.13*specks+.08*detail);
+	ALBEDO = COLOR.rgb * mix(sand,ground,dune) * (.89+.13*specks+.08*detail);
 }

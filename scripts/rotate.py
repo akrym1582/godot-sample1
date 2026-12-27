@@ -115,13 +115,27 @@ def pause_turn(s,target):
         if time.monotonic()>deadline:
             raise RuntimeError("No app pause")
         time.sleep(.3)
-    check(pkg not in next(line for line in shell("dumpsys","window").splitlines()
-                          if "mCurrentFocus=" in line),"HOME left game")
+    # onPause precedes SurfaceView teardown. A null focus during the HOME
+    # transition is not proof that the launcher is ready to rotate.
+    while True:
+        win = shell("dumpsys","window","displays")
+        log = adb("logcat","-d","--pid="+pid,"-v","raw").decode()
+        if re.search(r"mCurrentFocus=.*com\.android\.launcher3",win,re.I) and "OnStop:" in log:
+            break
+        if time.monotonic()>deadline:
+            raise RuntimeError("Godot did not stop behind the launcher")
+        time.sleep(.25)
+    print("PASS HOME focused and activity stopped")
     turn(target)
     shell("wm","fixed-to-user-rotation","enabled")
     shell("wm","user-rotation","lock",0)
     deadline = time.monotonic()+20
-    while "mRotation=0 mDeferred" not in shell("dumpsys","window","displays"):
+    while True:
+        win = shell("dumpsys","window","displays")
+        if ("mRotation=0 mDeferredRotationPauseCount=0" in win
+                and re.search(r"mCurrentFocus=.*com\.android\.launcher3",win,re.I)
+                and "no ScreenRotationAnimation" in win):
+            break
         if time.monotonic()>deadline:
             raise RuntimeError("HOME did not rotate")
         time.sleep(.25)
@@ -165,7 +179,7 @@ def run():
             previous = config
             stable_since = None
         if (re.search(r"[1-9]\d*mcc[1-9]\d*mnc",config) and "180dpi" in config
-                and "540, 960" in config and re.search(r"mCurrentFocus=.*launcher",display,re.I)):
+                and "540, 960" in config and re.search(r"mCurrentFocus=.*com\.android\.launcher3",display,re.I)):
             if stable_since is None:
                 stable_since = time.monotonic()
             if time.monotonic()-stable_since>=12:
@@ -233,6 +247,10 @@ try:
 except Exception:
     print([line for line in shell("dumpsys","window","displays").splitlines()
            if any(k in line for k in ("Rotation","Orientation","Sensor","mCurrentFocus"))][-45:])
+    if pid:
+        process_log = adb("logcat","-d","--pid="+pid,"-v","brief").decode(errors="replace")
+        print("\n".join(line[:350] for line in process_log.splitlines()
+                        if "IslandLife frame" not in line)[-3500:])
     lines = adb("logcat","-d","-v","brief").decode(errors="replace").splitlines()
     print("\n".join(r[:700] for r in lines if any(key in r.lower() for key in ("godot","androidruntime","configuration","relaunch")))[-5000:])
     raise

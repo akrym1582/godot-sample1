@@ -158,15 +158,18 @@ func probe() -> void:
 func quality(eco: bool) -> void:
 	controls.eco = eco
 	controls.queue_redraw()
-	get_viewport().scaling_3d_scale = .72 if eco else 1.
+	get_viewport().scaling_3d_scale = .63 if eco else 1.
 	var sun := island.find_children("*","DirectionalLight3D",false,false)[0] as DirectionalLight3D
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL if eco else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
-	sun.directional_shadow_max_distance = 18 if eco else 44
+	RenderingServer.directional_shadow_atlas_set_size(1024 if eco else 2048,true)
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL if eco else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.directional_shadow_max_distance = 16 if eco else 40
 	for node in island.generated.get_children():
 		if node is MultiMeshInstance3D:
 			if node.visibility_range_begin>0:
-				node.visibility_range_begin = 24 if eco else 36
+				node.visibility_range_begin = 20 if eco else 36
 			elif node.get_meta("flora_id",100)<4:
-				node.visibility_range_end = 24 if eco else 36
+				node.visibility_range_end = 20 if eco else 36
 			elif node.get_meta("flora_id",100)==6:
-				node.visible = not eco
+				node.visibility_range_end = 29 if eco else 42
+				var total: int = node.multimesh.instance_count
+				node.multimesh.visible_instance_count = maxi(1,total/4) if eco else -1

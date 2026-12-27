@@ -16,6 +16,11 @@ func run() -> void:
 	var notices := ui.get_node("Notices") as Control
 	var initial := current_scene.model as Node3D
 	check(initial.detailed.size()==8 and initial.has_node("Hair"),"fixed hero")
+	for shown in [true,false]:
+		var meter := at(hud.STATS.get_center())
+		touch(meter,true,5)
+		touch(meter,false,5)
+		check(hud.stats==shown and hud.fingers.is_empty(),"local stats toggle "+str(shown))
 	for low in [true,false]:
 		var button := at(Vector2(hud.size.x-260,50))
 		touch(button,true,6)

@@ -29,6 +29,10 @@ func run() -> void:
 	cam.fov = 13
 	await frames(3)
 	await shot("portrait")
+	var actor := current_scene.model as Node3D
+	actor.elapsed = 1.78
+	await shot("blink")
+	await frames(14)
 	current_scene.model.rotation.y = -1.21
 	await frames(2)
 	await shot("profile")

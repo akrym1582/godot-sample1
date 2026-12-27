@@ -17,8 +17,13 @@ void fragment(){
 	float froth = (1.-smoothstep(.1,.68,abs(d-.65)))*smoothstep(.25,.58,ripple);
 	float sun = smoothstep(.67,.8,ripple+.14*(wave-.5));
 	float crest = 1.-smoothstep(.03,.22,abs(d-2.2-.49*wave+.28*sin(TIME*1.21+world.x*.28)));
+	float horizon = smoothstep(55.,340.,length(VERTEX));
 	float distant = smoothstep(12.,68.,d);
+	float swell = sin(.71*world.y+.36*world.x+wave*5.+TIME*.79);
+	water += vec3(.037,.061,.066)*swell*(1.-distant);
+	water += vec3(.12,.14,.1)*smoothstep(.64,.8,wave)*smoothstep(.52,.71,ripple);
 	water += vec3(.37,.44,.46)*crest*smoothstep(.39,.69,ripple);
-	water = mix(water,vec3(.42,.64,.73),distant*.37);
+	water = mix(water,vec3(.27,.57,.69),distant*.4);
+	water = mix(water,vec3(.66,.785,.828),horizon*.9);
 	ALBEDO = water + vec3(.36,.33,.31)*(wave*.46+ripple*.27-.35)+vec3(.55)*(froth+sun*.58);
 }

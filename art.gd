@@ -12,8 +12,8 @@ static func light(parent: Node3D,grain: Texture2D) -> void:
 	sky.sky_material = atmosphere
 	env.environment.sky = sky
 	env.environment.fog_enabled = true
-	env.environment.fog_light_color = Color("d9e6ec")
-	env.environment.fog_density = 0.00275
+	env.environment.fog_light_color = Color("cedde8")
+	env.environment.fog_density = 0.0024
 	env.environment.fog_sky_affect = 0.12
 	env.environment.ambient_light_color = Color("cbd7e7")
 	env.environment.ambient_light_energy = 0.43
@@ -24,7 +24,7 @@ static func light(parent: Node3D,grain: Texture2D) -> void:
 	sun.directional_shadow_max_distance = 44
 	sun.light_color = Color("ffe8bf")
 	sun.light_energy = 0.49
-	sun.shadow_blur = 2.0
+	sun.shadow_blur = 1.35
 	parent.add_child(sun)
 
 static func button(parent: Control, label: String, pos: Vector2, size: Vector2, color: String = "126261") -> Button:

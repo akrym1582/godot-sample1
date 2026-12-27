@@ -67,6 +67,7 @@ func run() -> void:
 	actor = current_scene.model
 	capsule = current_scene.player.get_child(0)
 	var rig := actor.rig
+	check(Traveler.eyelid(0)==0 and Traveler.eyelid(1.83)>.99 and Traveler.eyelid(2.)==0,"blink closes and releases")
 	check(rig.get_bone_count()==17 and actor.binding.get_bind_count()==17,"17 bone shared skin")
 	actor.update_detail(2.7)
 	check(bindings_ok(),"weights, slots and binding targets")

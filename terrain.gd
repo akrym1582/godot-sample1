@@ -66,29 +66,87 @@ func build(parent: Node3D) -> void:
 	var sea := SurfaceTool.new()
 	land.begin(Mesh.PRIMITIVE_TRIANGLES)
 	sea.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var homes: Array[Vector2] = []
+	for cottage: Marker3D in parent.get_node("Homes").get_children():
+		homes.append(Vector2(cottage.position.x,cottage.position.z))
 	for z in range(-HALF,HALF+1):
 		for x in range(-HALF,HALF+1):
 			var p := Vector2(x,z)*STEP
 			var inland := shore(p)
 			var h := elevation(p,inland)
 			heights.append(h)
+			var shade := 1.
+			if absf(p.x)<28 and absf(p.y)<19:
+				for home in homes:
+					var d := ((p-home).abs()-Vector2(3.5,2.7)).max(Vector2.ZERO).length()
+					shade = minf(shade,.64+.36*smoothstep(0,2.9,d))
+				var grove := Vector2(absf(p.x)-4.,p.y+4.).length()
+				shade *= .67+.33*smoothstep(.3,3.2,grove)
+			land.set_color(Color(shade,shade,shade))
 			land.set_uv(Vector2(road(p),inland))
 			land.add_vertex(Vector3(p.x,h,p.y))
+			if x%2!=0 or z%2!=0:
+				continue
 			sea.set_uv(Vector2(0,inland))
-			var scale_edge := 4.0 if abs(x)==HALF or abs(z)==HALF else 1.0
+			var scale_edge := 10.0 if abs(x)==HALF or abs(z)==HALF else 1.0
 			sea.add_vertex(Vector3(p.x*scale_edge,SEA,p.y*scale_edge))
 	for z in SIDE-1:
 		for x in SIDE-1:
 			var a := z*SIDE+x
-			var water := minf(minf(heights[a],heights[a+1]),minf(heights[a+SIDE],heights[a+SIDE+1])) < SEA+0.1
 			for idx in [a,a+1,a+SIDE,a+1,a+SIDE+1,a+SIDE]:
 				land.add_index(idx)
-				if water:
+			# Water is unlit and low amplitude. Keep a 4 m grid with a
+			# conservative shore overlap, independent of the collision grid.
+			if x%2==0 and z%2==0 and heights[a+SIDE+1]<SEA+1.0:
+				var b := (z>>1)*(HALF+1)+(x>>1)
+				for idx in [b,b+1,b+HALF+1,b+1,b+HALF+2,b+HALF+1]:
 					sea.add_index(idx)
 	land.generate_normals()
-	var ground := surface(parent,land,preload("res://coast.gdshader"))
-	ground.create_trimesh_collision()
-	ground.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var full := land.commit()
+	var floor_body := StaticBody3D.new()
+	var collision := CollisionShape3D.new()
+	collision.shape = full.create_trimesh_shape()
+	floor_body.add_child(collision)
+	parent.add_child(floor_body)
+	# Split only visual geometry. Shared borders take normals from the
+	# complete grid, including the one-cell overlap at patch boundaries.
+	var arrays := full.surface_get_arrays(0)
+	var material := ShaderMaterial.new()
+	material.shader = preload("res://coast.gdshader")
+	material.set_shader_parameter("grain",grain)
+	const PATCH := 44
+	var indices := PackedInt32Array()
+	for z in PATCH:
+		for x in PATCH:
+			var a := z*(PATCH+1)+x
+			indices.append_array(PackedInt32Array([a,a+1,a+PATCH+1,a+1,a+PATCH+2,a+PATCH+1]))
+	for row in range(0,SIDE-1,PATCH):
+		for col in range(0,SIDE-1,PATCH):
+			var pos := PackedVector3Array()
+			var norm := PackedVector3Array()
+			var shades := PackedColorArray()
+			var tex := PackedVector2Array()
+			for z in range(row,row+PATCH+1):
+				var start := z*SIDE+col
+				var end := start+PATCH+1
+				pos.append_array(arrays[Mesh.ARRAY_VERTEX].slice(start,end))
+				norm.append_array(arrays[Mesh.ARRAY_NORMAL].slice(start,end))
+				shades.append_array(arrays[Mesh.ARRAY_COLOR].slice(start,end))
+				tex.append_array(arrays[Mesh.ARRAY_TEX_UV].slice(start,end))
+			var part := []
+			part.resize(Mesh.ARRAY_MAX)
+			part[Mesh.ARRAY_COLOR] = shades
+			part[Mesh.ARRAY_VERTEX] = pos
+			part[Mesh.ARRAY_NORMAL] = norm
+			part[Mesh.ARRAY_TEX_UV] = tex
+			part[Mesh.ARRAY_INDEX] = indices
+			var tile := MeshInstance3D.new()
+			var mesh := ArrayMesh.new()
+			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,part)
+			tile.mesh = mesh
+			tile.material_override = material
+			tile.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			parent.add_child(tile)
 	surface(parent,sea,preload("res://tide.gdshader")).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 func surface(parent: Node3D, st: SurfaceTool, shader: Shader) -> MeshInstance3D:

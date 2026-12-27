@@ -87,7 +87,7 @@ func sample_pose(id: int,t: float) -> Dictionary:
 		"Cape":Vector3(lean+.085+.045*wave+(.28 if sprint else .21*tuck if jump else 0.),-twist*.55,wave*.047)
 	}
 	if idle:
-		pose.Head += Vector3(.018*wave,.084*sin(TAU*t-.36),.03*cos(TAU*t))
+		pose.Head += Vector3(.021*wave+.01*sin(2.*TAU*t),.089*sin(TAU*t-.36),.019*cos(TAU*t))
 		pose.Spine += Vector3(.007*cos(TAU*t),.017*wave,.012*wave)
 	for side: int in [-1,1]:
 		var suffix := "L" if side>0 else "R"
