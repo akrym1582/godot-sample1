@@ -12,8 +12,9 @@ func run() -> void:
 	camera.size = 290
 	camera.position = Vector3(0,260,195)
 	camera.look_at(Vector3.ZERO)
+	current_scene.island.far_mat.set_shader_parameter("far_end",1000.)
 	for child in current_scene.island.generated.get_children():
-		if child is MultiMeshInstance3D and (child.visibility_range_begin>0 or child.visibility_range_end==42):
+		if child is MultiMeshInstance3D and child.visibility_range_end==42:
 			child.visibility_range_end = 0
 	root.world_3d.environment.fog_enabled = false
 	root.size = Vector2i(1050,960)

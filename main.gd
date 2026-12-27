@@ -115,10 +115,38 @@ func _physics_process(delta: float) -> void:
 		moving = active
 		print("IslandLife moving" if moving else "IslandLife stopped")
 
+var suspended := false
+var saved_limit := 0
+var saved_render := false
+
+# GodotGLRenderView dispatches pause on the GL thread. Its next iteration
+# can otherwise present into a Surface already being torn down on HOME.
+# GodotRenderer dispatches resume before step(), independently of drawing.
+func suspend_frames() -> void:
+	if suspended:
+		return
+	saved_limit = Engine.max_fps
+	saved_render = RenderingServer.render_loop_enabled
+	suspended = true
+	Engine.max_fps = 15
+	RenderingServer.render_loop_enabled = false
+
+func restore_frames() -> void:
+	if suspended:
+		RenderingServer.render_loop_enabled = saved_render
+		Engine.max_fps = saved_limit
+		suspended = false
+
+func _exit_tree() -> void:
+	restore_frames()
+
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_PAUSED:
+		if OS.has_feature("android"):
+			suspend_frames()
 		print("IslandLife paused")
 	if what == NOTIFICATION_APPLICATION_RESUMED:
+		restore_frames()
 		print("IslandLife resumed")
 		if is_node_ready():
 			ui.refresh.call_deferred()
@@ -159,15 +187,15 @@ func quality(eco: bool) -> void:
 	controls.queue_redraw()
 	get_viewport().scaling_3d_scale = .63 if eco else 1.
 	var sun := island.find_children("*","DirectionalLight3D",false,false)[0] as DirectionalLight3D
-	RenderingServer.directional_shadow_atlas_set_size(1024 if eco else 2048,true)
+	RenderingServer.directional_shadow_atlas_set_size(512 if eco else 2048,true)
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	sun.directional_shadow_max_distance = 16 if eco else 40
+	var tree_range := 20. if eco else 36.
+	island.far_mat.set_shader_parameter("far_start",tree_range)
 	for node in island.generated.get_children():
 		if node is MultiMeshInstance3D:
-			if node.visibility_range_begin>0:
-				node.visibility_range_begin = 20 if eco else 36
-			elif node.get_meta("flora_id",100)<4:
-				node.visibility_range_end = 20 if eco else 36
+			if node.get_meta("flora_id",100)<4:
+				node.visibility_range_end = tree_range
 			elif node.get_meta("flora_id",100)==6:
 				node.visibility_range_end = 29 if eco else 42
 				var total: int = node.multimesh.instance_count

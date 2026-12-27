@@ -35,9 +35,10 @@ def launch():
                 "android.intent.category.LAUNCHER","-n",pkg+"/com.godot.game.GodotAppLauncher"))
 
 
-def frame(size, test=lambda s: True, label=""):
+def frame(size, test=lambda s: True, label="", deadline=None):
     global last
-    deadline = time.monotonic()+45
+    if deadline is None:
+        deadline = time.monotonic()+45
     state = None
     while time.monotonic()<deadline:
         check_pid = shell("pidof",pkg)
@@ -108,13 +109,69 @@ def walk_turn(s,target):
     return next_frame
 
 
-def pause_turn(s,target):
+def surface_trace(log, label):
+    # An in-flight swap can fail on the *old* surface after pause. Report
+    # every occurrence, but test liveness on the new surface separately.
+    issue = "eglSwapBuffers failed: EGL_BAD_SURFACE"
+    trace = [r for r in log.splitlines() if any(t in r for t in (
+        "OnStop:", "OnStart:", "OnResume:", "IslandLife paused",
+        "IslandLife resumed", issue, "BufferQueue has been abandoned"))]
+    print("SURFACE",label,trace,flush=True)
+    paused = log.rfind("IslandLife paused")
+    resumed = log.rfind("IslandLife resumed")
+    if label=="after HOME" and paused >= 0 and resumed > paused:
+        print("SURFACE teardown bad swaps",log[paused:resumed].count(issue),flush=True)
+    if "ERROR:" in log or "EGL_BAD_SURFACE" in log[max(0,resumed):]:
+        raise RuntimeError("render error in foreground")
+
+
+def pause_turn(s,target,rapid=False):
+    # Delimit this lifecycle without dropping earlier faults or reusing
+    # a previous OnStop or a queued landscape frame as a resume.
+    previous = adb("logcat","-d","--pid="+pid,"-v","raw").decode()
+    surface_trace(previous,"pre-HOME")
+    for line in previous.splitlines():
+        if "IslandLife profile" in line:
+            print(line)
+    adb("logcat","-c")
+    started = time.monotonic()
+    print("BEGIN HOME",pid,target,"rapid" if rapid else "rotate",flush=True)
     shell("input","keyevent","HOME")
     deadline = time.monotonic()+25
     while "IslandLife paused" not in adb("logcat","-d","--pid="+pid,"-v","raw").decode():
         if time.monotonic()>deadline:
             raise RuntimeError("No app pause")
         time.sleep(.3)
+    if not rapid:
+        rotate_launcher(target,deadline)
+    hidden = time.monotonic()
+    launch()
+    # Rapid HOME returns to the same dimensions. A last frame queued
+    # before pause is insufficient evidence, even when the PID matches.
+    while True:
+        log = adb("logcat","-d","--pid="+pid,"-v","raw").decode()
+        if "ERROR:" in log:
+            raise RuntimeError("render error across HOME")
+        if "IslandLife resumed" in log:
+            break
+        if time.monotonic()-hidden>45:
+            raise RuntimeError("renderer never resumed")
+        time.sleep(.2)
+    returned = frame(target,idle,"resumed frame",deadline=hidden+45)
+    returned = frame(target,idle,"next live frame",deadline=hidden+45)
+    same(s,returned)
+    log = adb("logcat","-d","--pid="+pid,"-v","raw").decode()
+    surface_trace(log,"after HOME")
+    check(log.rfind("IslandLife resumed")>log.rfind("IslandLife paused")>=0,
+          "same PID and resume after HOME")
+    capture("return-"+str(last),target)
+    print("PASS HOME cycle",pid,target,"rapid" if rapid else "rotate",
+          "home_to_launch_ms",round(1000*(hidden-started)),
+          "launch_to_live_ms",round(1000*(time.monotonic()-hidden)),flush=True)
+    return returned
+
+
+def rotate_launcher(target,deadline):
     # onPause precedes SurfaceView teardown. A null focus during the HOME
     # transition is not proof that the launcher is ready to rotate.
     while True:
@@ -139,13 +196,6 @@ def pause_turn(s,target):
         if time.monotonic()>deadline:
             raise RuntimeError("HOME did not rotate")
         time.sleep(.25)
-    launch()
-    returned = frame(target,idle,"resumed frame")
-    same(s,returned)
-    log = adb("logcat","-d","--pid="+pid,"-v","raw").decode()
-    check(log.rfind("IslandLife resumed")>log.rfind("IslandLife paused")>=0,
-          "same PID and resume after rotation on HOME")
-    return returned
 
 
 def cold(size):
@@ -216,8 +266,11 @@ def run():
     capture("notices",landscape)
     tap(rotated,"license")
     s = frame(landscape,lambda v:not v["licenses"],"close licenses")
-    s = pause_turn(s,portrait)
-    s = walk_turn(s,landscape)
+    for cycle in range(3):
+        s = pause_turn(s,portrait)
+        s = walk_turn(s,landscape)
+        check(shell("pidof",pkg)==pid, "touch and rotation after HOME "+str(cycle+1))
+    s = pause_turn(s,landscape,rapid=True)
     # A resized Godot surface can precede the Android input window. Require
     # settled display and focus before the single post-HOME jump tap.
     deadline = time.monotonic()+20

@@ -82,6 +82,15 @@ func run() -> void:
 		manifest.store_string(JSON.stringify(first,"  ",true,true))
 		manifest.close()
 	var count := island.generated.get_child_count()
+	var far_count := 0
+	var far_calls := 0
+	var tinted := true
+	for view in island.generated.get_children():
+		if view is MultiMeshInstance3D and view.multimesh.use_custom_data:
+			far_calls += 1
+			tinted = tinted and view.multimesh.use_colors
+			far_count += view.multimesh.instance_count
+	check(tinted and far_count==246 and far_calls<=48,"batched far trees")
 	var home_id := island.get_node("Homes/Aster").get_instance_id()
 	island.regenerate()
 	check(first==island.layout and count==island.generated.get_child_count(),"seed and regenerated nodes")
