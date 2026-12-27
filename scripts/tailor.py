@@ -75,7 +75,15 @@ mesh.update()
 sub = obj.modifiers.new("Ease","SUBSURF")
 sub.levels = 1
 smooth = obj.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh()
-p = fit(np.array([v.co[:] for v in smooth.vertices]))
+source_points = np.array([v.co[:] for v in smooth.vertices])
+p = fit(source_points)
+# Tag sleeves in the outstretched template, before arm and waist overlap.
+# Inner elbow vertices can sit closer to the spine than a point on the belt.
+side = np.abs(source_points[:,0])
+arm = np.clip((side-1.37)/.50,0,1)
+arm = arm*arm*(3-2*arm)
+arm = np.where(source_points[:,1]<2.76,(side>1.68).astype(float),arm)
+mask = np.stack([arm,np.zeros_like(arm),np.zeros_like(arm),np.ones_like(arm)],1)
 faces = np.array([f.vertices[:] for f in smooth.polygons])
 print('Bounds',p.min(0),p.max(0))
 mesh = bpy.data.meshes.new("Haori")
@@ -103,9 +111,13 @@ mapping = np.array([kd.find(v.co)[1] for v in low.vertices])
 low.calc_loop_triangles()
 far = mapping[np.array([t.vertices[:] for t in low.loop_triangles])]
 far = far[(far!=np.roll(far,1,axis=1)).all(1)][:,::-1]
+# No low sleeve triangle may be attached to the waist, even after decimation.
+for surface in (np.asarray(tri), far):
+    below = surface[p[surface, 1].max(axis=1)<1.24]
+    assert np.ptp(arm[below], axis=1).max()<.05
 print("Haori vertices, triangles, far triangles",len(p),len(tri),len(far))
 with open("avatar/haori.tres","w") as out:
     print('[gd_resource type="Resource" load_steps=2 format=3]\n[ext_resource type="Script" path="res://avatar/head_data.gd" id="1"]\n[resource]\nscript = ExtResource("1")',file=out)
-    for key, kind, values in [('points','Vector3',p),('directions','Vector3',normals),
+    for key, kind, values in [('points','Vector3',p),('makeup','Color',mask),('directions','Vector3',normals),
                               ('near_faces','Int32',tri),('far_faces','Int32',far)]:
         print(key+' = Packed'+kind+'Array('+','.join(str(i) for i in np.array(values).round(6).flatten())+')',file=out)

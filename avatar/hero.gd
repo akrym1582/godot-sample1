@@ -109,11 +109,23 @@ static func jacket(rig: Skeleton3D) -> ArrayMesh:
 	m.normals = CLOTH.directions.duplicate()
 	m.indices = CLOTH.near_faces.duplicate()
 	m.distant = CLOTH.far_faces.duplicate()
-	for v in m.vertices:
+	for idx in m.vertices.size():
+		var v := m.vertices[idx]
 		var side := "L" if v.x>0 else "R"
-		var a := absf(v.x)
-		var sleeve := smoothstep(.137+.025*smoothstep(1.28,1.42,v.y),.227,a)
-		var cuff := sleeve*(1.-smoothstep(1.068,1.174,v.y))
+		var sleeve: float = CLOTH.makeup[idx].r
+		# Tuck the unhemmed helper boundary inside the cuff. The sleeve
+		# and its facing share the same blend across the bending elbow.
+		var tuck := 1.-smoothstep(1.128,1.208,v.y)
+		if sleeve>.5 and v.y<1.208:
+			var axis := Vector3(signf(v.x)*(.264-.19*(v.y-1.107)),v.y,-.012)
+			v = v.lerp(axis,.78*tuck)
+			sleeve = lerpf(sleeve,1.,tuck)
+		elif v.y<1.18:
+			var gather := smoothstep(1.1,1.18,v.y)
+			v.z *= lerpf(.73,1.,gather)
+			v.x *= lerpf(.89,1.,gather)
+		m.vertices[idx] = v
+		var cuff := sleeve*(1.-smoothstep(1.009,1.215,v.y))
 		var obi := (1.-sleeve)*(1.-smoothstep(.99,1.22,v.y))
 		m.bones.append_array(PackedInt32Array([chest,waist,rig.find_bone("Arm"+side),rig.find_bone("Elbow"+side)]))
 		var w := PackedFloat32Array([1.-sleeve-obi,obi,sleeve-cuff,cuff])
@@ -124,10 +136,7 @@ static func jacket(rig: Skeleton3D) -> ArrayMesh:
 			remaining -= units
 			m.weights.append(float(units)/65535.)
 		m.weights.append(float(remaining)/65535.)
-		var edge := v.y-.22*a-.28*v.z+.013*sin(40*v.z)
 		var dye := SILK.lerp(Color("c4ab92"),.24+.19*sin(v.y*35+v.x*7))
-		if a>.174 and edge<1.128:
-			dye = GOLD if edge>1.115 else RED if edge>1.09 else NIGHT
 		m.colors.append(dye)
 	m.bind(waist,chest,1.12,.14)
 	# Indigo obi over a deep red under-sash, finished with two braided cords.
@@ -171,8 +180,11 @@ static func jacket(rig: Skeleton3D) -> ArrayMesh:
 		m.bind(elbow,arm,1.112,.103)
 		m.folds([[.912,.044,.053,.006,.282*s],[.983,.058,.064,-.007,.28*s],
 			[1.027,.069,.069,-.018,.278*s],[1.061,.062,.073,-.017,.275*s],
-			[1.11,.055,.065,-.011,.267*s],[1.161,.044,.05,-.011,.249*s],
-			[1.22,.032,.033,-.01,.235*s]],NIGHT,28,6,.009,s)
+			[1.11,.059,.065,-.011,.267*s],[1.16,.055,.056,-.011,.254*s],
+			[1.185,.019,.021,-.01,.249*s]],NIGHT,28,6,.005,s)
+		m.loft([[1.139,.059,.062,-.011,.258*s],[1.163,.058,.061,-.011,.254*s],
+			[1.167,.021,.023,-.011,.254*s]],RED,24)
+		m.loft([[1.144,.060,.063,-.011,.257*s],[1.15,.06,.063,-.011,.256*s]],GOLD,24)
 		m.bind(elbow)
 		var p := Vector3(.282*s,0,.008)
 		m.loft([[.809,.032,.041,.01],[.847,.041,.047,.009],[.94,.059,.063],
