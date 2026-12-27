@@ -93,7 +93,10 @@ def same(a,b):
 def walk_turn(s,target):
     shell("input","motionevent","DOWN",*s["walk"])
     moving = frame(s["size"],lambda v:v["moving"] and v["stick"]>=0,"moving during rotation")
-    turn(target)
+    # Android defers sensor proposals while a finger is down. Force a real
+    # display change here, then restore the sensor for the notices test.
+    shell("wm","fixed-to-user-rotation","enabled")
+    shell("wm","user-rotation","lock",1 if target==landscape else 0)
     stopped = frame(target,idle,"rotated")
     shell("input","motionevent","UP",*stopped["walk"])
     check(moving["world"]==stopped["world"] and moving["camera"]==stopped["camera"] and
@@ -114,6 +117,13 @@ def pause_turn(s,target):
     check(pkg not in next(line for line in shell("dumpsys","window").splitlines()
                           if "mCurrentFocus=" in line),"HOME left game")
     turn(target)
+    shell("wm","fixed-to-user-rotation","enabled")
+    shell("wm","user-rotation","lock",0)
+    deadline = time.monotonic()+20
+    while "mRotation=0 mDeferred" not in shell("dumpsys","window","displays"):
+        if time.monotonic()>deadline:
+            raise RuntimeError("HOME did not rotate")
+        time.sleep(.25)
     launch()
     returned = frame(target,idle,"resumed frame")
     same(s,returned)
@@ -151,6 +161,9 @@ def run():
     s = walk_turn(s,landscape)
     capture("landscape",landscape)
     s = walk_turn(s,portrait)
+    turn(portrait)
+    shell("wm","fixed-to-user-rotation","default")
+    shell("wm","user-rotation","free")
     tap(s,"license")
     s = frame(portrait,lambda v:v["licenses"],"open licenses")
     turn(landscape)
