@@ -26,18 +26,31 @@ static func part(parent: Node3D, p: Vector3, size: Vector3, color: String, kind:
 	parent.add_child(m)
 	return m
 
-static func light(parent: Node3D) -> void:
+static func light(parent: Node3D,grain: Texture2D) -> void:
 	var env := WorldEnvironment.new()
 	env.environment = Environment.new()
 	env.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.environment.ambient_light_color = Color("fff6ee")
-	env.environment.ambient_light_energy = 0.39
+	env.environment.background_mode = Environment.BG_SKY
+	var sky := Sky.new()
+	var atmosphere := ShaderMaterial.new()
+	atmosphere.shader = preload("res://sky.gdshader")
+	atmosphere.set_shader_parameter("grain",grain)
+	sky.sky_material = atmosphere
+	env.environment.sky = sky
+	env.environment.fog_enabled = true
+	env.environment.fog_light_color = Color("cedfdd")
+	env.environment.fog_density = 0.0025
+	env.environment.fog_sky_affect = 0.12
+	env.environment.ambient_light_color = Color("c2d3e3")
+	env.environment.ambient_light_energy = 0.43
 	parent.add_child(env)
 	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-52,-35,0)
+	sun.rotation_degrees = Vector3(-38,-40,0)
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 44
-	sun.light_energy = 0.58
+	sun.light_color = Color("ffe8bf")
+	sun.light_energy = 0.49
+	sun.shadow_blur = 2.0
 	parent.add_child(sun)
 
 static func button(parent: Control, label: String, pos: Vector2, size: Vector2, color: String = "126261") -> Button:

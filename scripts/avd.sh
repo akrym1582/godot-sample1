@@ -51,6 +51,8 @@ launch
 wait_log ready
 wait_log controls
 adb logcat -d -v brief | grep 'IslandLife controls'
+adb logcat -d -v brief | grep "IslandLife profile"
+adb shell dumpsys meminfo "$pkg" | grep -E "TOTAL PSS|TOTAL RSS" || true
 adb shell wm size
 adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' || true
 adb exec-out screencap -p > "$RUNNER_TEMP/start.png"
