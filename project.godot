@@ -9,6 +9,7 @@ window/size/viewport_width=960
 window/size/viewport_height=540
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
+window/handheld/orientation=6
 [input_devices]
 pointing/emulate_touch_from_mouse=true
 [rendering]
@@ -16,3 +17,5 @@ renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
 environment/defaults/default_clear_color=Color(0.43,0.83,1,1)
 textures/vram_compression/import_etc2_astc=true
+limits/opengl/max_renderable_lights=4
+limits/opengl/max_lights_per_object=2
