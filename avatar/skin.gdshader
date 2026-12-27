@@ -8,15 +8,15 @@ void fragment() {
 	if (UV.x < -5.) {
 		float x = UV.x+8.;
 		float aperture = max(0.,1.-x*x);
-		float lower = -.269*aperture + x*.073;
-		float upper = mix(.21*aperture + x*.073 + .035,lower,blink);
+		float lower = -.288*aperture + x*.094;
+		float upper = mix(.316*aperture + x*.094 + .035,lower,blink);
 		float edge = max(.014,min(.05,fwidth(UV.y)*.44));
 		float lid = smoothstep(upper-edge,upper+edge,UV.y);
 		float waterline = 1.-smoothstep(lower-edge,lower+edge,UV.y);
 		NORMAL = normalize(mix(NORMAL,VIEW,.79*max(lid,waterline)));
 		tint *= .74+.26*smoothstep(0.,.22,upper-UV.y);
 		tint = mix(tint,vec3(.837,.58,.467),max(lid,waterline));
-		float lash = (1.-smoothstep(.024,.065+edge,abs(UV.y-upper)))*smoothstep(0.,.28,aperture);
+		float lash = (1.-smoothstep(.036,.091+edge,abs(UV.y-upper)))*smoothstep(0.,.28,aperture);
 		tint = mix(tint,vec3(.14,.076,.076),lash);
 	} else {
 		tint *= texture(pores,UV).r;
