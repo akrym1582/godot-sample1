@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
+export PATH="$ANDROID_HOME/platform-tools:$PATH"
+adb version
 apk="$PWD/build/CI.apk"
 godot --headless --export-debug "Android CI" "$apk"
 "$ANDROID_HOME/build-tools/36.1.0/apksigner" verify "$apk"
@@ -15,13 +17,14 @@ echo no | "$bin/avdmanager" create avd -n island -p "$ANDROID_AVD_HOME/island.av
 "$ANDROID_HOME/emulator/emulator" -avd island -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader -accel on -memory 3072 -cores 2 > "$RUNNER_TEMP/boot.log" 2>&1 &
 pid=$!
 trap 'kill "$pid" || true' EXIT
-for i in {1..150}; do
+for i in {1..90}; do
   kill -0 "$pid" || { tail "$RUNNER_TEMP/boot.log"; exit 1; }
   if [[ $(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r') == 1 ]]; then break; fi
   sleep 2
 done
 test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1
 adb shell input keyevent 82
+adb shell wm dismiss-keyguard
 adb shell wm size 540x960
 adb shell wm density 180
 adb shell settings put system accelerometer_rotation 0
@@ -32,7 +35,7 @@ launch() {
   adb shell monkey -p "$pkg" -c android.intent.category.LAUNCHER 1
 }
 wait_log() {
-  for i in {1..60}; do
+  for i in {1..30}; do
     if adb logcat -d -v brief | grep -F "IslandLife $1" > /dev/null; then
       echo "PASS $1"
       return
