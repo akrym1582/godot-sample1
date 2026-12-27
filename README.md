@@ -17,3 +17,11 @@ Godot 自動生成の試験鍵はリポジトリ外。同じ環境の同じ鍵�
 PR はテストのみ。既定ブランチの手動実行でのみ APK を一時生成して署名・ABI・SHA-256 を確認。APK、署名鍵のアップロードなし。
 
 自作プリミティブのみ。外部素材・音楽なし。Godot および同梱ライブラリの表記は [Godot License](https://godotengine.org/license/) を参照。
+
+## オフラインのライセンス表示
+
+機内モードで起動し、左上の **Licenses** を開く。Godot Engine 4.8-stable (official)、ソースのハッシュ、Godot の著作権・許諾文を確認。上にスワイプすると COMPONENTS AND COPYRIGHTS にファイル、権利者、適用ライセンス、LICENSE TEXTS に各原文が続く。末尾の Zlib までスクロール可能。**Close** でゲームに戻る。
+
+- `scripts/check.sh` は固定版の Engine.get_version_info、get_license_text、get_copyright_info、get_license_info から GodotNotices.txt を生成。ローカルで直接起動しファイルがない場合も同じ API から画面を構成する。
+- スモークテストはタップで画面を開き、104 件の構成要素の名称・著作権・適用ライセンスと 19 種類のライセンス原文、バージョン、Godot 本文、スクロールと閉じる操作を確認。エンジン更新時は件数を再確認する。描画実行では build/licenses.png と build/licenses-end.png も保存する。
+- `scripts/check.sh apk` は APK の assets/GodotNotices.txt と生成物をバイト比較し、表示スクリプトの収録を確認する。実機での表示確認は別途必要。

@@ -38,3 +38,4 @@ func _ready() -> void:
 	b.pressed.connect(func() -> void:
 		changed = !changed
 		shirt.material_override.albedo_color = Color("339aff" if changed else "ff6055"))
+	preload("res://notices.gd").install(ui)

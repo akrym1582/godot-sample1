@@ -10,12 +10,17 @@ run() {
 }
 run --import
 run --quit-after 5
+run --script res://tests/write_notices.gd
 run --script res://tests/run_tests.gd
 run --script res://tests/smoke_test.gd
 if [[ ${1:-} == apk ]]; then
   apk="$PWD/build/IslandLife.apk"
   run --export-debug Android "$apk"
   test -s "$apk"
+  unzip -p "$apk" assets/GodotNotices.txt | cmp - GodotNotices.txt
+  unzip -p "$apk" assets/notices.gdc > build/notices.gdc
+  test -s build/notices.gdc
+  echo "PASS packaged notices and UI script"
   "$ANDROID_HOME/build-tools/36.1.0/apksigner" verify --verbose "$apk"
   test "$(unzip -Z1 "$apk" | awk -F/ '/^lib\/.*\.so$/{print $2}' | sort -u)" = arm64-v8a
   git rev-parse HEAD > build/commit.txt

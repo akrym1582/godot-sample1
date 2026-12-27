@@ -30,3 +30,4 @@ build/
 *.jks
 *.p12
 .env
+/GodotNotices.txt
