@@ -31,5 +31,5 @@ Godot 自動生成の試験鍵はリポジトリ外。同じ環境の同じ鍵�
 試験用の小さな島。左下のスティックで歩き、右側の空き領域でスワイプすると視点が回り、右側の 2 本指でズーム。Dash を押しながら移動すると走り、Jump で跳ぶ。正面の木道で傾斜、斜め前の果樹で衝突を確認。右上の To plaza で広場に戻る。移動中にホームへ移って復帰する、または端末を回転して、指を離した後に動き続けないことを確認する。
 
 - scripts/check.sh は main.tscn 経由でタッチ、複数指の独立、物理挙動、入力の解除とライセンスを検証。Linux の描画は上記 xvfb-run で build/phase1.png に保存。
-- 同一リポジトリの PR と main の手動 CI は ARM64 の検査後、別パッケージ org.islandlife.ci の Android CI プリセットを x86_64 専用に出力する。API 35 の KVM AVD と SwiftShader で adb のスワイプとタップ、移動・停止、ジャンプ、ホームからの復帰を確認。APK や鍵のアップロードなし。フォークの PR は高速なヘッドレス検証のみ。
+- 同一リポジトリの PR と main の手動 CI は ARM64 の検査後、別パッケージ org.islandlife.ci の Android CI プリセットを x86_64 専用に出力する。API 35 の KVM AVD と SwiftShader（ANGLE 経由の swangle）で adb のスワイプとタップ、移動・停止、ジャンプ、ホームからの復帰を確認。APK や鍵のアップロードなし。フォークの PR は高速なヘッドレス検証のみ。
 - 配布用 org.islandlife.prototype は ARM64 専用。AVD の結果と実機のマルチタッチ・性能・上書き更新は別に検証する。
