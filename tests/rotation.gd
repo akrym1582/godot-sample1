@@ -16,6 +16,12 @@ func run() -> void:
 	var notices := ui.get_node("Notices") as Control
 	var initial: Dictionary = current_scene.model.look.duplicate()
 	check(not hud.allow_wardrobe and initial.Hair=="Ponytail","fixed hero")
+	for low in [true,false]:
+		var button := at(Vector2(hud.size.x-260,50))
+		touch(button,true,6)
+		touch(button,false,6)
+		await frames(2)
+		check(hud.eco==low and (root.scaling_3d_scale<.8)==low,"quality touch "+str(low))
 	var desktop := DisplayServer.get_name()!="headless"
 	for screen: Vector2i in [Vector2i(960,540),Vector2i(540,960),Vector2i(440,960),Vector2i(1050,500),Vector2i(820,720)]:
 		if desktop:

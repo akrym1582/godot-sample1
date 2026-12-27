@@ -12,7 +12,8 @@ func run() -> void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://build/reel"))
 	for i in 180:
 		var u := smoothstep(10,62,i)
-		arm.rotation.y = PI*(1-u)
+		if i < 62:
+			current_scene.model.rotation.y = PI*u
 		arm.position.y = lerpf(1.53,1.2,u)
 		arm.rotation.x = -.11*u
 		camera.fov = lerpf(15,54,u)

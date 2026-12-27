@@ -7,13 +7,20 @@ const HeadData = preload("res://avatar/head_data.gd")
 const DATA: HeadData = preload("res://avatar/head.tres")
 
 static func face(head: int,skin: Color,iris: Color) -> ArrayMesh:
-	var m := Loft.new()
+	var m := preload("res://avatar/detail.gd").new()
 	m.bind(head)
 	m.vertices = DATA.points.duplicate()
 	m.normals = DATA.directions.duplicate()
 	m.indices = DATA.near_faces.duplicate()
 	m.distant = DATA.far_faces.duplicate()
-	for mask in DATA.makeup:
+	for idx in DATA.makeup.size():
+		var mask := DATA.makeup[idx]
+		var v := m.vertices[idx]
+		# Compress the lip opening slightly and raise the corners of the mouth.
+		if v.z>.05 and v.y<1.594:
+			var influence := exp(-pow((v.y-1.554)/.018,2)-pow((v.x)/.032,4))
+			v.y += influence*(.005*smoothstep(.004,.025,absf(v.x))-.28*(v.y-1.554))
+			m.vertices[idx] = v
 		var color := skin.lerp(Color("c75853"),mask.g*.22)
 		color = color.lerp(Color("773f41"),mask.b*.52)
 		color = color.lerp(Color("af3844"),mask.r*.65)
@@ -27,13 +34,17 @@ static func face(head: int,skin: Color,iris: Color) -> ArrayMesh:
 		m.oval(eye+Vector3(0,-.0006,.0158),Vector3(.0057,.0059,.0012),iris,0,16)
 		m.oval(eye+Vector3(0,0,.0167),Vector3(.003,.003,.0007),HAIR)
 		m.oval(eye+Vector3(-.002,.0016,.0173),Vector3.ONE*.0011,Color.WHITE)
-		for i in 9:
-			var t := (i-4)*.25
-			var x := (.031+.015*t)*side
-			var lash := Vector3(x,1.6303-.002*t*t+.001*t,.0815-.003*t-.004*t*t)
-			m.oval(lash,Vector3(.0034,.00085,.0012),HAIR,side*(.067-.25*t),6)
-			var brow := Vector3(x,1.643+.001*t-.004*t*t,.086-.003*t-.004*t*t)
-			m.oval(brow,Vector3(.0036,.0018-.0006*t,.0016),Color("442731"),side*(.2-.48*t),8)
+		m.oval(eye+Vector3(.002,-.002,.017),Vector3.ONE*.00064,Color("ffda93"))
+		# Upper lid, individual outer lashes and tapered brows.
+		var d := float(side)
+		m.sweep([Vector3(.016*d,1.626,.080),Vector3(.023*d,1.633,.083),
+			Vector3(.042*d,1.632,.081),Vector3(.051*d,1.629,.072)],.0011,.001,HAIR)
+		m.sweep([Vector3(.015*d,1.64,.086),Vector3(.024*d,1.643,.087),
+			Vector3(.038*d,1.65,.085),Vector3(.053*d,1.639,.072)],.00185,.0012,Color("41262a"))
+		for i in 6:
+			var base := Vector3((.036+i*.0017)*d,1.6301-.0001*i,.080-.00074*i)
+			m.sweep([base,base+Vector3(.001*d,0,.001),base+Vector3(.002*d,.001,.002),
+				base+Vector3(.003*d,.002,.0025)],.00046,.00042,HAIR,.04,4,Vector3.BACK,true)
 		m.oval(Vector3(.085*side,1.586,-.011),Vector3(.004,.014,.005),Color("cf4334"))
 	return m.finish()
 

@@ -20,6 +20,9 @@ func run() -> void:
 	current_scene.model.rotation.y = PI
 	await frames(3)
 	await shot("back")
+	current_scene.model.rotation.y = PI/2
+	await frames(3)
+	await shot("side")
 	current_scene.model.rotation.y = 0
 	arm.position.y = 1.53
 	arm.rotation.x = 0

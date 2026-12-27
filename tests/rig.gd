@@ -13,6 +13,12 @@ func bindings_ok() -> bool:
 		var bones: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
 		var weights: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
 		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var idx: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		if idx.is_empty() or idx.size()%3:
+			return false
+		for v in idx:
+			if v<0 or v>=vertices.size() or not vertices[v].is_finite():
+				return false
 		if weights.size()!=vertices.size()*4 or bones.size()!=weights.size():
 			return false
 		for i in vertices.size():

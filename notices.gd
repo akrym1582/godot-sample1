@@ -5,7 +5,7 @@ const FILE := "res://GodotNotices.txt"
 static func compose() -> String:
 	var version := Engine.get_version_info()
 	var lines := PackedStringArray([
-		"Traveler head and neck adapted from MakeHuman MPFB2 base mesh and adult target (CC0 1.0).",
+		"Traveler head and neck adapted with hands from MakeHuman MPFB2 base mesh and adult target (CC0 1.0).",
 		"Data Collection AB, Joel Palmius, Jonas Hauquier and MakeHuman contributors.",
 		"https://github.com/makehumancommunity/mpfb2/tree/30c159e4632ce72a6c0c6ec9650987cf432608cc",
 		"https://creativecommons.org/publicdomain/zero/1.0/",

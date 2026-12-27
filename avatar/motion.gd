@@ -86,6 +86,9 @@ func sample_pose(id: int,t: float) -> Dictionary:
 		"Ponytail":Vector3(.06+.045*wave+(.37 if sprint else .29*tuck if jump else .15 if not idle else 0.),-.11*wave,.077*wave),
 		"Cape":Vector3(lean+.085+.045*wave+(.28 if sprint else .21*tuck if jump else 0.),-twist*.55,wave*.047)
 	}
+	if idle:
+		pose.Head += Vector3(.018*wave,.084*sin(TAU*t-.36),.03*cos(TAU*t))
+		pose.Spine += Vector3(.007*cos(TAU*t),.017*wave,.012*wave)
 	for side: int in [-1,1]:
 		var suffix := "L" if side>0 else "R"
 		var phase := fposmod(t+(.5 if side<0 else 0),1.0)
@@ -93,7 +96,7 @@ func sample_pose(id: int,t: float) -> Dictionary:
 		var lift := 0.0
 		var toe := 0.0
 		var swing := .04*wave*side
-		var elbow := -.095
+		var elbow := -.21+.031*wave*side
 		if jump:
 			z = side*.245*tuck
 			lift = (.32 if side>0 else .22)*tuck
@@ -119,6 +122,7 @@ func sample_pose(id: int,t: float) -> Dictionary:
 		pose["Foot"+suffix] = Vector3(toe-leg.x-leg.y,0,0)
 		pose["Arm"+suffix] = Vector3(swing-elbow*.49+lean,0,side*(.014 if not jump else .22))
 		pose["Elbow"+suffix] = Vector3(elbow,0,0)
+		pose["Hand"+suffix] = Vector3(-.052+.067*swing,side*(.22 if sprint else .12),side*.052)
 	return pose
 
 func update(delta: float,speed: float,dash: bool,grounded: bool,normal: Vector3) -> void:

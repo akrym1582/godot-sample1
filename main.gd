@@ -24,6 +24,7 @@ func _ready() -> void:
 	hit.shape = shape
 	hit.position.y = 0.95
 	player.add_child(hit)
+	model.featured = not (OS.has_feature("editor") and "--wardrobe-test" in OS.get_cmdline_user_args())
 	player.add_child(model)
 	player.add_child(arm)
 	arm.position.y = 1.2
@@ -40,6 +41,8 @@ func _ready() -> void:
 	controls.orbit.connect(rotate_view)
 	controls.zoom.connect(change_distance)
 	controls.reset_requested.connect(home)
+	controls.quality_requested.connect(func() -> void: quality(not controls.eco))
+	quality(OS.has_feature("android") or "--eco" in OS.get_cmdline_user_args())
 	controls.resized.connect(update_zoom)
 	preload("res://notices.gd").install(ui)
 	var panel := ui.get_node("Notices") as Control
@@ -162,3 +165,19 @@ func probe() -> void:
 		point = screen*point
 		status[key] = [roundi(point.x),roundi(point.y)]
 	print("IslandLife frame ",JSON.stringify(status))
+
+func quality(eco: bool) -> void:
+	controls.eco = eco
+	controls.queue_redraw()
+	get_viewport().scaling_3d_scale = .72 if eco else 1.
+	var sun := island.find_children("*","DirectionalLight3D",false,false)[0] as DirectionalLight3D
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL if eco else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	sun.directional_shadow_max_distance = 18 if eco else 44
+	for node in island.generated.get_children():
+		if node is MultiMeshInstance3D:
+			if node.visibility_range_begin>0:
+				node.visibility_range_begin = 24 if eco else 36
+			elif node.get_meta("flora_id",100)<4:
+				node.visibility_range_end = 24 if eco else 36
+			elif node.get_meta("flora_id",100)==6:
+				node.visible = not eco

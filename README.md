@@ -16,7 +16,7 @@ build/ に APK、SHA256SUMS、commit.txt、tests.log。APK を ARM64 端末へ�
 Godot 自動生成の試験鍵はリポジトリ外。同じ環境の同じ鍵のみ上書き更新可。CI は実行ごとに試験鍵を生成し終了時に破棄。削除時は保存データも消える。継続配布前に固定試験鍵を保護された Secrets に設定すること。
 同一リポジトリの PR と既定ブランチの手動実行で APK を一時生成して署名・ABI・SHA-256 を確認。APK、署名鍵のアップロードなし。
 
-頭部に CC0 素材を利用（下記台帳）。外部音楽なし。Godot および同梱ライブラリの表記は [Godot License](https://godotengine.org/license/) を参照。
+頭・首と手に CC0 素材を利用（下記台帳）。外部音楽なし。Godot および同梱ライブラリの表記は [Godot License](https://godotengine.org/license/) を参照。
 
 ## オフラインのライセンス表示
 
@@ -89,7 +89,7 @@ xvfb-run -a godot --audio-driver Dummy --fixed-fps 30 --script tests/reel.gd
 | 3dobjs/base.obj | 8e761e6624b8f54536409135d1636da63b32486a90d4897f84e121d144f6fb4c |
 | targets/macrodetails/asian-female-young.target.gz | ee17da733288434e5b6fa120497f1fa6e72bf7faad5d694b0431d7275139170d |
 
-頭と首だけを切り出し、表情・首の寸法を調整。スムーズ法線、肌・頬・唇・まぶたのマスク、近景 8676 面・遠景 1490 面を avatar/head.tres に保存。通常のビルドで元データは不要。再生成する場合は上記 2 ファイルをリポジトリ外の同じディレクトリに置き、NumPy 付き Python で `python scripts/head.py /path/to/assets`。
+頭と首を切り出し、表情・首の寸法を調整。スムーズ法線、肌・頬・唇・まぶたのマスク、近景 8676 面・遠景 1490 面を avatar/head.tres に保存。通常のビルドで元データは不要。再生成する場合は上記 2 ファイルをリポジトリ外の同じディレクトリに置き、NumPy 付き Python で `python scripts/head.py /path/to/assets`。
 
 ## Phase 5 固定主人公と画面回転
 
@@ -102,3 +102,9 @@ xvfb-run -a godot --audio-driver Dummy --fixed-fps 30 --script tests/reel.gd
 ```bash
 xvfb-run -a -s "-screen 0 1600x1280x24" godot --audio-driver Dummy --fixed-fps 60 --script tests/rotation.gd
 ```
+
+## Phase 6 固定主人公と画質
+
+上記の MPFB2 成人ターゲットから手を抽出し、Blender 4.3.2 の細分化面から法線を転写。軽量版は面を削減し、手首と肘のウェイトを補間する。元ファイルのハッシュを確認する再生成コマンドは `blender -b --factory-startup --python-exit-code 1 -P scripts/sculpt.py -- /path/to/assets`。出力は avatar/hand.tres。全身を覆う衣装と髪は独自の曲線・断面から生成し、17 骨の歩行・跳躍リグを維持。顔の表情と髪の光沢は近景向け。手指個別の動き、布の物理シミュレーション、全身の外部リグは含まない。
+
+右上の Detail で切替。Low（Android 起動時）は 3D 解像度を 72% にし、影は 18 m の単一投影、樹木は 24 m から遠景版に変更、花畑を残して草の小物を省く。High は等倍、影は 44 m、樹木は 36 m から遠景版。UI と物理判定は共通。PC の定点計測コマンドの末尾に `-- --eco` を付けると Low で起動する。

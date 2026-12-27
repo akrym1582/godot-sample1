@@ -65,6 +65,9 @@ func oval(p: Vector3,r: Vector3,color: Color,tilt: float = 0.0,sides: int = 10) 
 		rows.append([sin(angle)*r.y,cos(angle)*r.x,cos(angle)*r.z])
 	loft(rows,color,sides,p,Basis(Vector3.BACK,tilt),true)
 
+func prepare_uv(_uv: PackedVector2Array) -> void:
+	pass
+
 func finish(skinned: bool = true) -> ArrayMesh:
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
@@ -74,6 +77,7 @@ func finish(skinned: bool = true) -> ArrayMesh:
 	var uv := PackedVector2Array()
 	for v in vertices:
 		uv.append(Vector2(v.x+.27*v.z,v.y+.15*v.z)*5.0)
+	prepare_uv(uv)
 	arrays[Mesh.ARRAY_TEX_UV] = uv
 	arrays[Mesh.ARRAY_INDEX] = indices
 	if skinned:
