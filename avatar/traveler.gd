@@ -20,13 +20,21 @@ static func eyelid(t: float) -> float:
 			return smoothstep(0.,.081,dt)*(1.-smoothstep(.101,.22,dt))
 	return 0.
 
-func _process(delta: float) -> void:
-	var previous := eyelid(elapsed)
-	elapsed += delta
-	var amount := eyelid(elapsed)
-	if previous!=amount:
-		skin.set_shader_parameter("blink",amount)
+static func glance(t: float) -> Vector2:
+	var p := fposmod(t,9.4)
+	var a := smoothstep(.68,.81,p)-smoothstep(2.23,2.39,p)
+	var b := smoothstep(3.51,3.61,p)-smoothstep(5.34,5.47,p)
+	var c := smoothstep(6.35,6.53,p)-smoothstep(8.41,8.55,p)
+	return Vector2(-.122*a+.094*b-.046*c,-.042*a+.024*b-.064*c)
 
+func _process(delta: float) -> void:
+	elapsed += delta
+	var axes := rig.get_bone_global_pose(rig.find_bone("Head")).basis
+	skin.set_shader_parameter("up_axis",axes.y)
+	skin.set_shader_parameter("forward_axis",axes.z)
+	skin.set_shader_parameter("blink",eyelid(elapsed))
+	skin.set_shader_parameter("gaze",glance(elapsed))
+	skin.set_shader_parameter("expression",.37*sin(elapsed*1.6)+.29*sin(elapsed*2.24))
 
 func bone(id: String,parent: String,origin: Vector3) -> void:
 	var index := rig.add_bone(id)
@@ -81,12 +89,14 @@ func part(id: String,mesh: ArrayMesh) -> void:
 	if id=="Hair":
 		var silk := ShaderMaterial.new()
 		silk.shader = preload("res://avatar/lock.gdshader")
+		silk.set_shader_parameter("fiber",preload("res://avatar/fiber.png"))
 		mesh.surface_set_material(0,silk)
 	elif id in ["Face","Tunic","Mantle","Trousers"]:
 		preload("res://avatar/weave.gd").apply(mesh,id if id=="Face" else "Fabric")
 		if id=="Face":
 			skin.shader = preload("res://avatar/skin.gdshader")
-			skin.set_shader_parameter("pores",mesh.surface_get_material(0).albedo_texture)
+			skin.set_shader_parameter("complexion",preload("res://avatar/complexion.png"))
+			skin.set_shader_parameter("relief",preload("res://avatar/relief.png"))
 			mesh.surface_set_material(0,skin)
 			mesh.get_meta("distant").surface_set_material(0,skin)
 	var instance := MeshInstance3D.new()

@@ -79,6 +79,57 @@ func lapels_follow_chest() -> bool:
 			right += 1
 	return left>20 and right>20
 
+func lids_meet(mesh: Mesh) -> bool:
+	var data := mesh.surface_get_arrays(0)
+	var uv: PackedVector2Array = data[Mesh.ARRAY_TEX_UV]
+	var points: PackedVector3Array = data[Mesh.ARRAY_VERTEX]
+	var pairs := 0
+	for side in [-1.,1.]:
+		var upper := 0.
+		var lower := 0.
+		var top := 0.
+		var bottom := 0.
+		for i in uv.size():
+			if absf(uv[i].x+3.)>.9 or absf(uv[i].y)>.001 or absf(points[i].x-.0312*side)>.0002:
+				continue
+			var travel := (uv[i].x+3.)/70.
+			if travel<0.:
+				upper = points[i].y
+				top = upper+travel
+			elif travel>0.:
+				lower = points[i].y
+				bottom = lower+travel
+		if upper-lower>.007 and upper-lower<.010 and top<=bottom and bottom-top<.001:
+			pairs += 1
+	return pairs==2
+
+func check_expression() -> void:
+	var face := actor.get_node("Face") as MeshInstance3D
+	check(lids_meet(face.mesh) and lids_meet(face.mesh.get_meta("distant")),"eyelid geometry and closure at both distances")
+	var hair := actor.get_node("Hair") as MeshInstance3D
+	var strands: PackedFloat32Array = hair.mesh.surface_get_arrays(0)[Mesh.ARRAY_TANGENT]
+	var valid: bool = strands.size()==hair.mesh.surface_get_array_len(0)*4
+	for i in range(0,strands.size(),4):
+		var t := Vector3(strands[i],strands[i+1],strands[i+2])
+		valid = valid and t.is_finite() and absf(t.length()-1.)<.01
+	check(valid,"strand tangent frames")
+	var initial := actor.elapsed
+	actor.elapsed = 1.83
+	actor._process(0.)
+	check(actor.skin.get_shader_parameter("blink")>.99 and actor.skin.get_shader_parameter("gaze").x<-.1,"blink and gaze uniforms")
+	actor.elapsed = 4.
+	actor._process(0.)
+	check(actor.skin.get_shader_parameter("blink")==0. and actor.skin.get_shader_parameter("gaze").x>.08,"release and return glance")
+	actor.elapsed = initial
+	actor._process(0.)
+	var bounded := true
+	var previous := Vector2.ZERO
+	for i in 600:
+		var gaze := Traveler.glance(i/60.)
+		bounded = bounded and gaze.length()<.14 and gaze.distance_to(previous)<.032
+		previous = gaze
+	check(bounded,"gaze stays within cornea across loop")
+
 func run() -> void:
 	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
 	await scene_changed
@@ -89,8 +140,9 @@ func run() -> void:
 	check(Traveler.eyelid(0)==0 and Traveler.eyelid(1.83)>.99 and Traveler.eyelid(2.)==0,"blink closes and releases")
 	check(rig.get_bone_count()==17 and actor.binding.get_bind_count()==17,"17 bone shared skin")
 	actor.update_detail(2.7)
+	check_expression()
 	check(bindings_ok(),"weights, slots and binding targets")
-	check(actor.detailed.size()==8 and actor.get_node("Hair").mesh.surface_get_array_len(0)==15950,"fixed ponytail and outfit")
+	check(actor.detailed.size()==8 and actor.get_node("Hair").mesh.surface_get_array_len(0)==22478,"fixed ponytail and outfit")
 	check(separated_panels(),"sleeves stay separate from sash in both LODs")
 	var near_count := triangle_count()
 	check(lapels_follow_chest(),"both lapels bound to chest")

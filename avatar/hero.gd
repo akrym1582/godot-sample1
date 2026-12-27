@@ -56,13 +56,13 @@ static func mane(rig: Skeleton3D) -> ArrayMesh:
 	for side: int in [-1,1]:
 		# Locks sweep towards the knot from a side part, with shorter flyaways.
 		for i in 13:
-			var t := i/12.0
+			var t := (i+.2*sin(i*3.7))/12.0
 			var x := side*(.086+.011*sin(PI*t))
-			var start := Vector3(-.019+side*.007,1.753-.056*t,.038+.043*t)
-			var a := Vector3(.072*side,1.778-.121*t,.03+.081*t)
-			var b := Vector3(x*1.29,1.702-.111*t,-.085+.079*t)
+			var start := Vector3(-.014+side*.005,1.747-.039*t,.026+.047*t)
+			var a := Vector3(.088*side,1.787-.164*t,.017+.098*t)
+			var b := Vector3(x*(1.38+.054*sin(i*1.67)),1.712-.116*t,-.132+.059*t)
 			var end := Vector3(.023*side,1.733,-.112)
-			m.sweep([start,a,b,end],.018,.009,HAIR.lightened(.018*(i%4)),.55,16,Vector3(side,.5,.1),i%2==1)
+			m.sweep([start,a,b,end],.016+.01*cos(i*2.7),.004,HAIR.lightened(.011*(i%4)),.45,16,Vector3(side,.5,.1),i%2==1)
 		for i in 8:
 			var t := i/7.0
 			var x := side*(.068+.019*t)
@@ -76,6 +76,26 @@ static func mane(rig: Skeleton3D) -> ArrayMesh:
 			m.sweep([Vector3(x*.82,1.698,.057),Vector3(x*1.21,1.62,.052),
 				Vector3(x*.74,1.529,.068),Vector3(x*1.11,1.46+.021*i,.044)],
 				.009-.0015*i,.005,HAIR.lightened(.021*i),.008,16,Vector3.BACK,i>1)
+		# Follow the occipital curve up from the nape, covering the cap
+		# with overlapping wisps that narrow into the tie.
+		for i in 10:
+			var f := i/9.
+			var width := side*(.081-.045*f)
+			m.sweep([Vector3(width*.77,1.608-.052*f,-.032-.043*f),
+				Vector3(width*1.44,1.615-.048*f,-.112),
+				Vector3(width*1.21,1.701+.025*f,-.152),
+				Vector3(.017*side,1.753,-.124)],.014 if i%3 else .003,.004,
+				HAIR.lightened(.014*(i%4)),.32,14,Vector3(side*.68,0,-1),true)
+		# Long flat sections across the gathered side, varied root heights
+		# and curvature so they do not read as evenly spaced ridges.
+		for layer in 12:
+			var u := layer/11.
+			var wave := cos(3.71*layer)
+			m.sweep([Vector3(side*(.072+.014*u),1.692-.061*u,.048-.059*u),
+				Vector3(side*(.116+.005*wave),1.778-.192*u,.021-.091*u),
+				Vector3(side*(.094+.007*sin(layer)),1.77-.086*u,-.132-.03*u),
+				Vector3(.016*side,1.745,-.125)],.012+.008*wave,.0026,
+				HAIR.lightened(.018+.014*wave),.14,14,Vector3(side,.2,-.3),true)
 		for strand in 4:
 			var u := float(strand)/3.
 			m.sweep([Vector3(-.02,1.74,.073),Vector3(.076*side,1.753,.112),
@@ -83,15 +103,15 @@ static func mane(rig: Skeleton3D) -> ArrayMesh:
 				.0014,.0007,HAIR.lightened(.038+u*.034),.02,14,Vector3.BACK,true)
 	# Asymmetric, broken fringe leaves both eyes visible.
 	for i in 7:
-		var x := -.059+.015*i
-		m.sweep([Vector3(-.018,1.74,.066),Vector3(x-.006,1.698,.108),Vector3(x+.009,1.681,.099),
-			Vector3(x+.013+.011*sin(i),1.667-.025*sin(i*.74),.089)],.011,.004,HAIR.lightened(.019*(i%4)),.01,12,Vector3.BACK,i%2==1)
+		var x := -.061+.017*i
+		m.sweep([Vector3(-.018,1.74,.066),Vector3(x-.024,1.725,.119),Vector3(x-.004,1.668,.091),
+			Vector3(x+.019+.011*sin(i),1.66-.019*sin(i*.84),.087)],.007+.0025*cos(4*i),.003,HAIR.lightened(.023*(i%4)),.01,12,Vector3.BACK,i%2==1)
 	# Fine crossing strands break up the hard boundary of the fringe.
-	for i in 6:
-		var x := -.064+.021*i
-		m.sweep([Vector3(-.017,1.727,.078),Vector3(x-.018,1.701,.113),
-			Vector3(x+.002,1.669,.095),Vector3(x+.009,1.653+.012*cos(2*i),.087)],
-			.0013,.00065,HAIR.lightened(.044),.014,12,Vector3.BACK,true)
+	for i in 18:
+		var x := -.065+.0068*i
+		m.sweep([Vector3(-.017,1.727,.078),Vector3(x-.027+.016*sin(i),1.708,.112),
+			Vector3(x-.014*cos(i*.7),1.665,.098),Vector3(x+.018,1.66+.017*cos(2*i),.086)],
+			.00061+.0003*sin(i),.00044,HAIR.lightened(.071),.014,12,Vector3.BACK,true)
 	m.bind(rig.find_bone("Ponytail"),head,1.707,.071)
 	for i in 21:
 		var a := i*2.39996

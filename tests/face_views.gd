@@ -14,6 +14,7 @@ func run() -> void:
 		current_scene.model.rotation.y = view[1]
 		await frames(3)
 		var actor := current_scene.model as Node3D
+		actor.skin.set_shader_parameter("blink",0.)
 		actor.elapsed = 1.80 if view[0]=="blink" else 0.45
 		if view[0]=="eyes":
 			camera.fov = 3.25
