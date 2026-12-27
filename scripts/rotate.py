@@ -69,7 +69,11 @@ def capture(name,size):
 
 
 def turn(size):
-    shell("settings","put","system","user_rotation",int(size==landscape))
+    # FULL_USER follows the accelerometer when auto-rotate is enabled.
+    acceleration = "9.78:0.3:0.65" if size == landscape else "0.3:9.78:0.65"
+    reply = adb("emu","sensor","set","acceleration",acceleration)
+    check(b"OK" in reply, f"accelerometer {acceleration}")
+    print(adb("emu","sensor","get","acceleration"))
 
 
 def tap(s,key):
@@ -133,6 +137,7 @@ def cold(size):
 
 def run():
     adb("logcat","-c")
+    shell("settings","put","system","accelerometer_rotation",1)
     # An existing preference must remain untouched and must not override the hero.
     shell("run-as",pkg,"mkdir","-p","files")
     shell("run-as",pkg,"sh","-c", """'echo "{\\"version\\":1,\\"parts\\":{\\"Hair\\":\\"Bob\\"}}" > files/wardrobe.json'""")
@@ -168,6 +173,8 @@ def run():
 try:
     run()
 except Exception:
+    print([line for line in shell("dumpsys","window","displays").splitlines()
+           if any(k in line for k in ("Rotation","Orientation","Sensor","mCurrentFocus"))][-45:])
     lines = adb("logcat","-d","-v","brief").decode(errors="replace").splitlines()
     print("\n".join(r[:700] for r in lines if "godot" in r.lower() or "AndroidRuntime" in r)[-5000:])
     raise
