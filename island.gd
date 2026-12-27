@@ -60,6 +60,8 @@ func build_village() -> void:
 	for house: Marker3D in $Homes.get_children():
 		item(Village.cottage(house.get_index(),static_mat),house.position,house.rotation.y)
 		item(garden,house.position,house.rotation.y)
+		block(self,house.position+house.basis*Village.STEP_CENTER,Village.STEP_SIZE)
+		block(self,house.position+house.basis*Vector3(0,1.2,2.9),Vector3(1.3,2.4,0.14))
 		block(self,house.position+Vector3.UP*1.95,Vector3(7.1,3.9,5.6))
 		for side in [-1,1]:
 			block(self,house.position+house.basis*Vector3(2.82*side,0.42,3.6),Vector3(2.85,0.85,1.76))
@@ -89,15 +91,17 @@ func build_village() -> void:
 		item(Flora.rock(i+4,static_mat),Vector3(x,y,z),i*1.7)
 		block(self,Vector3(x,y+0.35,z),Vector3(1.9,1,1.8))
 	var deck := Craft.new()
-	var top := ground.sample(Vector2(0,-98))
+	var deck_origin := Vector3(0,ground.sample(Vector2(0,-98))+0.018,-102)
 	for i in 28:
 		deck.box(Vector3(0,-0.11,0.14+i*0.28),Vector3(10,0.22,0.27),Village.WOOD.lightened(deck.rng.randf()*0.16))
 	for i in 6:
 		deck.box(Vector3(i*2-5,0.46,0),Vector3(0.11,1.1,0.11),Village.WOOD)
 	for y in [0.45,1.0]:
 		deck.box(Vector3(0,y,0),Vector3(10.2,0.09,0.1),Village.TRIM)
-	item(deck.finish(static_mat),Vector3(0,top+0.035,-102))
-	block(self,Vector3(0,top+0.5,-102),Vector3(10.1,1,0.12))
+	item(deck.finish(static_mat),deck_origin)
+	# One continuous slab spans the 28 planks, including their 1 cm seams.
+	block(self,deck_origin+Vector3(0,-0.11,3.92),Vector3(10,0.22,7.84))
+	block(self,deck_origin+Vector3.UP*0.5,Vector3(10.1,1,0.12))
 
 func allowed(p: Vector2) -> bool:
 	if ground.shore(p)<19 or ground.road(p)<4.35:

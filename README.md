@@ -55,3 +55,5 @@ Godot 自動生成の試験鍵はリポジトリ外。同じ環境の同じ鍵�
 | 仮アバター、操作 UI、アイコン | main.gd、art.gd、controls.gd、icon.svg |
 
 俯瞰確認は `xvfb-run -a godot --audio-driver Dummy --script tests/overview.gd`。撮影用の平行投影カメラで霧と HUD を非表示にし、遠景の樹木と草花を全域に表示する。通常の歩行画面は tests/views.gd を使用する。
+
+展望台は板 28 枚を覆う連続した床で支え、進入路からの段差は 1.8 cm。ルート試験では坂から北側の手すりまで進んで戻る。桟橋と Aster の玄関も往復し、各物理フレームの接地、床面からの足元の高さと急な落下を検査する。tests/views.gd は手すりの手前も撮影する。

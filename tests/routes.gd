@@ -13,6 +13,33 @@ func walk_to(goal: Vector2) -> bool:
 	print("Blocked toward ",goal," at ",body.position)
 	return false
 
+# Check every physics step, including the ground-to-deck transition.
+func cross_floor(target_z: float,edge: float,top: float,sign_z: float,hold: int = 0) -> bool:
+	var body := current_scene.player as CharacterBody3D
+	var stick: Vector2 = current_scene.controls.center()
+	var direction := signf(target_z-body.position.z)
+	drag(stick+Vector2.DOWN*direction*68,2)
+	var supported := true
+	var count := 0
+	var reached := false
+	for i in 540:
+		var before := body.position.y
+		await physics_frame
+		if not body.is_on_floor() or absf(body.position.y-before)>0.082:
+			supported = false
+		if (body.position.z-edge)*sign_z>0.1:
+			count += 1
+			if absf(body.position.y-top)>0.022:
+				supported = false
+		if (body.position.z-target_z)*direction>=0:
+			reached = true
+			if hold<=0:
+				break
+			hold -= 1
+	drag(stick,2)
+	print("Surface samples ",count," at ",body.position)
+	return reached and supported and count>0
+
 func run() -> void:
 	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
 	await scene_changed
@@ -46,12 +73,22 @@ func run() -> void:
 		touch(hud.center(),true,2)
 		touch(hud.dash_center(),true,3)
 		for p in points:
+			if route.name in ["Lookout","Pier"] and p==points[-1]:
+				break
 			check(await walk_to(p),str(route.name," outbound ",p))
+		if route.name == "Lookout":
+			check(await walk_to(Vector2(0,-92)),"lookout approach")
+			check(await cross_floor(-101.4,-94.16,24.018,-1,12),"lookout planks to railing")
+			check(current_scene.player.position.z > -101.62,"north rail stops player")
+			check(await cross_floor(-92,-94.16,24.018,-1),"lookout planks to hill")
 		if route.name == "Pier":
-			drag(hud.center()+Vector2.DOWN*68,2)
-			await frames(30)
-			check(current_scene.player.position.z < 159.51 and current_scene.player.position.y > -2,"pier end")
+			check(await walk_to(Vector2(0,128)),"pier approach")
+			check(await cross_floor(159.3,130,-1.68,1,12),"pier planks to end")
+			check(current_scene.player.position.z < 159.51,"pier end")
+			check(await cross_floor(128,130,-1.68,1),"pier planks to beach")
 		points = points.duplicate()
+		if route.name in ["Lookout","Pier"]:
+			points.remove_at(points.size()-1)
 		points.reverse()
 		for p in points:
 			check(await walk_to(p),str(route.name," return ",p))
@@ -63,10 +100,10 @@ func run() -> void:
 	touch(stick,true,2)
 	touch(current_scene.controls.dash_center(),true,3)
 	check(await walk_to(Vector2(-8,0)),"cottage path")
-	drag(stick+Vector2.UP*70,2)
-	await frames(90)
+	check(await cross_floor(-6.42,-5.9,0.045,-1,12),"cottage threshold")
 	var body := current_scene.player as CharacterBody3D
 	check(body.position.z < -6 and body.position.z > -7.2,"cottage collision")
+	check(await cross_floor(-4,-5.9,0.045,-1),"leave threshold")
 	current_scene.home()
 	await frames(4)
 	touch(stick,true,2)

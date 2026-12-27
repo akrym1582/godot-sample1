@@ -2,6 +2,8 @@ extends RefCounted
 const Craft = preload("res://craft.gd")
 const TRIM := Color("ede3cb")
 const WOOD := Color("86664c")
+const STEP_CENTER := Vector3(0,-0.015,3.32)
+const STEP_SIZE := Vector3(2.6,0.12,1.56)
 const GLASS := Color("364b4e")
 
 static func cottage(id: int,material: Material) -> ArrayMesh:
@@ -40,7 +42,7 @@ static func cottage(id: int,material: Material) -> ArrayMesh:
 	c.box(Vector3(0,2.72,3.2),Vector3(2.6,0.16,1.44),roof,Basis(Vector3.RIGHT,0.16))
 	for x in [-1,1]:
 		c.box(Vector3(x,1.27,3.7),Vector3(0.13,2.54,0.13),TRIM)
-	c.box(Vector3(0,0.06,3.32),Vector3(2.6,0.12,1.56),WOOD)
+	c.box(STEP_CENTER,STEP_SIZE,WOOD)
 	return c.finish(material)
 
 static func window(c: RefCounted,p: Vector3,paint: Color) -> void:

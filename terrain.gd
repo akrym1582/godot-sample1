@@ -42,7 +42,10 @@ func elevation(p: Vector2, inland: float) -> float:
 	var z := p.y
 	var hill := 24.0*clampf((-z-26)/68.0,0,1)*(1.0-smoothstep(9,86,absf(x)))
 	var hills := 1.9*sin(x*0.072)*cos(z*0.07)+0.62*sin(0.15*x+0.1*z)+0.36*cos(0.28*z-x*0.09)
-	var relief := (hill+hills*smoothstep(7,35,absf(x)))*smoothstep(14,49,inland)*smoothstep(24,52,p.length())
+	# Flatten the full lookout footprint, with a smooth falloff behind it.
+	var plateau := (1-smoothstep(6,17,absf(x)))*(1-smoothstep(102,128,-z))
+	var coastal := lerpf(smoothstep(14,49,inland),1.0,plateau)
+	var relief := (hill+hills*smoothstep(7,35,absf(x)))*coastal*smoothstep(24,52,p.length())
 	return SEA+clampf(inland*0.16,-5,-SEA)+relief
 
 func sample(p: Vector2) -> float:

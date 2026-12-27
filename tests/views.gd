@@ -8,6 +8,7 @@ func run() -> void:
 	print("First scene frame ms ",Time.get_ticks_msec()-start)
 	var sites := {
 		"village": Vector4(0,2,0,-0.10),
+		"railing": Vector4(0,-101.45,0,-0.29),
 		"hill": Vector4(0,-95,PI,-0.39),
 		"beach": Vector4(0,129,PI+0.2,-0.18),
 		"forest": Vector4(-59,-2.4,1.93,-0.16),
