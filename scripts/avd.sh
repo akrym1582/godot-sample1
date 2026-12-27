@@ -93,3 +93,44 @@ sleep 2
 walk
 test "$(adb shell pidof "$pkg")" = "$initial_pid"
 echo "PASS same process after HOME"
+
+# Only adb touches drive the actual wardrobe. Verify visible state via CI-only logs.
+read -r ox oy bx by cx cy ax ay < <(python3 - "$w" "$h" <<'PYTHON'
+import sys
+w,h = map(int,sys.argv[1:])
+s = min(w/960,h/540)
+W,H = w/s,h/s
+if H>W:
+    u = min(W/528,(H-340)/500)
+    x,y = (W-480*u)/2,H-502*u
+else:
+    u = min(H/540,W/880)
+    x,y = W-508*u,(H-484*u)/2
+print(*(round(a*s) for a in [W-273,50,x+175*u,y+330*u,x+70*u,y+444*u,x+384*u,y+444*u]))
+PYTHON
+)
+try_bob() {
+  adb logcat -c
+  adb shell input tap "$ox" "$oy"
+  wait_log 'closet open Ponytail'
+  adb shell input tap "$bx" "$by"
+  wait_log 'closet preview Bob'
+}
+try_bob
+adb shell input tap "$cx" "$cy"
+wait_log 'closet Cancel Ponytail'
+try_bob
+adb shell input tap "$ax" "$ay"
+wait_log 'closet Apply Bob'
+adb shell am force-stop "$pkg"
+adb logcat -c
+launch
+wait_log 'restored Bob'
+wait_log controls
+adb shell am force-stop "$pkg"
+adb shell "run-as $pkg sh -c 'echo broken > files/wardrobe.json'"
+adb logcat -c
+launch
+wait_log 'restored Ponytail'
+wait_log controls
+if adb logcat -d -v brief | grep -E 'E/godot.*ERROR:'; then exit 1; fi

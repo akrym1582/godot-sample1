@@ -35,32 +35,60 @@ func _ready() -> void:
 	bone("Ponytail","Head",Vector3(0,1.747,-.101))
 	rig.reset_bone_poses()
 	binding = rig.create_skin_from_rest_transforms()
-	part("Body",Outfit.body(rig))
-	part("Face",Portrait.face(rig.find_bone("Head")))
-	part("Hair",Portrait.hair(rig.find_bone("Head"),rig.find_bone("Ponytail")))
-	part("Tunic",Outfit.tunic(rig))
-	part("Mantle",Outfit.mantle(rig))
-	part("Trousers",Outfit.trousers(rig))
-	part("Boots",Outfit.boots(rig))
 	var socket := BoneAttachment3D.new()
 	socket.name = "HeadSocket"
 	rig.add_child(socket)
 	socket.bone_name = "Head"
-	var hat := MeshInstance3D.new()
 	hat.name = "Hat"
-	hat.mesh = Portrait.hat(rig.get_bone_global_rest(socket.bone_idx).origin)
 	socket.add_child(hat)
-	detailed[hat] = hat.mesh
+	wear(catalog.defaults())
 	motion.install(self,rig)
 
-func part(id: String,mesh: ArrayMesh) -> void:
-	var instance := MeshInstance3D.new()
-	instance.name = id
-	instance.mesh = mesh
-	instance.skin = binding
-	instance.skeleton = NodePath("../Rig")
-	add_child(instance)
+const catalog = preload("res://wardrobe/catalog.tres")
+var hat := MeshInstance3D.new()
+var look := {}
+
+func wear(next: Dictionary) -> void:
+	var head := rig.find_bone("Head")
+	var skin := Color(next.Skin)
+	var body_changed: bool = look.get("Skin")!=next.Skin
+	if body_changed:
+		part("Body",Outfit.body(rig,skin))
+	if body_changed or look.get("Eyes")!=next.Eyes:
+		part("Face",Portrait.face(head,skin,Color(next.Eyes)))
+	if look.get("Hair")!=next.Hair or look.get("Hair dye")!=next["Hair dye"]:
+		part("Hair",Portrait.hair(head,rig.find_bone("Ponytail"),next.Hair,Color(next["Hair dye"])))
+	if look.get("Jacket")!=next.Jacket or look.get("Fabric")!=next.Fabric:
+		part("Tunic",Outfit.tunic(rig,next.Jacket,Color(next.Fabric)))
+		part("Mantle",Outfit.mantle(rig,next.Jacket,Color(next.Fabric)))
+	if look.get("Bottom")!=next.Bottom:
+		part("Trousers",Outfit.trousers(rig,next.Bottom))
+	if look.get("Shoes")!=next.Shoes:
+		part("Boots",Outfit.boots(rig,next.Shoes))
+	if look.get("Pin")!=next.Pin:
+		hat.visible = next.Pin!="None"
+		if hat.visible:
+			assign_mesh(hat,Portrait.hat(rig.get_bone_global_rest(head).origin,next.Pin))
+		else:
+			detailed.erase(hat)
+			hat.mesh = null
+	look = next.duplicate()
+
+func assign_mesh(instance: MeshInstance3D,mesh: Mesh) -> void:
 	detailed[instance] = mesh
+	instance.mesh = mesh.get_meta("distant") if distant else mesh
+
+func part(id: String,mesh: ArrayMesh) -> void:
+	if id in ["Face","Hair","Tunic","Mantle","Trousers"]:
+		preload("res://avatar/weave.gd").apply(mesh,id if id in ["Hair","Face"] else "Fabric")
+	var instance := get_node_or_null(id) as MeshInstance3D
+	if not instance:
+		instance = MeshInstance3D.new()
+		instance.name = id
+		instance.skin = binding
+		instance.skeleton = NodePath("../Rig")
+		add_child(instance)
+	assign_mesh(instance,mesh)
 
 func update_detail(distance: float) -> void:
 	# Hysteresis keeps the detail stable as the arm encounters obstacles.
