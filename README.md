@@ -162,3 +162,11 @@ build/face-*.png に正面・斜め・側面・後頭部・閉眼・目元を、
 - Android では休止通知で描画を止め、上限を一時的に15 fpsにして非表示時の空回りを避ける。復帰通知またはシーン終了で以前の設定を復元。Godot 4.8 の GodotRenderer は次の step() の前に復帰を通知する。既に実行中の EGL のバッファ交換や Android の Surface 自体は GDScript で制御できない。
 - API 35 のテストでは同一プロセスで HOME 中の回転3回、同じ向きですぐ戻る操作1回を行う。毎回、復帰通知に加えて新しいフレーム2枚、位置、視点、入力解除を確認。失敗時には自動再起動しない。実機では分割画面、短い通知割り込み、スリープ復帰も要確認。
 - Low は影の範囲16 mと3D解像度63%を保ち、影のテクスチャを512角にする。High は2048角。遠景の樹木は同種の9区画分をまとめ、近景側の区画中心からの距離で切り替える。地形は最終色に寄与しない砂や草の計算を省き、カメラ操作だけのときはスティックを描き直さない。
+
+### 復帰試験の判定
+
+Godot 4.8 の [GodotGLRenderView](https://github.com/godotengine/godot/blob/4.8-stable/platform/android/java/lib/src/main/java/org/godotengine/godot/GodotGLRenderView.java) では pause / resume が描画スレッドにキューイングされ、停止・開始は別に扱われる。[GodotRenderer](https://github.com/godotengine/godot/blob/4.8-stable/platform/android/java/lib/src/main/java/org/godotengine/godot/gl/GodotRenderer.java) の復帰通知は onDrawFrame 内で step より前に届く。[GLSurfaceView](https://github.com/godotengine/godot/blob/4.8-stable/platform/android/java/lib/src/main/java/org/godotengine/godot/gl/GLSurfaceView.java) では eglSwapBuffers の EGL_BAD_SURFACE により次の描画を待つ場合がある。Activity の OnResume 単独では復帰と判定できない。
+
+- 機内モードで起動後、視点を変え広場から移動。横画面で HOME に戻り、縦に回転して復帰。位置・視点が保たれ勝手に進まないこと、次のスワイプと移動に応答することを確認。移動中に横へ回転してから同じ操作を計3回行う。
+- 横のまま HOME 直後にアプリへ戻り、Jump に反応するか確認。失敗時は再起動前に時刻、向き、操作と画面の状態を記録。アプリを開き直しても同じ試行の成功とは扱わない。CI の2回目のコールド起動は全復帰試験を通過した後の別試験。
+- テスト用 AVD は swangle のソフトウェア描画。実機の性能・OSによるプロセス終了後の状態保持は保証しない。

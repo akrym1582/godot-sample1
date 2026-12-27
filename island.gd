@@ -191,7 +191,7 @@ func regenerate() -> void:
 			# GLES stores custom channels in half precision. Use the exact
 			# same representable centre for CPU and shader range decisions.
 			var center := bounds.get_center().snapped(Vector3.ONE*.125)
-			var extent := bounds.size*.5+Vector3.ONE*.125
+			var extent := (bounds.size*4.).ceil()*.125+Vector3.ONE*.125
 			view.custom_aabb = AABB(center-extent,extent*2.)
 			for entry: Transform3D in entries:
 				groups[group].append([entry,Color(center.x,center.y,center.z)])
