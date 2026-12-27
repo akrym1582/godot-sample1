@@ -42,7 +42,8 @@ func bindings_ok() -> bool:
 func triangle_count() -> int:
 	var total := 0
 	for instance: MeshInstance3D in actor.detailed:
-		total += instance.mesh.surface_get_array_index_len(0)
+		for surface in instance.mesh.get_surface_count():
+			total += instance.mesh.surface_get_array_index_len(surface)
 	return floori(total/3.)
 
 func separated_panels() -> bool:
@@ -103,10 +104,45 @@ func lids_meet(mesh: Mesh) -> bool:
 			pairs += 1
 	return pairs==2
 
+func shape_check(mesh: Mesh) -> bool:
+	var shapes := mesh.surface_get_blend_shape_arrays(0)
+	if shapes.size()!=2 or mesh.blend_shape_mode!=Mesh.BLEND_SHAPE_MODE_NORMALIZED:
+		return false
+	var base: PackedVector3Array = mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	for shape in shapes:
+		var ns: PackedVector3Array = shape[Mesh.ARRAY_NORMAL]
+		for n in ns:
+			if not n.is_finite() or n.length()<.98:
+				return false
+	var closed: PackedVector3Array = shapes[0][Mesh.ARRAY_VERTEX]
+	var warm: PackedVector3Array = shapes[1][Mesh.ARRAY_VERTEX]
+	# Opposing centres of the same 28-edge loop on each side.
+	for pair in [[0,44],[2240,2284]]:
+		var upper: int = pair[0]
+		var lower: int = pair[1]
+		if base[upper].y-base[lower].y<.007 or closed[upper].y>=closed[lower].y:
+			return false
+		if closed[upper].distance_to(closed[lower])>.0011:
+			return false
+	var cheek := false
+	var corner := false
+	for i in base.size():
+		if not closed[i].is_finite() or not warm[i].is_finite():
+			return false
+		if base[i].y>1.59 and base[i].y<1.608 and warm[i].y-base[i].y>.001 and closed[i].y-base[i].y>.0003:
+			cheek = true
+		if absf(base[i].y-1.561)<.006 and warm[i].y-base[i].y>.001:
+			corner = true
+	return cheek and corner
+
 func check_expression() -> void:
 	var face := actor.get_node("Face") as MeshInstance3D
-	check(lids_meet(face.mesh) and lids_meet(face.mesh.get_meta("distant")),"eyelid geometry and closure at both distances")
+	check(shape_check(face.mesh),"sculpted eyelid seam and cheek and lip movement")
+	check(lids_meet(face.mesh.get_meta("distant")),"distant eyelid geometry")
 	var hair := actor.get_node("Hair") as MeshInstance3D
+	check(hair.mesh.get_surface_count()==2 and hair.mesh.get_meta("distant").get_surface_count()==1,"near cards omitted at distance")
+	var cards := hair.mesh.surface_get_arrays(1)
+	check(cards[Mesh.ARRAY_INDEX].size()==14*14*6 and cards[Mesh.ARRAY_WEIGHTS].count(1.)==420,"bounded card geometry and rigid weights")
 	var strands: PackedFloat32Array = hair.mesh.surface_get_arrays(0)[Mesh.ARRAY_TANGENT]
 	var valid: bool = strands.size()==hair.mesh.surface_get_array_len(0)*4
 	for i in range(0,strands.size(),4):
@@ -116,7 +152,7 @@ func check_expression() -> void:
 	var initial := actor.elapsed
 	actor.elapsed = 1.83
 	actor._process(0.)
-	check(actor.skin.get_shader_parameter("blink")>.99 and actor.skin.get_shader_parameter("gaze").x<-.1,"blink and gaze uniforms")
+	check(face.get_blend_shape_value(0)>.99 and actor.skin.get_shader_parameter("blink")>.99 and actor.skin.get_shader_parameter("gaze").x<-.1,"blink and gaze uniforms")
 	actor.elapsed = 4.
 	actor._process(0.)
 	check(actor.skin.get_shader_parameter("blink")==0. and actor.skin.get_shader_parameter("gaze").x>.08,"release and return glance")
@@ -124,7 +160,7 @@ func check_expression() -> void:
 	actor._process(0.)
 	var bounded := true
 	var previous := Vector2.ZERO
-	for i in 600:
+	for i in 1800:
 		var gaze := Traveler.glance(i/60.)
 		bounded = bounded and gaze.length()<.14 and gaze.distance_to(previous)<.032
 		previous = gaze

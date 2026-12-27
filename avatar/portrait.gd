@@ -47,19 +47,86 @@ static func face(head: int) -> ArrayMesh:
 		# Soft tapered brow and broken inner edge.
 		for i in 7:
 			var f := i/6.
-			var rise := .0017*d+.0031*f
+			var rise := .0012*d+.0037*f+.00043*cos(i*3.7)
 			var start := m.vertices.size()
-			m.sweep([Vector3((.013+.006*f)*d,1.641+rise,.085+.001*f),
+			m.sweep([Vector3((.012+.008*f)*d,1.642+rise,.087+.001*f),
 				Vector3(.028*d,1.643+rise,.088),
-				Vector3(.042*d,1.649+rise*.34,.084),
-				Vector3((.053+.003*f)*d,1.64+.002*f,.074)],.00044,.00046,Color("583935").darkened(.05*i),.12,10,Vector3.BACK,i%3!=0)
+				Vector3(.042*d,1.649+rise*.43,.087),
+				Vector3((.053+.003*f)*d,1.64+.002*f,.072)],.00051,.00045,Color("604036").darkened(.043*i),.12,10,Vector3.BACK,i%3!=0)
 			for k in range(start,m.vertices.size()):
 				m.strands[k] = Vector2(2.+d*.2,(m.vertices[k].y-1.6)*10.)
 		var earring := m.vertices.size()
 		m.oval(Vector3(.085*side,1.586,-.011),Vector3(.004,.014,.005),Color("cf4334"))
 		for k in range(earring,m.vertices.size()):
 			m.strands[k] = Vector2(4.,0.)
-	return m.finish()
+	# Preserve the compact gameplay LOD before applying the near sculpt.
+	var mesh := m.finish()
+	var close := PackedVector3Array()
+	var smile := PackedVector3Array()
+	close.resize(m.vertices.size())
+	smile.resize(m.vertices.size())
+	const SCULPT = preload("res://avatar/sculpt.tres")
+	for i in SCULPT.ids.size():
+		var k: int = SCULPT.ids[i]
+		var p: Vector3 = SCULPT.position[i]
+		var falloff := smoothstep(1.602,1.616,p.y)*(1.-smoothstep(1.636,1.648,p.y))*smoothstep(.055,.067,p.z)
+		if falloff>0.:
+			m.vertices[k] = m.vertices[k].lerp(p,falloff)
+			m.strands[k] = Vector2(.5+p.x*5.,(1.75-p.y)/.27)
+			m.normals[k] = m.normals[k].lerp(SCULPT.normal[i].lerp(Vector3(p.x*5.,0,1.),.62),falloff).normalized()
+			var tone := skin.lerp(Color("b57568"),DATA.makeup[k].b*.52)
+			m.colors[k] = m.colors[k].lerp(tone.lerp(Color("45222a"),SCULPT.edge[i]),falloff)
+		close[k] = SCULPT.blink[i]
+		smile[k] = SCULPT.warmth[i]
+	# A tapered upper lash line follows the original rim through both
+	# shape keys, including the inner corner. No floating strips on blink.
+	for rim in [[66,63,102,60,57,54,1,0,6,9,12,15,18,21,24],
+			[2306,2303,2342,2300,2297,2294,2241,2240,2246,2249,2252,2255,2258,2261,2264]]:
+		var first := m.vertices.size()
+		for j: int in rim.size():
+			var k: int = rim[j]
+			var t := j/14.
+			var width := sin(t*PI)*(.00112+.00163*t)
+			for h in [0.,1.]:
+				m.vertices.append(m.vertices[k]+Vector3(0.,width*h-.00026,.00086))
+				m.normals.append(m.normals[k])
+				m.strands[m.colors.size()] = Vector2(4.,0.)
+				m.colors.append(Color("372427") if h==0. else Color("603534"))
+				m.bones.append_array(PackedInt32Array([head,0,0,0]))
+				m.weights.append_array(PackedFloat32Array([1,0,0,0]))
+				close.append(close[k])
+				smile.append(smile[k])
+			if j>0:
+				var index := first+2*j
+				m.indices.append_array(PackedInt32Array([index-2,index-1,index,index,index-1,index+1]))
+	var data := mesh.surface_get_arrays(0)
+	data[Mesh.ARRAY_TANGENT] = null
+	data[Mesh.ARRAY_BONES] = m.bones
+	data[Mesh.ARRAY_WEIGHTS] = m.weights
+	data[Mesh.ARRAY_INDEX] = m.indices
+	data[Mesh.ARRAY_VERTEX] = m.vertices
+	data[Mesh.ARRAY_NORMAL] = m.normals
+	data[Mesh.ARRAY_COLOR] = m.colors
+	var coords := data[Mesh.ARRAY_TEX_UV] as PackedVector2Array
+	coords.resize(m.vertices.size())
+	m.prepare_uv(coords)
+	data[Mesh.ARRAY_TEX_UV] = coords
+	mesh.clear_surfaces()
+	mesh.blend_shape_mode = Mesh.BLEND_SHAPE_MODE_NORMALIZED
+	var shapes: Array[Array] = []
+	for delta: PackedVector3Array in [close,smile]:
+		mesh.add_blend_shape("Close" if shapes.is_empty() else "Warmth")
+		var shape := []
+		shape.resize(Mesh.ARRAY_MAX)
+		var positions := m.vertices.duplicate()
+		for i in delta.size():
+			positions[i] += delta[i]
+		shape[Mesh.ARRAY_VERTEX] = positions
+		var normals := m.normals.duplicate()
+		shape[Mesh.ARRAY_NORMAL] = normals
+		shapes.append(shape)
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,data,shapes)
+	return mesh
 
 # Corneal patch, upper lid with lashes, lower lid with tear margin.
 # Local x runs from the tear duct to the outer canthus on both sides.
@@ -107,7 +174,8 @@ static func eye_surface(m: Detail,d: float,head: int) -> void:
 				if i<24 and j<6:
 					var a := base+j*25+i
 					var reverse := (d<0.) != (patch==2)
-					quad(m.indices,a,1,reverse)
+					if patch==0:
+						quad(m.indices,a,1,reverse)
 					if i%2==0 and j%2==0:
 						quad(m.distant,a,2,reverse)
 
