@@ -25,11 +25,16 @@ func _ready() -> void:
 	cam.look_at(Vector3(0,0.8,0))
 	cam.fov = 44
 	var ui := Control.new()
-	add_child(ui)
+	var layer := CanvasLayer.new()
+	add_child(layer)
+	layer.add_child(ui)
 	var b := Art.button(ui,"Change color",Vector2(380,448),Vector2(200,60))
 	ui.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	b.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	b.position = (ui.size - Vector2(200,92)) * Vector2(0.5,1)
+	b.offset_left = -100
+	b.offset_right = 100
+	b.offset_top = -92
+	b.offset_bottom = -32
 	b.pressed.connect(func() -> void:
 		changed = !changed
 		shirt.material_override.albedo_color = Color("339aff" if changed else "ff6055"))
