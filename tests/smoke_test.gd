@@ -15,7 +15,7 @@ func run() -> void:
 	await process_frame
 	await physics_frame
 	await physics_frame
-	if not root.get_camera_3d() or not await capture("phase1"):
+	if not root.get_camera_3d() or not await capture("village"):
 		quit(1)
 		return
 	var button := Vector2(102,50)

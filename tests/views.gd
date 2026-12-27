@@ -1,0 +1,38 @@
+extends "res://tests/smoke_test.gd"
+
+func run() -> void:
+	var start := Time.get_ticks_msec()
+	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
+	await scene_changed
+	await RenderingServer.frame_post_draw
+	print("First scene frame ms ",Time.get_ticks_msec()-start)
+	var sites := {
+		"village": Vector4(0,1,0,-0.09),
+		"hill": Vector4(0,-95,PI,-0.39),
+		"beach": Vector4(0,129,PI+0.2,-0.18),
+		"forest": Vector4(-59,-2.4,1.93,-0.16),
+		"flowers": Vector4(67,1.5,-1.98,-0.22)
+	}
+	for portrait in [false,true]:
+		root.size = Vector2i(540,960) if portrait else Vector2i(960,540)
+		await process_frame
+		for key: String in sites:
+			var p: Vector4 = sites[key]
+			var y: float = current_scene.island.ground.sample(Vector2(p.x,p.y))
+			current_scene.player.position = Vector3(p.x,y+0.08,p.y)
+			current_scene.arm.rotation = Vector3(p.w,p.z,0)
+			current_scene.model.rotation.y = p.z+PI
+			for i in 4:
+				await physics_frame
+			await RenderingServer.frame_post_draw
+			start = Time.get_ticks_msec()
+			for i in 5:
+				await RenderingServer.frame_post_draw
+			print(key," ",root.size," 5 frames ms ",Time.get_ticks_msec()-start,
+				" draws ",Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
+				" primitives ",Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME),
+				" static bytes ",Performance.get_monitor(Performance.MEMORY_STATIC))
+			if not await capture(key+("-portrait" if portrait else "")):
+				quit(1)
+				return
+	quit()

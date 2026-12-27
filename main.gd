@@ -1,6 +1,8 @@
 extends Node3D
 
+const Island = preload("res://island.gd")
 const Art = preload("res://art.gd")
+var island := preload("res://island.tscn").instantiate() as Island
 var player := CharacterBody3D.new()
 var model := Node3D.new()
 var arm := SpringArm3D.new()
@@ -10,7 +12,7 @@ var distance := 5.4
 var moving := false
 
 func _ready() -> void:
-	add_child(preload("res://plaza.gd").new())
+	add_child(island)
 	add_child(player)
 	player.floor_snap_length = 0.36
 	player.floor_constant_speed = true
@@ -50,14 +52,15 @@ func _ready() -> void:
 	print("IslandLife ready")
 	if OS.has_feature("avd"):
 		await get_tree().create_timer(2.0).timeout
+		print("IslandLife profile fps=",Engine.get_frames_per_second()," static_bytes=",OS.get_static_memory_usage()," draws=",Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
 		print("IslandLife controls ",controls.size," ",DisplayServer.window_get_size())
 
 func home() -> void:
 	controls.clear()
-	player.position = Vector3.ZERO
+	player.position = island.get_node("Plaza").position
 	player.velocity = Vector3.ZERO
 	model.rotation.y = PI
-	arm.rotation = Vector3(-0.25,0,0)
+	arm.rotation = Vector3(-0.125,0,0)
 	distance = 5.4
 	update_zoom()
 
@@ -83,10 +86,12 @@ func _physics_process(delta: float) -> void:
 	else:
 		player.velocity.y -= 19*delta
 	controls.jump = false
+	var before := player.position
 	player.move_and_slide()
-	if Vector2(player.position.x,player.position.z).length() > 26:
-		var edge := Vector2(player.position.x,player.position.z).limit_length(26)
-		player.position = Vector3(edge.x,player.position.y,edge.y)
+	if not island.navigable(player.position):
+		player.position = Vector3(before.x,player.position.y,before.z)
+	if player.position.y < -6:
+		home()
 	if direction.length_squared() > 0:
 		model.rotation.y = lerp_angle(model.rotation.y,atan2(direction.x,direction.z),minf(delta*16,1))
 		phase += delta*speed*2.5
@@ -103,16 +108,21 @@ func _notification(what: int) -> void:
 		print("IslandLife resumed")
 
 func build_avatar() -> void:
-	for x in [-0.17,0.17]:
-		Art.part(model,Vector3(x,0.23,0),Vector3(0.26,0.46,0.29),"30435c","disc")
-		Art.part(model,Vector3(x*2,0.64,0),Vector3(0.21,0.46,0.22),"ffcb98")
-	Art.part(model,Vector3(0,0.67,0),Vector3(0.69,0.8,0.59),"ff6055")
-	Art.part(model,Vector3(0,1.32,0),Vector3(0.97,0.95,0.93),"ffcb98")
-	Art.part(model,Vector3(0,1.61,-0.06),Vector3(1.04,0.64,1),"633942")
-	for x in [-0.18,0.18]:
-		Art.part(model,Vector3(x,1.34,0.43),Vector3(0.09,0.15,0.07),"382d43")
-	Art.part(model,Vector3(0,1.76,0),Vector3(1.04,0.39,1),"f1a932")
-	Art.part(model,Vector3(0,1.71,0.43),Vector3(1,0.1,0.73),"ffbe47")
-	Art.part(model,Vector3(0,0.78,-0.31),Vector3(0.55,0.56,0.26),"276573","box")
-	Art.part(model,Vector3(0,0.89,-0.46),Vector3(0.53,0.19,0.08),"49aaac","box")
-	Art.part(model,Vector3(0,0.79,-0.52),Vector3(0.12,0.12,0.05),"ffdc66","box")
+	for side in [-1,1]:
+		var x: float = side*0.117
+		Art.part(model,Vector3(x,0.44,0),Vector3(0.205,0.77,0.23),"384550","disc")
+		Art.part(model,Vector3(x,0.11,0.045),Vector3(0.21,0.21,0.34),"664935")
+		Art.part(model,Vector3(side*0.275,1.03,0),Vector3(0.155,0.58,0.19),"b46141")
+		Art.part(model,Vector3(side*0.277,0.78,0),Vector3(0.136,0.19,0.14),"cf946f")
+	Art.part(model,Vector3(0,1.065,0),Vector3(0.5,0.665,0.38),"af5336","disc")
+	Art.part(model,Vector3(0,1.31,0),Vector3(0.61,0.26,0.43),"b86243")
+	Art.part(model,Vector3(0,1.6,0),Vector3(0.47,0.51,0.46),"e4ac84")
+	Art.part(model,Vector3(0,1.68,-0.06),Vector3(0.53,0.49,0.53),"583c2e")
+	for x in [-0.093,0.093]:
+		Art.part(model,Vector3(x,1.59,0.21),Vector3(0.037,0.059,0.028),"382d43")
+	Art.part(model,Vector3(0,1.81,0),Vector3(0.57,0.32,0.56),"c39550")
+	Art.part(model,Vector3(0,1.76,0.035),Vector3(0.81,0.055,0.85),"dfbb76")
+	Art.part(model,Vector3(0,1.805,0),Vector3(0.585,0.06,0.57),"694133","disc")
+	Art.part(model,Vector3(0,1.13,-0.204),Vector3(0.465,0.55,0.275),"345752")
+	Art.part(model,Vector3(0,1.235,-0.28),Vector3(0.435,0.23,0.16),"53736a")
+	Art.part(model,Vector3(0,1.135,-0.36),Vector3(0.075,0.125,0.03),"b68e54","box")
