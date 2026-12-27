@@ -66,6 +66,12 @@ func run() -> void:
 		for j in i:
 			if e.point.distance_squared_to(first[j].point) < 23:
 				valid = false
+	for key: Vector3i in island.batches:
+		if key.z>=6:
+			for instance: Transform3D in island.batches[key]:
+				var p := instance.origin
+				if absf(p.x)<6 and p.z>=-103 and p.z<=-93:
+					valid = false
 	check(valid and trees==246 and first.size()-trees==40,"spacing, height, exclusion zones and totals")
 	for route in island.get_node("Trails").get_children():
 		var points: PackedVector2Array = island.ground.trails[route.get_index()]

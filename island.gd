@@ -155,6 +155,9 @@ func regenerate() -> void:
 			p = Vector2(rng.randf_range(40,105),rng.randf_range(-20,20))
 		if i>=4300:
 			p = Vector2(rng.randf_range(-111,-30),rng.randf_range(-18,18))
+		# Keep blades and their wind displacement clear of the raised lookout.
+		if absf(p.x)<6 and p.y>=-103 and p.y<=-93:
+			continue
 		if ground.shore(p)<14 or ground.road(p)<2.05 or (absf(p.x)<24 and absf(p.y)<15):
 			continue
 		var id := 7+int(absf(sin(p.x*0.13)+cos(p.y*0.2))*2)%4 if flower else 6
