@@ -150,13 +150,29 @@ def run():
     # sys.boot_completed can precede SIM provisioning and display overrides.
     # Godot handles rotation but its activity does not handle MCC/MNC changes.
     # Wait for the API 35 AVD config before the single cold launch.
-    deadline = time.monotonic()+60
+    # API 35 also installs resource overlays *after* the display is ready.
+    # An assetsSeq transition (observed as.2 -> as.4) forces an activity
+    # relaunch even with configChanges=orientation. Require a quiet window
+    # on the launcher before starting Godot, never retry a crashed app.
+    deadline = time.monotonic()+90
+    stable_since = None
+    previous = None
     while True:
         display = shell("dumpsys","window","displays")
         config = next((r for r in display.splitlines() if "overrideConfig=" in r), "")
-        if re.search(r"[1-9]\d*mcc[1-9]\d*mnc",config) and "180dpi" in config and "540, 960" in config:
-            print("AVD ready",config)
-            break
+        if previous != config:
+            print("AVD config",config,flush=True)
+            previous = config
+            stable_since = None
+        if (re.search(r"[1-9]\d*mcc[1-9]\d*mnc",config) and "180dpi" in config
+                and "540, 960" in config and re.search(r"mCurrentFocus=.*launcher",display,re.I)):
+            if stable_since is None:
+                stable_since = time.monotonic()
+            if time.monotonic()-stable_since>=12:
+                print("AVD ready",config)
+                break
+        else:
+            stable_since = None
         if time.monotonic()>deadline:
             raise RuntimeError("Missing AVD boot configuration: "+config)
         time.sleep(.5)
