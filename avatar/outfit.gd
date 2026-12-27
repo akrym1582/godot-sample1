@@ -39,6 +39,7 @@ static func tunic(rig: Skeleton3D) -> ArrayMesh:
 	m.loft([[1.404,.093,.09],[1.454,.076,.072],[1.49,.064,.062]],INK)
 	m.loft([[1.479,.069,.064],[1.487,.066,.064]],BRASS)
 	for side: int in [-1,1]:
+		m.bind(chest)
 		# Crossing lapels on the curved jacket.
 		var end := 1.282 if side<0 else 1.121
 		var rows := []
@@ -47,7 +48,7 @@ static func tunic(rig: Skeleton3D) -> ArrayMesh:
 			var y := lerpf(end,1.46,t)
 			var x := side*((y-1.305)*.584-.036*smoothstep(1.406,1.46,y))
 			var z := .111+.038*exp(-pow((y-1.307)/.08,2))-.063*pow((y-1.305)/.18,2)
-			rows.append([y,.027,.011,z+side*.006-.014*smoothstep(1.387,1.46,y),x])
+			rows.append([y,.027,.011,z+side*.002-.009*smoothstep(1.387,1.46,y),x])
 		m.loft(rows,TRIM,12)
 		m.loft(rows,LINEN,12,Vector3(-.019*side,0,.003))
 		var suffix := "L" if side>0 else "R"

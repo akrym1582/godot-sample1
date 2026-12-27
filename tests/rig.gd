@@ -33,6 +33,27 @@ func bindings_ok() -> bool:
 	print("Blended vertices ",mixed)
 	return mixed>300
 
+func lapels_follow_chest() -> bool:
+	var arrays: Array = actor.get_node("Tunic").mesh.surface_get_arrays(0)
+	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var bones: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
+	var weights: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
+	var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+	var chest := actor.rig.find_bone("Spine")
+	var left := 0
+	var right := 0
+	for i in vertices.size():
+		var p := vertices[i]
+		if p.y<1.28 or p.z<.04 or absf(p.x)>.115 or colors[i].to_rgba32()!=Traveler.Outfit.TRIM.to_rgba32():
+			continue
+		if bones[4*i]!=chest or weights[4*i]<.999:
+			return false
+		if p.x<0:
+			left += 1
+		else:
+			right += 1
+	return left>20 and right>20
+
 func run() -> void:
 	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
 	await scene_changed
@@ -42,6 +63,7 @@ func run() -> void:
 	var rig := actor.rig
 	check(rig.get_bone_count()==17 and actor.binding.get_bind_count()==17,"17 bone shared skin")
 	check(bindings_ok(),"weights, slots and binding targets")
+	check(lapels_follow_chest(),"both lapels bound to chest")
 	actor.update_detail(2.7)
 	var detailed := actor.get_node("Tunic").mesh as Mesh
 	actor.update_detail(5.4)
