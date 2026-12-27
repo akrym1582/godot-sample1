@@ -14,6 +14,7 @@ var meshes: Array[ArrayMesh] = []
 var generated := Node3D.new()
 var static_mat := ShaderMaterial.new()
 var leaf_mat := ShaderMaterial.new()
+var far_mat: ShaderMaterial
 var batches := {}
 var rng := RandomNumberGenerator.new()
 
@@ -26,9 +27,11 @@ func _ready() -> void:
 		mat.set_shader_parameter("grain",ground.grain)
 		mat.set_shader_parameter("foliage",mat == leaf_mat)
 	leaf_mat.set_shader_parameter("leaves",Flora.crown_texture())
+	far_mat = leaf_mat.duplicate()
+	far_mat.set_shader_parameter("far_start",36.)
 	for i in 4:
 		meshes.append(Flora.tree(i,leaf_mat))
-		distant.append(Flora.far_tree(i,leaf_mat))
+		distant.append(Flora.far_tree(i,far_mat))
 	for i in 2:
 		meshes.append(Flora.rock(i,static_mat))
 	for i in 5:
@@ -163,6 +166,9 @@ func regenerate() -> void:
 			continue
 		var id := 7+int(absf(sin(p.x*0.13)+cos(p.y*0.2))*2)%4 if flower else 6
 		batch(id,Vector3(p.x,ground.sample(p),p.y),rng.randf_range(0,TAU),rng.randf_range(0.7,1.4))
+	# Keep detailed trees in 28 m tiles. Batch the much smaller silhouettes
+	# over 3x3 tiles per species, retaining the source tile's LOD centre.
+	var groups := {}
 	for key: Vector3i in batches:
 		var entries: Array = batches[key]
 		var mm := MultiMesh.new()
@@ -176,20 +182,38 @@ func regenerate() -> void:
 		view.set_meta("flora_id",key.z)
 		view.visibility_range_end = 36 if key.z<4 else (100 if key.z<6 else 42)
 		if key.z<4:
-			var far := MultiMeshInstance3D.new()
-			far.multimesh = MultiMesh.new()
-			far.multimesh.transform_format = MultiMesh.TRANSFORM_3D
-			far.multimesh.instance_count = entries.size()
-			for i in entries.size():
-				far.multimesh.set_instance_transform(i,entries[i])
-			far.multimesh.mesh = distant[key.z]
-			far.visibility_range_begin = 36
-			far.visibility_range_end = 220
-			far.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			generated.add_child(far)
+			var group := Vector3i(floori(key.x/3.),floori(key.y/3.),key.z)
+			if not groups.has(group):
+				groups[group] = []
+			var bounds: AABB = entries[0]*mm.mesh.get_aabb()
+			for entry: Transform3D in entries:
+				bounds = bounds.merge(entry*mm.mesh.get_aabb())
+			# GLES stores custom channels in half precision. Use the exact
+			# same representable centre for CPU and shader range decisions.
+			var center := bounds.get_center().snapped(Vector3.ONE*.125)
+			var extent := bounds.size*.5+Vector3.ONE*.125
+			view.custom_aabb = AABB(center-extent,extent*2.)
+			for entry: Transform3D in entries:
+				groups[group].append([entry,Color(center.x,center.y,center.z)])
 		if key.z>=6:
 			view.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		generated.add_child(view)
+	for group: Vector3i in groups:
+		var entries: Array = groups[group]
+		var far := MultiMeshInstance3D.new()
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_custom_data = true
+		mm.use_colors = true
+		mm.mesh = distant[group.z]
+		mm.instance_count = entries.size()
+		for i in entries.size():
+			mm.set_instance_transform(i,entries[i][0])
+			mm.set_instance_color(i,Color.WHITE)
+			mm.set_instance_custom_data(i,entries[i][1])
+		far.multimesh = mm
+		far.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		generated.add_child(far)
 
 func batch(id: int,p: Vector3,yaw: float,factor: float) -> void:
 	var key := Vector3i(floori(p.x/28),floori(p.z/28),id)

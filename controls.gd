@@ -80,6 +80,10 @@ func _notification(what: int) -> void:
 func _input(event: InputEvent) -> void:
 	if not is_visible_in_tree():
 		return
+	# Only the stick and dash have continuously changing artwork.
+	# Camera drag, pinch and jump taps do not change the HUD.
+	var old_stick := stick
+	var old_dash := dash_id
 	if event is InputEventScreenTouch or event is InputEventScreenDrag:
 		event = make_input_local(event)
 	if event is InputEventScreenTouch:
@@ -142,7 +146,8 @@ func _input(event: InputEvent) -> void:
 	else:
 		return
 	get_viewport().set_input_as_handled()
-	queue_redraw()
+	if old_stick != stick or old_dash != dash_id:
+		queue_redraw()
 
 func move_stick(p: Vector2) -> void:
 	var offset := p-center()

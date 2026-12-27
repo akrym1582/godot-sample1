@@ -9,6 +9,14 @@ func run() -> void:
 	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
 	await scene_changed
 	await frames(8)
+	var limit := Engine.max_fps
+	var drawing := RenderingServer.render_loop_enabled
+	current_scene.suspend_frames()
+	current_scene.suspend_frames()
+	check(not RenderingServer.render_loop_enabled and Engine.max_fps==15,"no presentation while paused")
+	current_scene.restore_frames()
+	current_scene.restore_frames()
+	check(RenderingServer.render_loop_enabled==drawing and Engine.max_fps==limit,"restore previous renderer settings")
 	hud = current_scene.controls
 	var ui := current_scene.ui as Control
 	var actor := current_scene.player as CharacterBody3D
@@ -28,6 +36,9 @@ func run() -> void:
 		await frames(2)
 		check(hud.eco==low and (root.scaling_3d_scale<.8)==low,"quality touch "+str(low))
 	var desktop := DisplayServer.get_name()!="headless"
+	# Dummy rendering returns zero transforms, so verify GPU data under Xvfb.
+	if desktop:
+		check_batches(current_scene.island)
 	for screen: Vector2i in [Vector2i(960,540),Vector2i(540,960),Vector2i(440,960),Vector2i(1050,500),Vector2i(820,720)]:
 		if desktop:
 			root.size = screen
@@ -81,3 +92,27 @@ func run() -> void:
 		current_scene.home()
 		await frames(4)
 	quit(1 if failed else 0)
+
+func check_batches(island: Node3D) -> void:
+	var centers := {}
+	var total := 0
+	var groups := 0
+	for view in island.get_node("Generated").get_children():
+		if view is MultiMeshInstance3D and view.get_meta("flora_id",100)<4:
+			groups += 1
+			for i in view.multimesh.instance_count:
+				centers[view.multimesh.get_instance_transform(i).origin] = view.custom_aabb.get_center()
+	var matched := true
+	var draws := 0
+	for view in island.get_node("Generated").get_children():
+		if view is MultiMeshInstance3D and view.multimesh.use_custom_data:
+			draws += 1
+			for i in view.multimesh.instance_count:
+				var p: Vector3 = view.multimesh.get_instance_transform(i).origin
+				var data: Color = view.multimesh.get_instance_custom_data(i)
+				if centers.get(p)!=Vector3(data.r,data.g,data.b) or view.multimesh.get_instance_color(i)!=Color.WHITE:
+					matched = false
+				centers.erase(p)
+				total += 1
+	print("Tree batches ",groups," near / ",draws," far")
+	check(total==246 and matched and centers.is_empty() and draws<groups,"far silhouettes retain near centres, position and tint")

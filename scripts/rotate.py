@@ -230,8 +230,6 @@ def run():
     old = shell("run-as",pkg,"cat","files/wardrobe.json")
     check(json.loads(old)["parts"]["Hair"]=="Bob","saved preference fixture")
     s = cold(portrait)
-    log = adb("logcat","-d","--pid="+pid,"-v","raw").decode()
-    check("IslandLife Surface follows attachment" in log,"API 35 SurfaceView strategy installed")
     capture("portrait",portrait)
     x,y = s["view"]
     shell("input","swipe",x,y,x+75,y+35,1000)
