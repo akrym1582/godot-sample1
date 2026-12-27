@@ -146,3 +146,5 @@ xvfb-run -a godot --audio-driver Dummy --fixed-fps 30 --script tests/expression_
 ```
 
 build/face-*.png に正面・斜め・側面・後頭部・閉眼・目元を、build/expression に7秒分の無音連番を保存する。撮影用の画角はゲーム操作時のズーム範囲を超える。通常距離は character_views.gd の travel.png を参照。
+
+通常の追従距離では目の高さが数ピクセル以下になるため、顔も頂点色と固定した虹彩を使い、肌マップと表情の更新を省略。近づくと最新の時刻で再開する。

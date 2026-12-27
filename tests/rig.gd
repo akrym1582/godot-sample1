@@ -148,6 +148,7 @@ func run() -> void:
 	check(lapels_follow_chest(),"both lapels bound to chest")
 	var detailed := actor.get_node("Tunic").mesh as Mesh
 	actor.update_detail(5.4)
+	check(actor.get_node("Face").mesh.surface_get_material(0) is StandardMaterial3D,"distant face uses baked iris and vertex shading")
 	var reduced := actor.get_node("Tunic").mesh as Mesh
 	print("Hero triangles ",near_count," distant ",triangle_count())
 	check(triangle_count()<near_count*.5,"gameplay LOD removes half the triangles")

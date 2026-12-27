@@ -27,6 +27,7 @@ void fragment() {
 	ROUGHNESS = .72;
 	if (UV.x < -5.) {
 		vec2 p = vec2(UV.x+8.,UV.y);
+		tint = vec3(.7843,.7373,.7098)*(1.-.26*pow(abs(p.x),4.));
 		vec2 r = (p-gaze-vec2(0.,.027))*vec2(2.2,2.2);
 		float d = length(r);
 		float aa = clamp(fwidth(d),.04,.48);

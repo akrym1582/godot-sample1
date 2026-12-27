@@ -78,6 +78,11 @@ static func eye_surface(m: Detail,d: float,head: int) -> void:
 				var z := .0801-.00445*x*x-.0022*x-.0028*pow(x,6)
 				var uv := Vector2(-8.+x*d,y/.015)
 				var tone := Color("c8bcb5").darkened(.26*pow(x,4))
+				# Only the distant mesh and glTF use this baked iris.
+				# The close-up shader replaces it with the moving pupil.
+				var r := Vector2(x,y/.015-.027).length()
+				if patch==0 and r<.455:
+					tone = Color("22171c") if r<.21 else Color("603928")
 				if patch>0:
 					var upper := patch==1
 					var edge := top if upper else bottom

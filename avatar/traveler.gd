@@ -29,6 +29,8 @@ static func glance(t: float) -> Vector2:
 
 func _process(delta: float) -> void:
 	elapsed += delta
+	if distant:
+		return
 	var axes := rig.get_bone_global_pose(rig.find_bone("Head")).basis
 	skin.set_shader_parameter("up_axis",axes.y)
 	skin.set_shader_parameter("forward_axis",axes.z)
@@ -91,14 +93,15 @@ func part(id: String,mesh: ArrayMesh) -> void:
 		silk.shader = preload("res://avatar/lock.gdshader")
 		silk.set_shader_parameter("fiber",preload("res://avatar/fiber.png"))
 		mesh.surface_set_material(0,silk)
-	elif id in ["Face","Tunic","Mantle","Trousers"]:
-		preload("res://avatar/weave.gd").apply(mesh,id if id=="Face" else "Fabric")
-		if id=="Face":
-			skin.shader = preload("res://avatar/skin.gdshader")
-			skin.set_shader_parameter("complexion",preload("res://avatar/complexion.png"))
-			skin.set_shader_parameter("relief",preload("res://avatar/relief.png"))
-			mesh.surface_set_material(0,skin)
-			mesh.get_meta("distant").surface_set_material(0,skin)
+	elif id=="Face":
+		# The distant head uses the vertex palette shared with the GLB.
+		# No facial texture reads or animated shader uniforms at that LOD.
+		skin.shader = preload("res://avatar/skin.gdshader")
+		skin.set_shader_parameter("complexion",preload("res://avatar/complexion.png"))
+		skin.set_shader_parameter("relief",preload("res://avatar/relief.png"))
+		mesh.surface_set_material(0,skin)
+	elif id in ["Tunic","Mantle","Trousers"]:
+		preload("res://avatar/weave.gd").apply(mesh,"Fabric")
 	var instance := MeshInstance3D.new()
 	instance.name = id
 	instance.skin = binding

@@ -15,12 +15,7 @@ func review() -> void:
 		var mesh := instance.mesh
 		var arrays := mesh.surface_get_arrays(0)
 		var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
-		var coords: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
 		for i in colors.size():
-			if instance.name=="Face" and coords[i].x < -5.:
-				var r := Vector2(coords[i].x+8.,coords[i].y-.027).length()
-				if r<.455:
-					colors[i] = Color("22171c") if r<.21 else Color("603928")
 			colors[i] = colors[i].srgb_to_linear()
 		arrays[Mesh.ARRAY_COLOR] = colors
 		var copy := ArrayMesh.new()
