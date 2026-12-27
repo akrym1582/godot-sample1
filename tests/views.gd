@@ -1,6 +1,7 @@
 extends "res://tests/smoke_test.gd"
 
 func run() -> void:
+	print("VSync mode ",DisplayServer.window_get_vsync_mode()," fixed rate ",Engine.physics_ticks_per_second)
 	RenderingServer.viewport_set_measure_render_time(root.get_viewport_rid(),true)
 	var start := Time.get_ticks_msec()
 	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
@@ -27,6 +28,7 @@ func run() -> void:
 			for i in 4:
 				await physics_frame
 			await RenderingServer.frame_post_draw
+			print("Camera ",key," ",root.size," ",root.get_camera_3d().global_transform)
 			start = Time.get_ticks_msec()
 			var cpu := 0.0
 			var gpu := 0.0

@@ -17,7 +17,7 @@ static func cottage(id: int,material: Material) -> ArrayMesh:
 	c.box(Vector3(0,h*0.5,0),Vector3(7,h,5.4),wall)
 	for i in 17:
 		var dy := (h-0.32)/17.0
-		c.box(Vector3(0,0.32+dy*(i+0.5),0),Vector3(7.02,dy*0.94,5.44),wall.darkened(c.rng.randf()*0.036))
+		c.box(Vector3(0,0.32+dy*(i+0.5),0),Vector3(7.02,dy*0.94,5.44),wall.darkened(.14*pow(absf(i-8.)/8.,4.)+c.rng.randf()*.043))
 	for side in [-1,1]:
 		var z: float = 2.7*side
 		c.tri(Vector3(-3.5*side,h,z),Vector3(0,h+rise,z),Vector3(3.5*side,h,z),wall)
@@ -61,11 +61,18 @@ static func cottage(id: int,material: Material) -> ArrayMesh:
 static func window(c: RefCounted,p: Vector3,paint: Color) -> void:
 	c.box(p,Vector3(1.56,1.52,0.18),TRIM)
 	c.box(p+Vector3.BACK*0.11,Vector3(1.35,1.32,0.07),GLASS)
+	# Cool reflected sky above the warm lower panes and slim glazing bars.
+	c.box(p+Vector3(0,.34,.153),Vector3(1.33,.63,.018),Color("648792"))
+	for side in [-1,1]:
+		c.box(p+Vector3(.34*side,0,.169),Vector3(.024,1.32,.036),TRIM)
 	c.box(p+Vector3.BACK*0.16,Vector3(1.38,0.06,0.05),TRIM)
 	c.box(p+Vector3.BACK*0.16,Vector3(0.06,1.35,0.05),TRIM)
 	c.box(p+Vector3(0,-0.78,0.1),Vector3(1.85,0.12,0.38),TRIM)
 	for x in [-1,1]:
 		c.box(p+Vector3(x*1.04,0,0),Vector3(0.46,1.48,0.15),paint)
+		for y in [-.54,.54]:
+			c.box(p+Vector3(x*1.04,y,.09),Vector3(.44,.08,.04),paint.lightened(.15))
+		c.box(p+Vector3(x*1.04,0,.083),Vector3(.34,.89,.026),paint.darkened(.18))
 
 static func pier(mat: Material) -> ArrayMesh:
 	var c := Craft.new(312)

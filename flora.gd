@@ -22,8 +22,11 @@ static func tree(id: int,mat: Material) -> ArrayMesh:
 		var width := reach*2.5 if conifer else 4.1
 		var height_span := 2.5 if conifer else 3.7
 		c.cluster(crown,Vector3(width*0.125,height_span*0.15,width*0.125),shade,0.18,5)
-		for j in 2:
-			c.spray(crown,width,height_span,shade.lightened(0.11),a+j*PI/2)
+		# Broadside fans alternate instead of stacking a second full
+		# transparent quad on every branch. Keep crossed sprays at the tip.
+		c.spray(crown,width*.92,height_span*.92,shade.lightened(.1),a)
+		if i%3==0:
+			c.spray(crown,width*.82,height_span*.85,shade.lightened(.08),a+PI/2)
 	return c.finish(mat)
 
 static func rock(id: int,mat: Material) -> ArrayMesh:
@@ -56,8 +59,8 @@ static func far_tree(id: int,mat: Material) -> ArrayMesh:
 	var c := Craft.new(381+id)
 	c.beam(Vector3.DOWN*0.45,Vector3.UP*4.4,0.32,0.12,Color("705744"),4)
 	var col := Color(["536b38","698443","355d43","657b45"][id])
-	var canopy_size := Vector3(1.72,2.27,1.72) if id==2 else Vector3(2.37,1.81,2.37)
-	c.cluster(Vector3.UP*5.1,canopy_size,col,0.18,6)
+	# Offset intersecting crowns hide the trunk without a solid polygon cap.
+	c.spray(Vector3(.32,5.14,-.28),4.45,4.22,col.lightened(.075),2.35)
 	for j in 2:
 		var a := j*PI/2
 		if id == 2:
@@ -65,7 +68,8 @@ static func far_tree(id: int,mat: Material) -> ArrayMesh:
 			c.spray(Vector3.UP*7,3.2,4.7,col,a)
 		else:
 			c.spray(Vector3.UP*4.65,7.0,5.4,col,a)
-			c.spray(Vector3.UP*5.9,4.2,3.6,col,a+0.46)
+			if j==0:
+				c.spray(Vector3.UP*5.9,4.2,3.6,col,a+0.46)
 	return c.finish(mat)
 
 static func crown_texture() -> ImageTexture:

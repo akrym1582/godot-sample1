@@ -9,6 +9,24 @@ var binding: Skin
 var detailed: Dictionary[MeshInstance3D,Mesh] = {}
 var distant := false
 var motion := Motion.new()
+var skin := ShaderMaterial.new()
+var elapsed := 0.
+
+static func eyelid(t: float) -> float:
+	var phase := fposmod(t,7.1)
+	for onset: float in [1.74,5.83]:
+		var dt := phase-onset
+		if dt>=0. and dt<.22:
+			return smoothstep(0.,.081,dt)*(1.-smoothstep(.101,.22,dt))
+	return 0.
+
+func _process(delta: float) -> void:
+	var previous := eyelid(elapsed)
+	elapsed += delta
+	var amount := eyelid(elapsed)
+	if previous!=amount:
+		skin.set_shader_parameter("blink",amount)
+
 
 func bone(id: String,parent: String,origin: Vector3) -> void:
 	var index := rig.add_bone(id)
@@ -67,10 +85,10 @@ func part(id: String,mesh: ArrayMesh) -> void:
 	elif id in ["Face","Tunic","Mantle","Trousers"]:
 		preload("res://avatar/weave.gd").apply(mesh,id if id=="Face" else "Fabric")
 		if id=="Face":
-			var skin := ShaderMaterial.new()
 			skin.shader = preload("res://avatar/skin.gdshader")
 			skin.set_shader_parameter("pores",mesh.surface_get_material(0).albedo_texture)
 			mesh.surface_set_material(0,skin)
+			mesh.get_meta("distant").surface_set_material(0,skin)
 	var instance := MeshInstance3D.new()
 	instance.name = id
 	instance.skin = binding

@@ -1,4 +1,14 @@
 # IslandLife • Android 試作
+## 0.10 端末試験
+
+1. Android 7.0 以降、ARM64、OpenGL ES 3.0 対応端末を使用。署名済み試験 APK を端末へコピーし、ファイル管理アプリで開く。必要ならそのアプリだけにインストールを許可し、終了後に戻す。同じ試験鍵の旧版は上書き更新。署名不一致時はデータを消さず中止する。
+2. 機内モードで縦・横それぞれから起動。左下で移動、右側の空き領域でスワイプ、2 本指でズーム。Dash で走り、Jump で跳ぶ。広場から右斜め前の木で停止し、To plaza で戻る。Licenses はオフラインで表示できる。
+3. 端末の自動回転を有効にして移動中に縦横を往復。指を離して停止すること、ホーム画面へ移って回転し復帰しても位置と視点が保たれること、画面端が欠けないことを確認。OS によるプロセス終了後は広場から再開する。
+4. Stats で直近約 2 秒ごとの平均 fps と 1 フレームの壁時計時間を表示。再タップで消す。記録・外部送信なし。Detail で Low（Android 初期値）と High を切替。Stats の表示中も移動できる。
+5. 端末名・OS・画質・向き、タップから操作可能までの秒数、村・西の森・北の展望台・南の桟橋で各 30 秒後の表示を記録。10 分歩いた後も比較し、発熱・引っ掛かりを確認。開発用 PC がある場合は `adb shell dumpsys meminfo org.islandlife.prototype` の TOTAL PSS も記録。目標は初回 10 秒以内、30 fps 以上、メモリ 1 GB 以内。実機では未検証。高速なアプリ切替や OS による描画面の再生成、斜面での足滑り、髪と衣装の接触は重点確認項目。
+
+## 開発環境
+
 Android 動作確認用。Godot 標準 4.8.stable.official.6b1d9928d、Compatibility、Temurin JDK 17、Linux x86_64。
 [公式配布](https://github.com/godotengine/godot-builds/releases/tag/4.8-stable)の Linux エディターを godot として PATH に配置。同版 export_templates.tpz の templates/android_debug.apk と android_release.apk を `$XDG_DATA_HOME/godot/export_templates/4.8.stable/` に展開（XDG の既定は ~/.local/share）。Android SDK に cmdline-tools/latest、platform-tools、platforms;android-36、build-tools;36.1.0 を導入。JAVA_HOME と ANDROID_HOME を設定し、Godot の Editor Settings → Export → Android でも指定。非 Gradle 出力。設定例は .github/workflows/android.yml 参照。
 
@@ -65,7 +75,7 @@ Godot 自動生成の試験鍵はリポジトリ外。同じ環境の同じ鍵�
 - avatar/traveler.gd の Skeleton3D に 17 本の骨（結い髪と羽織の裾を含む）。loft.gd が断面から生成したメッシュを共通 Skin に割り当て、髪飾りは HeadSocket に固定。portrait.gd は顔・髪・髪飾り、outfit.gd は身体・服・羽織の裾と鞘・ボトムス・靴を生成。カメラアーム長 4.3 m 超で簡略化し 3.9 m 未満で戻す。
 - motion.gd が生成する 4 クリップを AnimationTree で補間。実移動速度に応じて再生速度を調整し、接地面から足首を補正する。段差をまたぐ左右独立の接地判定や布の物理計算はなく、急な段差や屈伸でずれや衣服の干渉が残り得る。
 - scripts/check.sh の tests/rig.gd でボーン、ウェイト、遠近切替、歩行・走行・ジャンプ・着地、足裏とカプセルを確認。描画確認は下記。接写は確認用の画角。動画用連番は固定タイムステップで実行するため性能測定には使わない。
-- AVD のソフトウェア描画は前段階の起動直後に 2 fps で大幅な改善が必要。実機測定は未実施。Phase 6 で影、葉の透過、地形、遠景、描画解像度と画質設定を比較予定。
+- AVD のソフトウェア描画は前段階の起動直後に 2 fps で大幅な改善が必要。実機測定は未実施。影、葉の透過、地形、遠景、描画解像度と画質設定を比較予定。
 
 ```bash
 xvfb-run -a godot --audio-driver Dummy --fixed-fps 60 --script tests/character_views.gd
@@ -99,7 +109,12 @@ xvfb-run -a -s "-screen 0 1600x1280x24" godot --audio-driver Dummy --fixed-fps 6
 
 上記の MPFB2 成人ターゲットから手を抽出し、Blender 4.3.2 の細分化面から法線を転写。軽量版は面を削減し、手首と肘のウェイトを補間する。元ファイルのハッシュを確認する再生成コマンドは `blender -b --factory-startup --python-exit-code 1 -P scripts/sculpt.py -- /path/to/assets`。出力は avatar/hand.tres。上衣は同じ CC0 素材の衣服用の面（helper-tights）を使う。肩から袖までを一続きの生地として切り出し、腕の角度、布のゆとりと折り目を調整。上記コマンドの scripts/sculpt.py を scripts/tailor.py に変更して avatar/haori.tres を再生成できる。襟・帯・袴・髪は独自に生成。17 骨の歩行・跳躍リグを維持。顔の表情と髪の光沢は近景向け。手指個別の動き、布の物理シミュレーション、全身の外部リグは含まない。
 
-右上の Detail で切替。Low（Android 起動時）は 3D 解像度を 72% にし、影は 18 m の単一投影、樹木は 24 m から遠景版に変更、花畑を残して草の小物を省く。High は等倍、影は 44 m、樹木は 36 m から遠景版。UI と物理判定は共通。PC の定点計測コマンドの末尾に `-- --eco` を付けると Low で起動する。
+右上の Detail で切替。Low（Android 起動時）は 3D 解像度を 63% にし、影は 16 m の単一投影、樹木は 20 m から遠景版に変更。花畑を残し、草の描画密度を約 1/4 にする。High は等倍、影は 40 m（2 分割）、樹木は 36 m から遠景版。UI と物理判定は共通。PC の定点計測コマンドの末尾に `-- --eco` を付けると Low で起動する。
 
 
 初期のカメラ距離は横 4.55 m、縦 5.46 m。tests/rig.gd は平坦な広場で歩行と走行を各 60 フレーム、60 Hz で検査する。各区間の先頭 18 フレームを除き、足裏の高さが 15 mm 以内、傾きが小さい連続接地フレームの進行方向のずれを測る。斜面・急旋回中の完全な足の固定は未検証。旧設定ファイルを含むユーザーデータの削除処理はない。
+
+
+## 0.10 描画の比較
+
+`xvfb-run -a godot --audio-driver Dummy --disable-vsync --fixed-fps 60 --script tests/views.gd -- --eco`。High は末尾の --eco を --high に変更。シミュレーションの刻みを固定し、描画後の実経過時間を集計する。Xvfb は同期制御をサポートしない場合がある。実機のフレーム時間は Stats を使う。地形の衝突は従来の 2 m 格子のまま。描画は 16 区画に分け、家の足元に頂点色で陰影を付ける。海は 4 m 格子。樹冠の葉の重なりを減らし、太陽の影の範囲を制限。肌とまぶたは元の頭部と独自のシェーダーで描画。追加の外部素材なし。

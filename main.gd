@@ -131,7 +131,7 @@ func probe() -> void:
 	var safe := screen*Rect2(Vector2.ZERO,controls.size)
 	var hud := controls
 	var status := {
-		"frame":Engine.get_frames_drawn(),"size":[get_window().size.x,get_window().size.y],
+		"wall":player.is_on_wall(),"ms":controls.average_ms,"stats":controls.stats,"eco":controls.eco,"frame":Engine.get_frames_drawn(),"size":[get_window().size.x,get_window().size.y],
 		"safe":[safe.position.x,safe.position.y,safe.size.x,safe.size.y],
 		"pos":[player.position.x,player.position.y,player.position.z],
 		"camera":[arm.rotation.x,arm.rotation.y,distance],"length":arm.spring_length,
@@ -140,9 +140,13 @@ func probe() -> void:
 		"hair_vertices":model.detailed[model.get_node("Hair") as MeshInstance3D].surface_get_array_len(0),
 		"licenses":ui.get_node("Notices").visible
 	}
-	for key in ["walk","jump","license","view"]:
+	for key in ["walk","jump","license","view","tree","plaza","meter","detail"]:
 		var point: Vector2
 		match key:
+			"tree": point = hud.center()+Vector2(55,-55)
+			"plaza": point = Vector2(hud.size.x-108,50)
+			"meter": point = hud.STATS.get_center()
+			"detail": point = Vector2(hud.size.x-270,50)
 			"walk": point = hud.center()+Vector2.UP*54
 			"jump": point = hud.jump_center()
 			"license": point = Vector2(102,50)
@@ -154,15 +158,18 @@ func probe() -> void:
 func quality(eco: bool) -> void:
 	controls.eco = eco
 	controls.queue_redraw()
-	get_viewport().scaling_3d_scale = .72 if eco else 1.
+	get_viewport().scaling_3d_scale = .63 if eco else 1.
 	var sun := island.find_children("*","DirectionalLight3D",false,false)[0] as DirectionalLight3D
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL if eco else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
-	sun.directional_shadow_max_distance = 18 if eco else 44
+	RenderingServer.directional_shadow_atlas_set_size(1024 if eco else 2048,true)
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL if eco else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.directional_shadow_max_distance = 16 if eco else 40
 	for node in island.generated.get_children():
 		if node is MultiMeshInstance3D:
 			if node.visibility_range_begin>0:
-				node.visibility_range_begin = 24 if eco else 36
+				node.visibility_range_begin = 20 if eco else 36
 			elif node.get_meta("flora_id",100)<4:
-				node.visibility_range_end = 24 if eco else 36
+				node.visibility_range_end = 20 if eco else 36
 			elif node.get_meta("flora_id",100)==6:
-				node.visible = not eco
+				node.visibility_range_end = 29 if eco else 42
+				var total: int = node.multimesh.instance_count
+				node.multimesh.visible_instance_count = maxi(1,total/4) if eco else -1
