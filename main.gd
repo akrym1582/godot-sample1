@@ -48,6 +48,9 @@ func _ready() -> void:
 		controls.visible = not panel.visible)
 	home()
 	print("IslandLife ready")
+	if OS.has_feature("avd"):
+		await get_tree().create_timer(2.0).timeout
+		print("IslandLife controls ",controls.size," ",DisplayServer.window_get_size())
 
 func home() -> void:
 	controls.clear()

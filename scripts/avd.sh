@@ -48,19 +48,26 @@ wait_log() {
 adb logcat -c
 launch
 wait_log ready
+wait_log controls
+adb logcat -d -v brief | grep 'IslandLife controls'
+adb shell wm size
+adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' || true
+adb exec-out screencap -p > "$RUNNER_TEMP/start.png"
+file "$RUNNER_TEMP/start.png"
 sleep 2
-adb shell input swipe 124 422 124 354 1200
+adb shell input swipe 124 370 124 354 2000
 wait_log moving
 wait_log stopped
 adb shell input tap 860 398
 wait_log jump
+if adb logcat -d -v brief | grep -E 'E/godot.*ERROR:'; then exit 1; fi
 adb logcat -c
 adb shell input keyevent HOME
 wait_log paused
 launch
 wait_log resumed
 adb logcat -c
-adb shell input swipe 124 422 124 354 1200
+adb shell input swipe 124 370 124 354 2000
 wait_log moving
 wait_log stopped
 adb shell pidof "$pkg"

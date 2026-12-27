@@ -37,6 +37,8 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
 		var p: Vector2 = event.position
 		var id: int = event.index
+		if OS.has_feature("avd"):
+			print("IslandLife touch ",p," ",event.pressed," ",size)
 		if not event.pressed or event.canceled:
 			if id == stick_id:
 				stick_id = -1
