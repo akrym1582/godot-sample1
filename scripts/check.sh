@@ -16,15 +16,15 @@ run --script res://tests/smoke_test.gd
 run --fixed-fps 60 --script res://tests/movement.gd
 run --fixed-fps 60 --script res://tests/rotation.gd
 run --fixed-fps 60 --script res://tests/rig.gd
-run --script res://tests/storage.gd
-run --fixed-fps 60 --script res://tests/sets.gd
-run --fixed-fps 60 --script res://tests/wardrobe.gd -- --wardrobe-test
-run --fixed-fps 60 --script res://tests/wardrobe.gd -- --wardrobe-test --reload
 run --fixed-fps 60 --script res://tests/routes.gd
 if [[ ${1:-} == apk ]]; then
   apk="$PWD/build/IslandLife.apk"
   run --export-debug Android "$apk"
   test -s "$apk"
+  unzip -Z1 "$apk" > build/contents.txt
+  if grep -Eiq 'wardrobe|catalog[.]tres' build/contents.txt; then exit 1; fi
+  grep -q '^assets/avatar/haori.tres' build/contents.txt
+  echo "PASS fixed hero packaged without customization assets"
   unzip -p "$apk" assets/GodotNotices.txt | cmp - GodotNotices.txt
   unzip -p "$apk" assets/notices.gdc > build/notices.gdc
   test -s build/notices.gdc

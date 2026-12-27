@@ -30,6 +30,12 @@ static func rock(id: int,mat: Material) -> ArrayMesh:
 	var c := Craft.new(id*148)
 	c.cluster(Vector3.ZERO,Vector3(1.3,0.97,1.14),Color("958c7b"),0.3,9)
 	c.cluster(Vector3(0.65,0.1,0.53),Vector3(0.8,0.63,0.72),Color("aca695"))
+	# Smaller, broken outcrops and patches of moss on the sheltered face.
+	for i in 3:
+		var a := id+i*2.1
+		var p := Vector3(cos(a)*.86,.19,sin(a)*.72)
+		c.cluster(p,Vector3(.49,.44,.45),Color("807b64"),.24,6)
+	c.cluster(Vector3(-.11,.79,.04),Vector3(.53,.16,.47),Color("757a4b"),.17,7)
 	return c.finish(mat)
 
 static func tuft(id: int,mat: Material) -> ArrayMesh:
@@ -72,12 +78,15 @@ static func crown_texture() -> ImageTexture:
 		for j in 53:
 			var p := center+Vector2.RIGHT.rotated(random.randf()*TAU)*random.randf_range(0,20)
 			var light := random.randf_range(0.53,1.0)
+			var blade := dir.rotated(random.randf_range(-1.2,1.2))
 			for x in range(-4,5):
-				for y in range(-3,4):
+				for y in range(-4,5):
 					var pixel := Vector2i(p)+Vector2i(x,y)
 					if pixel.x<0 or pixel.y<0 or pixel.x>=192 or pixel.y>=192:
 						continue
-					if x*x+2*y*y<=14:
+					var along := blade.dot(Vector2(x,y))
+					var across := blade.cross(Vector2(x,y))
+					if absf(across)<2.05*(1.-along*along*.057):
 						image.set_pixelv(pixel,Color(light,light,light,1))
 	image.generate_mipmaps()
 	return ImageTexture.create_from_image(image)

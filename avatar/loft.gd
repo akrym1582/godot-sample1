@@ -65,6 +65,9 @@ func oval(p: Vector3,r: Vector3,color: Color,tilt: float = 0.0,sides: int = 10) 
 		rows.append([sin(angle)*r.y,cos(angle)*r.x,cos(angle)*r.z])
 	loft(rows,color,sides,p,Basis(Vector3.BACK,tilt),true)
 
+func prepare_uv(_uv: PackedVector2Array) -> void:
+	pass
+
 func finish(skinned: bool = true) -> ArrayMesh:
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
@@ -74,6 +77,7 @@ func finish(skinned: bool = true) -> ArrayMesh:
 	var uv := PackedVector2Array()
 	for v in vertices:
 		uv.append(Vector2(v.x+.27*v.z,v.y+.15*v.z)*5.0)
+	prepare_uv(uv)
 	arrays[Mesh.ARRAY_TEX_UV] = uv
 	arrays[Mesh.ARRAY_INDEX] = indices
 	if skinned:
@@ -82,7 +86,39 @@ func finish(skinned: bool = true) -> ArrayMesh:
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
 	var low := ArrayMesh.new()
-	arrays[Mesh.ARRAY_INDEX] = distant
+	# Compatibility skinning may transform even unreferenced vertices. Pack
+	# only the vertices the far indices actually use, with matching weights.
+	var remap := PackedInt32Array()
+	remap.resize(vertices.size())
+	remap.fill(-1)
+	var compact := distant.duplicate()
+	var points := PackedVector3Array()
+	var directions := PackedVector3Array()
+	var tint := PackedColorArray()
+	var coords := PackedVector2Array()
+	var joints := PackedInt32Array()
+	var influence := PackedFloat32Array()
+	for i in distant.size():
+		var old := distant[i]
+		if remap[old]<0:
+			remap[old] = points.size()
+			points.append(vertices[old])
+			directions.append(normals[old])
+			tint.append(colors[old])
+			coords.append(uv[old])
+			if skinned:
+				for j in 4:
+					joints.append(bones[old*4+j])
+					influence.append(weights[old*4+j])
+		compact[i] = remap[old]
+	arrays[Mesh.ARRAY_INDEX] = compact
+	arrays[Mesh.ARRAY_VERTEX] = points
+	arrays[Mesh.ARRAY_NORMAL] = directions
+	arrays[Mesh.ARRAY_COLOR] = tint
+	arrays[Mesh.ARRAY_TEX_UV] = coords
+	if skinned:
+		arrays[Mesh.ARRAY_BONES] = joints
+		arrays[Mesh.ARRAY_WEIGHTS] = influence
 	low.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
 	mesh.set_meta("distant",low)
 	var mat := StandardMaterial3D.new()

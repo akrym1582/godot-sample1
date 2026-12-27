@@ -2,6 +2,7 @@
 import json
 import math
 import os
+import re
 from pathlib import Path
 import struct
 import subprocess
@@ -52,8 +53,8 @@ def frame(size, test=lambda s: True, label=""):
                 x,y,w,h = state["safe"]
                 if x<-.5 or y<-.5 or x+w>size[0]+1 or y+h>size[1]+1 or w*h<.65*size[0]*size[1]:
                     raise RuntimeError(f"Invalid HUD {state}")
-                if state["wardrobe"] or state["look"]["Hair"]!="Ponytail":
-                    raise RuntimeError("Unexpected wardrobe")
+                if state["parts"]!=8 or state["hair_vertices"]!=15326:
+                    raise RuntimeError("Missing fixed hero geometry")
                 last = state["frame"]
                 print("PASS",label,state,flush=True)
                 return state
@@ -85,7 +86,7 @@ def idle(s):
 
 
 def same(a,b):
-    for field in ["camera","look","world","licenses"]:
+    for field in ["camera","hero","world","licenses"]:
         check(a[field]==b[field],"retained "+field)
     check(math.dist(a["pos"],b["pos"])<.05 and idle(b),"stationary, no captured pointers")
 
@@ -100,7 +101,7 @@ def walk_turn(s,target):
     stopped = frame(target,idle,"rotated")
     shell("input","motionevent","UP",*stopped["walk"])
     check(moving["world"]==stopped["world"] and moving["camera"]==stopped["camera"] and
-          moving["look"]==stopped["look"] and math.dist(stopped["pos"],[0,0,0])>.15,
+          moving["hero"]==stopped["hero"] and math.dist(stopped["pos"],[0,0,0])>.15,
           "same scene, view and hero after movement")
     next_frame = frame(target,idle,"release")
     same(stopped,next_frame)
@@ -146,6 +147,35 @@ def cold(size):
 
 
 def run():
+    # sys.boot_completed can precede SIM provisioning and display overrides.
+    # Godot handles rotation but its activity does not handle MCC/MNC changes.
+    # Wait for the API 35 AVD config before the single cold launch.
+    # API 35 also installs resource overlays *after* the display is ready.
+    # An assetsSeq transition (observed as.2 -> as.4) forces an activity
+    # relaunch even with configChanges=orientation. Require a quiet window
+    # on the launcher before starting Godot, never retry a crashed app.
+    deadline = time.monotonic()+90
+    stable_since = None
+    previous = None
+    while True:
+        display = shell("dumpsys","window","displays")
+        config = next((r for r in display.splitlines() if "overrideConfig=" in r), "")
+        if previous != config:
+            print("AVD config",config,flush=True)
+            previous = config
+            stable_since = None
+        if (re.search(r"[1-9]\d*mcc[1-9]\d*mnc",config) and "180dpi" in config
+                and "540, 960" in config and re.search(r"mCurrentFocus=.*launcher",display,re.I)):
+            if stable_since is None:
+                stable_since = time.monotonic()
+            if time.monotonic()-stable_since>=12:
+                print("AVD ready",config)
+                break
+        else:
+            stable_since = None
+        if time.monotonic()>deadline:
+            raise RuntimeError("Missing AVD boot configuration: "+config)
+        time.sleep(.5)
     adb("logcat","-c")
     shell("settings","put","system","accelerometer_rotation",1)
     # An existing preference must remain untouched and must not override the hero.
@@ -189,5 +219,5 @@ except Exception:
     print([line for line in shell("dumpsys","window","displays").splitlines()
            if any(k in line for k in ("Rotation","Orientation","Sensor","mCurrentFocus"))][-45:])
     lines = adb("logcat","-d","-v","brief").decode(errors="replace").splitlines()
-    print("\n".join(r[:700] for r in lines if "godot" in r.lower() or "AndroidRuntime" in r)[-5000:])
+    print("\n".join(r[:700] for r in lines if any(key in r.lower() for key in ("godot","androidruntime","configuration","relaunch")))[-5000:])
     raise

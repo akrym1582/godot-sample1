@@ -1,6 +1,6 @@
 extends RefCounted
 
-# Small tileable detail maps shared across all colors and variants.
+# Small tileable detail maps for skin and woven silk.
 static var tiles := {}
 
 static func apply(mesh: ArrayMesh,kind: String) -> void:
@@ -10,14 +10,11 @@ static func apply(mesh: ArrayMesh,kind: String) -> void:
 		var rng := RandomNumberGenerator.new()
 		rng.seed = 4907
 		for x in 128:
-			var strand := rng.randf_range(.72,1.0)
 			for y in 128:
 				var warp := sin((x+y)*PI*.5)
 				var weft := cos((x-y)*PI*.25)
 				var value := .945+.027*warp+.022*weft
-				if kind=="Hair":
-					value = strand+.035*weft
-				elif kind=="Face":
+				if kind=="Face":
 					value = rng.randf_range(.963,1.0)
 				image.set_pixel(x,y,Color(value,value,value))
 				normal.set_pixel(x,y,Color(.5+warp*.145,.5+weft*.12,1))
@@ -29,4 +26,4 @@ static func apply(mesh: ArrayMesh,kind: String) -> void:
 	mat.normal_enabled = true
 	mat.normal_texture = tiles[kind][1]
 	mat.normal_scale = .05 if kind=="Face" else .29
-	mat.roughness = .55 if kind=="Hair" else .76
+	mat.roughness = .76

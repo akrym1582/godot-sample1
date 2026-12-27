@@ -42,6 +42,19 @@ static func cottage(id: int,material: Material) -> ArrayMesh:
 	c.box(Vector3(0,2.72,3.2),Vector3(2.6,0.16,1.44),roof,Basis(Vector3.RIGHT,0.16))
 	for x in [-1,1]:
 		c.box(Vector3(x,1.27,3.7),Vector3(0.13,2.54,0.13),TRIM)
+	# Recessed panel and lintel, louvres under the roof and side windows.
+	for side in [-1,1]:
+		c.box(Vector3(.27*side,.79,2.975),Vector3(.44,.95,.036),paint.darkened(.19))
+		c.box(Vector3(.27*side,.79,2.996),Vector3(.365,.85,.029),paint.lightened(.07))
+		var x: float = 3.535*side
+		c.box(Vector3(x,1.79,0),Vector3(.09,1.4,1.86),TRIM)
+		c.box(Vector3(x+.055*side,1.79,0),Vector3(.043,1.23,1.68),GLASS)
+		c.box(Vector3(x+.094*side,1.79,0),Vector3(.045,1.27,.068),TRIM)
+		c.box(Vector3(x+.094*side,1.83,0),Vector3(.045,.066,1.73),TRIM)
+	c.box(Vector3(0,h+.47,2.731),Vector3(.92,.64,.105),TRIM)
+	for i in 4:
+		c.box(Vector3(0,h+.277+i*.13,2.796),Vector3(.79,.089,.048),paint)
+	c.box(Vector3(0,2.608,3.855),Vector3(2.67,.111,.082),TRIM)
 	c.box(STEP_CENTER,STEP_SIZE,WOOD)
 	return c.finish(material)
 

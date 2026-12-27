@@ -172,6 +172,7 @@ func regenerate() -> void:
 			mm.set_instance_transform(i,entries[i])
 		var view := MultiMeshInstance3D.new()
 		view.multimesh = mm
+		view.set_meta("flora_id",key.z)
 		view.visibility_range_end = 36 if key.z<4 else (100 if key.z<6 else 42)
 		if key.z<4:
 			var far := MultiMeshInstance3D.new()

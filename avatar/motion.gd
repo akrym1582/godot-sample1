@@ -48,8 +48,8 @@ func make_clip(id: int) -> Animation:
 		clip.track_set_path(track,NodePath("Rig:"+rig.get_bone_name(i)))
 	var root := clip.add_track(Animation.TYPE_POSITION_3D)
 	clip.track_set_path(root,NodePath("Rig:Pelvis"))
-	for i in 33:
-		var t := i/32.0
+	for i in 97:
+		var t := i/96.0
 		var time := t*clip.length
 		var pose := sample_pose(id,t)
 		for j in rig.get_bone_count():
@@ -86,6 +86,9 @@ func sample_pose(id: int,t: float) -> Dictionary:
 		"Ponytail":Vector3(.06+.045*wave+(.37 if sprint else .29*tuck if jump else .15 if not idle else 0.),-.11*wave,.077*wave),
 		"Cape":Vector3(lean+.085+.045*wave+(.28 if sprint else .21*tuck if jump else 0.),-twist*.55,wave*.047)
 	}
+	if idle:
+		pose.Head += Vector3(.018*wave,.084*sin(TAU*t-.36),.03*cos(TAU*t))
+		pose.Spine += Vector3(.007*cos(TAU*t),.017*wave,.012*wave)
 	for side: int in [-1,1]:
 		var suffix := "L" if side>0 else "R"
 		var phase := fposmod(t+(.5 if side<0 else 0),1.0)
@@ -93,7 +96,7 @@ func sample_pose(id: int,t: float) -> Dictionary:
 		var lift := 0.0
 		var toe := 0.0
 		var swing := .04*wave*side
-		var elbow := -.095
+		var elbow := -.21+.031*wave*side
 		if jump:
 			z = side*.245*tuck
 			lift = (.32 if side>0 else .22)*tuck
@@ -108,7 +111,10 @@ func sample_pose(id: int,t: float) -> Dictionary:
 				z = span*(.5-phase/contact)
 			else:
 				var u := (phase-contact)/(1.0-contact)
-				z = -.5*span*cos(PI*u)
+				# Continue the planted foot velocity into lift-off and back
+				# through landing, tapering the correction during recovery.
+				var exit := span*(1.-contact)/contact
+				z = -.5*span*cos(PI*u)+exit*((1.-u)*pow(u,12.)-u*pow(1.-u,12.))
 				lift = (.37 if sprint else .14)*sin(PI*u)*(1.2-.6*u)
 				toe = (.92 if sprint else .49)*sin(PI*u)*(1.6-1.4*u)
 			swing = (.88 if sprint else .47)*cos(TAU*(phase+.13))
@@ -119,6 +125,7 @@ func sample_pose(id: int,t: float) -> Dictionary:
 		pose["Foot"+suffix] = Vector3(toe-leg.x-leg.y,0,0)
 		pose["Arm"+suffix] = Vector3(swing-elbow*.49+lean,0,side*(.014 if not jump else .22))
 		pose["Elbow"+suffix] = Vector3(elbow,0,0)
+		pose["Hand"+suffix] = Vector3(-.052+.067*swing,side*(.22 if sprint else .12),side*.052)
 	return pose
 
 func update(delta: float,speed: float,dash: bool,grounded: bool,normal: Vector3) -> void:

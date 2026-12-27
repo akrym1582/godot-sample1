@@ -16,7 +16,7 @@ build/ に APK、SHA256SUMS、commit.txt、tests.log。APK を ARM64 端末へ�
 Godot 自動生成の試験鍵はリポジトリ外。同じ環境の同じ鍵のみ上書き更新可。CI は実行ごとに試験鍵を生成し終了時に破棄。削除時は保存データも消える。継続配布前に固定試験鍵を保護された Secrets に設定すること。
 同一リポジトリの PR と既定ブランチの手動実行で APK を一時生成して署名・ABI・SHA-256 を確認。APK、署名鍵のアップロードなし。
 
-頭部に CC0 素材を利用（下記台帳）。外部音楽なし。Godot および同梱ライブラリの表記は [Godot License](https://godotengine.org/license/) を参照。
+頭・首・手・上衣の原型に CC0 素材を利用（下記台帳）。外部音楽なし。Godot および同梱ライブラリの表記は [Godot License](https://godotengine.org/license/) を参照。
 
 ## オフラインのライセンス表示
 
@@ -45,7 +45,7 @@ Godot 自動生成の試験鍵はリポジトリ外。同じ環境の同じ鍵�
 
 ### 素材台帳
 
-頭部と首を除き本作で制作。外部音楽、購入素材なし。第三者向けの独自素材の再利用許諾は別途定める。
+頭部、首、手、上衣の原型を除き本作で制作。外部音楽、購入素材なし。第三者向けの独自素材の再利用許諾は別途定める。
 
 | 対象 | 生成元 |
 |---|---|
@@ -60,7 +60,7 @@ Godot 自動生成の試験鍵はリポジトリ外。同じ環境の同じ鍵�
 
 ## Phase 3 冒険者
 
-髪を含めて約 1.80 m。生成りの羽織、朱の帯、藍の袴、花の髪飾りを着けた旅人。背負った刀は装飾用。Phase 3 の原型と動作を本作で作成。島と衝突カプセルは従来通り。Phase 4 で顔と着せ替えを更新。
+髪を含めて約 1.80 m。生成りの羽織、朱の帯、藍の袴、花の髪飾りを着けた旅人。背負った刀は装飾用。Phase 3 の原型と動作を本作で作成。島と衝突カプセルは従来通り。主人公の外見は固定。
 
 - avatar/traveler.gd の Skeleton3D に 17 本の骨（結い髪と羽織の裾を含む）。loft.gd が断面から生成したメッシュを共通 Skin に割り当て、髪飾りは HeadSocket に固定。portrait.gd は顔・髪・髪飾り、outfit.gd は身体・服・羽織の裾と鞘・ボトムス・靴を生成。カメラアーム長 4.3 m 超で簡略化し 3.9 m 未満で戻す。
 - motion.gd が生成する 4 クリップを AnimationTree で補間。実移動速度に応じて再生速度を調整し、接地面から足首を補正する。段差をまたぐ左右独立の接地判定や布の物理計算はなく、急な段差や屈伸でずれや衣服の干渉が残り得る。
@@ -72,15 +72,7 @@ xvfb-run -a godot --audio-driver Dummy --fixed-fps 60 --script tests/character_v
 xvfb-run -a godot --audio-driver Dummy --fixed-fps 30 --script tests/reel.gd
 ```
 
-## Phase 4 着せ替え（開発時のみ）
-
-通常プレイでは無効。エディター版のテスト専用引数 `-- --wardrobe-test` を指定して起動し、右上の Wardrobe をタップ。Hair・Jacket・Bottom・Shoes・Pin で形を選択。Hair dye・Skin・Eyes・Fabric が色。Fabric は上着と羽織の生地・甲冑の差し色を変える。左側（縦画面は上）の人物をドラッグして回転、ピンチで顔まで拡大。Reset は試着中の初期化、Cancel は破棄、Apply は確定して探索に戻る。アプリを完全に終了して再起動し反映を確認する。
-
-- wardrobe/catalog.tres に形状 ID と色を格納。ID をサムネイルとメッシュの生成に共用。独立した SubViewport で試着する間は探索を停止し、入力があるときだけプレビューを描画。128 角の微細な模様と法線マップを手続き生成して共用する。眼・眉・まつ毛・髪と装備は自作。
-- 保存はアプリ内の user://wardrobe.json のみ。形式 1、最大 2048 バイト。書き込み時は一時ファイルから置換。破損・未知の形式では初期値、不明な ID は項目単位で復旧。外部ストレージと通信は不要。
-- scripts/check.sh で保存形式、実際のタッチ経路、スキン、形状差、破棄、保存、別プロセスでの再起動を確認。描画は `xvfb-run -a godot --audio-driver Dummy --fixed-fps 60 --script tests/wardrobe.gd -- --wardrobe-test`。テスト専用ファイルを使用。Phase 4 時点の API 35 CI では起動直後の選択、取消、保存、強制終了、再起動と破損時の復旧を確認。回転を伴う HOME 復帰、ARM64 実機、全組み合わせの布の干渉と実機性能は別途確認が必要。
-
-### 頭部の出典
+## 主人公の原型と利用条件
 
 [MakeHuman Community MPFB2](https://github.com/makehumancommunity/mpfb2/tree/30c159e4632ce72a6c0c6ec9650987cf432608cc/src/mpfb/data) の Data Collection AB、Joel Palmius、Jonas Hauquier、MakeHuman contributors による資産を利用。[ライセンス C・D](https://github.com/makehumancommunity/mpfb2/blob/30c159e4632ce72a6c0c6ec9650987cf432608cc/LICENSE.md) と [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) により改変・商用利用・再配布・ソース収録・APK 収録可、必須帰属表示なし。Licenses 画面にも出典を記載。アドオンのプログラムと全身原型は含めない。
 
@@ -89,11 +81,11 @@ xvfb-run -a godot --audio-driver Dummy --fixed-fps 30 --script tests/reel.gd
 | 3dobjs/base.obj | 8e761e6624b8f54536409135d1636da63b32486a90d4897f84e121d144f6fb4c |
 | targets/macrodetails/asian-female-young.target.gz | ee17da733288434e5b6fa120497f1fa6e72bf7faad5d694b0431d7275139170d |
 
-頭と首だけを切り出し、表情・首の寸法を調整。スムーズ法線、肌・頬・唇・まぶたのマスク、近景 8676 面・遠景 1490 面を avatar/head.tres に保存。通常のビルドで元データは不要。再生成する場合は上記 2 ファイルをリポジトリ外の同じディレクトリに置き、NumPy 付き Python で `python scripts/head.py /path/to/assets`。
+頭と首を切り出し、表情・首の寸法を調整。スムーズ法線、肌・頬・唇・まぶたのマスク、近景 8676 面・遠景 1490 面を avatar/head.tres に保存。通常のビルドで元データは不要。再生成する場合は上記 2 ファイルをリポジトリ外の同じディレクトリに置き、NumPy 付き Python で `python scripts/head.py /path/to/assets`。
 
 ## Phase 5 固定主人公と画面回転
 
-通常版では高結びの主人公に固定。着せ替えボタンとタッチ領域を無効化し、以前の wardrobe.json は読み書きしない。開発用テストは別ファイルを使用する。Android の自動回転をオンにして起動し、移動中の回転、指を離した後の停止、視点と位置の維持、Licenses を開いたままの回転、ホームに出て向きを変えてからの復帰を確認する。
+開発時も配布時も高結びの主人公に固定。旧版の外見データを読み書きしない。CI 用の別パッケージで旧設定を入れて起動し、固定モデルと設定ファイルの保持を確認する。Android の自動回転をオンにして起動し、移動中の回転、指を離した後の停止、視点と位置の維持、Licenses を開いたままの回転、ホームに出て向きを変えてからの復帰を確認する。
 
 - Godot の SCREEN_SENSOR は Android で FULL_USER。回転ロックを尊重する。safe_frame.gd が Android のウィンドウの安全領域を論理座標に変換する。HUD とライセンス表示を共通の枠に入れ、ドラッグ・ピンチも同じ座標系に変換。サイズ変更、フォーカス喪失、中断・復帰時は指の割当を解除する。縦ではカメラの追従距離を 1.2 倍にし、ユーザーのズーム設定と向きは維持する。
 - `scripts/check.sh` で 5 種類の縦横比、非対称な切り欠き相当の余白、スティック・ダッシュ・ピンチの同時入力と解除、ライセンス操作を確認。ヘッドレスでは 64×64 のダミーウィンドウに合わせ、操作枠の寸法をテスト内で変更する。実際の描画確認には次のコマンドを使う。
@@ -102,3 +94,12 @@ xvfb-run -a godot --audio-driver Dummy --fixed-fps 30 --script tests/reel.gd
 ```bash
 xvfb-run -a -s "-screen 0 1600x1280x24" godot --audio-driver Dummy --fixed-fps 60 --script tests/rotation.gd
 ```
+
+## Phase 6 固定主人公と画質
+
+上記の MPFB2 成人ターゲットから手を抽出し、Blender 4.3.2 の細分化面から法線を転写。軽量版は面を削減し、手首と肘のウェイトを補間する。元ファイルのハッシュを確認する再生成コマンドは `blender -b --factory-startup --python-exit-code 1 -P scripts/sculpt.py -- /path/to/assets`。出力は avatar/hand.tres。上衣は同じ CC0 素材の衣服用の面（helper-tights）を使う。肩から袖までを一続きの生地として切り出し、腕の角度、布のゆとりと折り目を調整。上記コマンドの scripts/sculpt.py を scripts/tailor.py に変更して avatar/haori.tres を再生成できる。襟・帯・袴・髪は独自に生成。17 骨の歩行・跳躍リグを維持。顔の表情と髪の光沢は近景向け。手指個別の動き、布の物理シミュレーション、全身の外部リグは含まない。
+
+右上の Detail で切替。Low（Android 起動時）は 3D 解像度を 72% にし、影は 18 m の単一投影、樹木は 24 m から遠景版に変更、花畑を残して草の小物を省く。High は等倍、影は 44 m、樹木は 36 m から遠景版。UI と物理判定は共通。PC の定点計測コマンドの末尾に `-- --eco` を付けると Low で起動する。
+
+
+初期のカメラ距離は横 4.55 m、縦 5.46 m。tests/rig.gd は平坦な広場で歩行と走行を各 60 フレーム、60 Hz で検査する。各区間の先頭 18 フレームを除き、足裏の高さが 15 mm 以内、傾きが小さい連続接地フレームの進行方向のずれを測る。斜面・急旋回中の完全な足の固定は未検証。旧設定ファイルを含むユーザーデータの削除処理はない。

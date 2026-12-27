@@ -13,6 +13,12 @@ func bindings_ok() -> bool:
 		var bones: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
 		var weights: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
 		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var idx: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		if idx.is_empty() or idx.size()%3:
+			return false
+		for v in idx:
+			if v<0 or v>=vertices.size() or not vertices[v].is_finite():
+				return false
 		if weights.size()!=vertices.size()*4 or bones.size()!=weights.size():
 			return false
 		for i in vertices.size():
@@ -62,15 +68,22 @@ func run() -> void:
 	capsule = current_scene.player.get_child(0)
 	var rig := actor.rig
 	check(rig.get_bone_count()==17 and actor.binding.get_bind_count()==17,"17 bone shared skin")
-	check(bindings_ok(),"weights, slots and binding targets")
-	check(lapels_follow_chest(),"both lapels bound to chest")
 	actor.update_detail(2.7)
+	check(bindings_ok(),"weights, slots and binding targets")
+	check(actor.detailed.size()==8 and actor.get_node("Hair").mesh.surface_get_array_len(0)==15326,"fixed ponytail and outfit")
+	check(lapels_follow_chest(),"both lapels bound to chest")
 	var detailed := actor.get_node("Tunic").mesh as Mesh
 	actor.update_detail(5.4)
 	var reduced := actor.get_node("Tunic").mesh as Mesh
 	check(reduced.surface_get_array_index_len(0)<detailed.surface_get_array_index_len(0) and bindings_ok(),"distant indices preserve binding")
-	actor.update_detail(3.0)
+	for instance in actor.detailed:
+		var near_mesh := actor.detailed[instance]
+		var far_mesh := near_mesh.get_meta("distant") as Mesh
+		check(far_mesh.surface_get_array_len(0)<near_mesh.surface_get_array_len(0),"compact "+instance.name)
+	current_scene.change_distance(-200)
+	check(not actor.distant,"close zoom selects detailed geometry")
 	check(actor.get_node("Tunic").mesh==detailed,"restore detailed tunic")
+	current_scene.change_distance(115.625)
 	var attachment := rig.get_node("HeadSocket") as BoneAttachment3D
 	check(attachment.bone_idx==rig.find_bone("Head") and attachment.has_node("Hat"),"hairpin socket")
 	check(actor.motion.playback.get_current_node()=="Idle" and actor.motion.tree.active,"animated idle")
@@ -88,6 +101,8 @@ func run() -> void:
 	var min_knee := PI
 	var max_knee := 0.0
 	var contact := 0
+	var planted := {}
+	var drift := [[],[]]
 	var foot := rig.find_bone("FootR")
 	var knee := rig.find_bone("KneeR")
 	var tail := rig.find_bone("Ponytail")
@@ -109,8 +124,23 @@ func run() -> void:
 			var y := minf((pose*Vector3(0,-.098,-.095)).y,(pose*Vector3(0,-.098,.189)).y)
 			if y<-.004 or not pose.is_finite():
 				grounded = false
+			# Track the world-space sole during consecutive planted frames.
+			# Exclude only the startup and the explicit walk/run cross-fade.
+			if t%60>=18 and absf(y)<.015 and absf(pose.basis.z.y)<.06:
+				var sole := actor.global_transform*(pose*Vector3(0,-.098,0))
+				if planted.has(leg):
+					drift[0 if t<60 else 1].append(absf(sole.x-planted[leg]))
+				planted[leg] = sole.x
+			else:
+				planted.erase(leg)
 			if absf(y)<.015:
 				contact += 1
+	for samples: Array in drift:
+		var total := 0.
+		for sample: float in samples:
+			total += sample
+		print("Planted foot frames ",samples.size()," mean mm ",total*1000/maxi(1,samples.size())," max m ",samples.max())
+		check(samples.size()>=8 and total/samples.size()<.004 and samples.max()<.03,"foot drift during stable gait")
 	check(grounded and contact>36,"sole clearance through gait blends")
 	check(max_knee-min_knee>1,"knee flexion")
 	check(actor.motion.flexion(tail)>idle_tail+.19 and actor.motion.flexion(train)>idle_train+.24,"hair and coat trail behind sprint")
