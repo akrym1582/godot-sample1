@@ -1,0 +1,173 @@
+"""Drive real Android window rotations. No game state setters or activity restarts on resume."""
+import json
+import math
+import os
+from pathlib import Path
+import struct
+import subprocess
+import sys
+import time
+
+pkg = sys.argv[1]
+portrait, landscape = [540,960], [960,540]
+temp = Path(os.environ["RUNNER_TEMP"])
+pid = ""
+last = 0
+
+
+def adb(*args):
+    return subprocess.check_output(["adb", *map(str,args)], timeout=40)
+
+
+def shell(*args):
+    return adb("shell", *args).decode().strip()
+
+
+def check(ok, message):
+    if not ok:
+        raise RuntimeError(message)
+    print("PASS", message, flush=True)
+
+
+def launch():
+    print(shell("am","start","-W","-a","android.intent.action.MAIN","-c",
+                "android.intent.category.LAUNCHER","-n",pkg+"/com.godot.game.GodotAppLauncher"))
+
+
+def frame(size, test=lambda s: True, label=""):
+    global last
+    deadline = time.monotonic()+45
+    state = None
+    while time.monotonic()<deadline:
+        check_pid = shell("pidof",pkg)
+        if pid != check_pid:
+            raise RuntimeError(f"PID changed {pid} -> {check_pid}")
+        log = adb("logcat","-d","--pid="+pid,"-v","raw","-s","godot:I").decode()
+        if "ERROR:" in log or "SCRIPT ERROR" in log:
+            raise RuntimeError(log[-3000:])
+        rows = [line[17:] for line in log.splitlines() if line.startswith("IslandLife frame ")]
+        if rows:
+            state = json.loads(rows[-1])
+            if state["frame"]>last and state["size"]==size and test(state):
+                x,y,w,h = state["safe"]
+                if x<-.5 or y<-.5 or x+w>size[0]+1 or y+h>size[1]+1 or w*h<.65*size[0]*size[1]:
+                    raise RuntimeError(f"Invalid HUD {state}")
+                if state["wardrobe"] or state["look"]["Hair"]!="Ponytail":
+                    raise RuntimeError("Unexpected wardrobe")
+                last = state["frame"]
+                print("PASS",label,state,flush=True)
+                return state
+        time.sleep(.25)
+    raise RuntimeError(f"No new frame for {label} {size}, last {state}")
+
+
+def capture(name,size):
+    png = adb("exec-out","screencap","-p")
+    check(png.startswith(b"\x89PNG") and list(struct.unpack(">II",png[16:24]))==size
+          and len(png)>12000, f"{name} screenshot {size} {len(png)} bytes")
+    (temp/(name+".png")).write_bytes(png)
+
+
+def turn(size):
+    shell("settings","put","system","user_rotation",int(size==landscape))
+
+
+def tap(s,key):
+    shell("input","tap",*s[key])
+
+
+def idle(s):
+    return not s["moving"] and s["stick"]==-1 and s["dash"]==-1 and s["pins"]==0
+
+
+def same(a,b):
+    for field in ["camera","look","world","licenses"]:
+        check(a[field]==b[field],"retained "+field)
+    check(math.dist(a["pos"],b["pos"])<.05 and idle(b),"stationary, no captured pointers")
+
+
+def walk_turn(s,target):
+    shell("input","motionevent","DOWN",*s["walk"])
+    moving = frame(s["size"],lambda v:v["moving"] and v["stick"]>=0,"moving during rotation")
+    turn(target)
+    stopped = frame(target,idle,"rotated")
+    shell("input","motionevent","UP",*stopped["walk"])
+    check(moving["world"]==stopped["world"] and moving["camera"]==stopped["camera"] and
+          moving["look"]==stopped["look"] and math.dist(stopped["pos"],[0,0,0])>.15,
+          "same scene, view and hero after movement")
+    next_frame = frame(target,idle,"release")
+    same(stopped,next_frame)
+    return next_frame
+
+
+def pause_turn(s,target):
+    shell("input","keyevent","HOME")
+    deadline = time.monotonic()+25
+    while "IslandLife paused" not in adb("logcat","-d","--pid="+pid,"-v","raw").decode():
+        if time.monotonic()>deadline:
+            raise RuntimeError("No app pause")
+        time.sleep(.3)
+    check(pkg not in next(line for line in shell("dumpsys","window").splitlines()
+                          if "mCurrentFocus=" in line),"HOME left game")
+    turn(target)
+    launch()
+    returned = frame(target,idle,"resumed frame")
+    same(s,returned)
+    log = adb("logcat","-d","--pid="+pid,"-v","raw").decode()
+    check(log.rfind("IslandLife resumed")>log.rfind("IslandLife paused")>=0,
+          "same PID and resume after rotation on HOME")
+    return returned
+
+
+def cold(size):
+    global pid,last
+    turn(size)
+    launch()
+    pid = shell("pidof",pkg)
+    last = 0
+    check(pid.isdigit(),"cold PID "+pid)
+    s = frame(size,lambda v:idle(v) and v["frame"]>=5,"cold start")
+    print([line for line in shell("dumpsys","meminfo",pkg).splitlines() if "TOTAL PSS" in line])
+    return s
+
+
+def run():
+    adb("logcat","-c")
+    # An existing preference must remain untouched and must not override the hero.
+    shell("run-as",pkg,"mkdir","-p","files")
+    shell("run-as",pkg,"sh","-c", """'echo "{\\"version\\":1,\\"parts\\":{\\"Hair\\":\\"Bob\\"}}" > files/wardrobe.json'""")
+    old = shell("run-as",pkg,"cat","files/wardrobe.json")
+    check(json.loads(old)["parts"]["Hair"]=="Bob","saved preference fixture")
+    s = cold(portrait)
+    capture("portrait",portrait)
+    x,y = s["view"]
+    shell("input","swipe",x,y,x+75,y+35,1000)
+    s = frame(portrait,lambda v:idle(v) and abs(v["camera"][1])>.05,"orbit")
+    s = walk_turn(s,landscape)
+    capture("landscape",landscape)
+    s = walk_turn(s,portrait)
+    tap(s,"license")
+    s = frame(portrait,lambda v:v["licenses"],"open licenses")
+    turn(landscape)
+    rotated = frame(landscape,lambda v:v["licenses"],"landscape licenses")
+    same(s,rotated)
+    capture("notices",landscape)
+    tap(rotated,"license")
+    s = frame(landscape,lambda v:not v["licenses"],"close licenses")
+    s = pause_turn(s,portrait)
+    s = walk_turn(s,landscape)
+    tap(s,"jump")
+    frame(landscape,lambda v:v["pos"][1]>s["pos"][1]+.1,"jump after HOME")
+    print([r for r in adb("logcat","-d","--pid="+pid,"-v","raw").decode().splitlines()
+           if "IslandLife profile" in r])
+    shell("am","force-stop",pkg)
+    cold(landscape)
+    check(shell("run-as",pkg,"cat","files/wardrobe.json")==old,"saved preference untouched")
+
+
+try:
+    run()
+except Exception:
+    lines = adb("logcat","-d","-v","brief").decode(errors="replace").splitlines()
+    print("\n".join(r[:700] for r in lines if "godot" in r.lower() or "AndroidRuntime" in r)[-5000:])
+    raise

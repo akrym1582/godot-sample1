@@ -31,3 +31,5 @@ build/
 *.p12
 .env
 /GodotNotices.txt
+
+__pycache__/

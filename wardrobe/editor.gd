@@ -48,12 +48,12 @@ func layout() -> void:
 	fingers.clear()
 	if not visible or not studio:
 		return
-	var vertical := size.y>size.x
-	scale_ui = minf(size.x/528,(size.y-340)/500) if vertical else minf(size.y/540,size.x/880)
+	var vertical := size.y>=size.x*1.12
+	scale_ui = minf(size.x/528,(size.y-340)/500) if vertical else minf(size.y/540,size.x/910)
 	origin = Vector2((size.x-480*scale_ui)/2,size.y-502*scale_ui) if vertical else Vector2(size.x-508*scale_ui,(size.y-484*scale_ui)/2)
 	preview = Rect2(0,0,size.x,origin.y-14) if vertical else Rect2(0,0,origin.x-30*scale_ui,size.y)
-	var pixels := preview.size*get_viewport().get_screen_transform().get_scale()
-	studio.size = Vector2i(pixels*minf(1.0,1000/pixels.y))
+	var pixels := preview.size*get_screen_transform().get_scale()
+	studio.size = Vector2i(pixels*minf(1.0,1100/maxf(pixels.x,pixels.y))).maxi(2)
 	studio.refresh()
 	arrange()
 
@@ -111,6 +111,8 @@ func _notification(what: int) -> void:
 func _input(event: InputEvent) -> void:
 	if not visible:
 		return
+	if event is InputEventScreenTouch or event is InputEventScreenDrag:
+		event = make_input_local(event)
 	if event is InputEventScreenTouch:
 		get_viewport().set_input_as_handled()
 		if not event.pressed or event.canceled:

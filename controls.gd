@@ -5,6 +5,7 @@ signal zoom(delta: float)
 signal reset_requested
 signal wardrobe_requested
 
+var allow_wardrobe := false
 var stick := Vector2.ZERO
 var jump := false
 var stick_id := -1
@@ -35,6 +36,8 @@ func _notification(what: int) -> void:
 func _input(event: InputEvent) -> void:
 	if not is_visible_in_tree():
 		return
+	if event is InputEventScreenTouch or event is InputEventScreenDrag:
+		event = make_input_local(event)
 	if event is InputEventScreenTouch:
 		var p: Vector2 = event.position
 		var id: int = event.index
@@ -57,7 +60,7 @@ func _input(event: InputEvent) -> void:
 			jump = true
 		elif p.distance_to(dash_center()) <= 52 and dash_id < 0:
 			dash_id = id
-		elif Rect2(size.x-348,24,150,52).has_point(p):
+		elif allow_wardrobe and Rect2(size.x-348,24,150,52).has_point(p):
 			clear()
 			wardrobe_requested.emit()
 		elif Rect2(size.x-182,24,150,52).has_point(p):
@@ -109,6 +112,8 @@ func _draw() -> void:
 	style.border_color = Color("fff8da")
 	draw_style_box(style,Rect2(size.x-182,24,150,52))
 	draw_string(ThemeDB.fallback_font,Vector2(size.x-182,57),"To plaza",HORIZONTAL_ALIGNMENT_CENTER,150,18)
+	if not allow_wardrobe:
+		return
 	style.bg_color = Color("873c40")
 	draw_style_box(style,Rect2(size.x-348,24,150,52))
 	draw_string(ThemeDB.fallback_font,Vector2(size.x-348,57),"Wardrobe",HORIZONTAL_ALIGNMENT_CENTER,150,18)

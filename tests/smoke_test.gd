@@ -1,5 +1,7 @@
 extends SceneTree
 func _initialize() -> void:
+	if DisplayServer.get_name()=="headless":
+		root.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_KEEP
 	run.call_deferred()
 
 func touch(p: Vector2, down: bool, id: int = 0) -> void:

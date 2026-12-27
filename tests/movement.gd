@@ -84,6 +84,8 @@ func run() -> void:
 	check(arm.get_hit_length() < arm.spring_length,"camera at tree")
 	touch(stick+Vector2.UP*64,true,3)
 	root.size = Vector2i(540,960)
+	if DisplayServer.get_name()=="headless":
+		current_scene.ui.place(Rect2(0,0,540,960))
 	await frames(5)
 	check(hud.stick_id == -1,"resize clears stick")
 	quit(1 if failed else 0)
