@@ -140,7 +140,7 @@ func _notification(what: int) -> void:
 
 # Read-only CI telemetry after rendering. Input is always sent through adb.
 func probe() -> void:
-	var screen := controls.get_screen_transform()
+	var screen := get_viewport().get_screen_transform()*controls.get_global_transform_with_canvas()
 	var safe := screen*Rect2(Vector2.ZERO,controls.size)
 	var hud := controls
 	var status := {

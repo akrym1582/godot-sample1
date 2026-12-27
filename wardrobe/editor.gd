@@ -52,7 +52,7 @@ func layout() -> void:
 	scale_ui = minf(size.x/528,(size.y-340)/500) if vertical else minf(size.y/540,size.x/910)
 	origin = Vector2((size.x-480*scale_ui)/2,size.y-502*scale_ui) if vertical else Vector2(size.x-508*scale_ui,(size.y-484*scale_ui)/2)
 	preview = Rect2(0,0,size.x,origin.y-14) if vertical else Rect2(0,0,origin.x-30*scale_ui,size.y)
-	var pixels := preview.size*get_screen_transform().get_scale()
+	var pixels := preview.size*(get_viewport().get_screen_transform()*get_global_transform_with_canvas()).get_scale()
 	studio.size = Vector2i(pixels*minf(1.0,1100/maxf(pixels.x,pixels.y))).maxi(2)
 	studio.refresh()
 	arrange()
