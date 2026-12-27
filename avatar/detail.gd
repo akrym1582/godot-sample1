@@ -2,8 +2,18 @@ extends "res://avatar/loft.gd"
 
 var hair_uv := false
 var strands := {}
+var flow := {}
 
 func prepare_uv(uv: PackedVector2Array) -> void:
+	if hair_uv:
+		for i in vertices.size():
+			var dir: Vector3 = flow.get(i,Vector3(0.,.66,-.75))
+			var across := normals[i].cross(dir).normalized()
+			if across.is_zero_approx():
+				across = Vector3.RIGHT
+			fibers.append_array(PackedFloat32Array([across.x,across.y,across.z,1.]))
+			if not strands.has(i):
+				uv[i] = Vector2(vertices[i].x*3.+vertices[i].y*4.,.18)
 	for key: int in strands:
 		uv[key] = strands[key]
 
@@ -11,19 +21,21 @@ func prepare_uv(uv: PackedVector2Array) -> void:
 # model embroidered ribbons or locks. The local axes follow the curve.
 func sweep(points: Array, width: float, depth: float, color: Color, taper: float = .06, segments: int = 12, facing: Vector3 = Vector3.BACK, fine: bool = false) -> void:
 	var start: Vector3 = points[0]
+	var seed := fposmod(vertices.size()*.27644,1.)
 	for i in segments+1:
 		var t := float(i)/segments
 		var center := start.bezier_interpolate(points[1],points[2],points[3],t)
 		var tangent := start.bezier_derivative(points[1],points[2],points[3],t).normalized()
 		var along := tangent.cross(facing).normalized()
 		var out := along.cross(tangent)
-		var r := lerpf(1,taper,pow(t,2.3))
+		var r := lerpf(1,taper,pow(t,1.48 if hair_uv else 2.3))
 		var first := vertices.size()
 		for j in 8:
 			var a := TAU*j/8
 			var p := center+(along*width*sin(a)+out*depth*cos(a))*r
 			if hair_uv:
-				strands[vertices.size()] = Vector2(cos(a)*.5+.5,t+first*.0004)
+				flow[vertices.size()] = tangent
+				strands[vertices.size()] = Vector2(.145*sin(a)+seed,t*.98+.01)
 			vertices.append(p-anchor)
 			normals.append((along*sin(a)*depth+out*cos(a)*width).normalized())
 			colors.append(color)

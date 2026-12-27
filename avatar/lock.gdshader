@@ -1,17 +1,21 @@
 shader_type spatial;
-render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
-
-// Strand groups follow the swept lock UVs. Fade fine strands before they alias.
+render_mode cull_disabled;
+uniform sampler2D fiber : filter_linear_mipmap, repeat_enable;
+varying vec3 axis;
 void fragment() {
-	float u = UV.x + 0.019 * sin(UV.y * 8.0 + UV.x * 3.0);
-	float fade = 1.0 - smoothstep(.009, .055, fwidth(u));
-	float strand = sin(111.0*u) + .6*sin(203.0*u+1.9);
-	float band = pow(max(0.0,cos(10.0*UV.y + .81*sin(5.0*u))),8.0);
-	float grazing = clamp(1.0 - abs(dot(NORMAL,VIEW)),0.,1.);
-	float rim = grazing*grazing*grazing;
-	float satin = smoothstep(.72,.99,abs(dot(NORMAL,normalize(vec3(-.3,.78,.54)))));
-	ALBEDO = COLOR.rgb*(.96 + .16 * strand * fade) + vec3(.066,.055,.06)*band + vec3(.071,.056,.045)*satin*(.82+.15*strand*fade);
-	ROUGHNESS = .58 - .16*band;
-	SPECULAR = .25;
-	EMISSION = vec3(.105,.078,.062)*rim;
+	vec3 f = texture(fiber,UV).rgb-.5;
+	axis = BINORMAL;
+	float root = smoothstep(0.,.42,UV.y);
+	vec3 dye = mix(vec3(.079,.066,.09),vec3(.165,.126,.135),root);
+	ALBEDO = (dye*.47+COLOR.rgb*.53)*(1.+1.58*f.r+.28*f.b);
+	NORMAL = normalize(NORMAL+TANGENT*f.g*.24);
+	ROUGHNESS = .68-.17*root+.19*f.r;
+}
+void light() {
+	vec3 h = normalize(VIEW+LIGHT);
+	float strand = dot(axis,h);
+	float band = exp(-11.*strand*strand);
+	float facing = max(dot(NORMAL,LIGHT),0.);
+	DIFFUSE_LIGHT += LIGHT_COLOR*(.12+.88*facing)*ATTENUATION/PI;
+	SPECULAR_LIGHT += LIGHT_COLOR*ATTENUATION*vec3(.021,.018,.019)*band*facing*(1.-ROUGHNESS);
 }

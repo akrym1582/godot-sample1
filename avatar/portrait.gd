@@ -1,13 +1,12 @@
 extends RefCounted
 const SKIN := Color("ecb79c")
-const HAIR := Color("181828")
+const Detail = preload("res://avatar/detail.gd")
 
 const HeadData = preload("res://avatar/head_data.gd")
 const DATA: HeadData = preload("res://avatar/head.tres")
 
 static func face(head: int) -> ArrayMesh:
 	var skin := SKIN
-	var iris := Color("70412e")
 	var m := preload("res://avatar/detail.gd").new()
 	m.bind(head)
 	m.vertices = DATA.points.duplicate()
@@ -23,7 +22,11 @@ static func face(head: int) -> ArrayMesh:
 		var cheek := exp(-pow((v.y-1.59)/.036,2)-pow((absf(v.x)-.046)/.022,2))
 		v.y -= lip*(.0018*smoothstep(.003,.023,absf(v.x))+.46*(v.y-1.561))
 		v.z += .0018*cheek*smoothstep(.01,.046,v.z)
+		v.y += lip*(.00007+.00055*signf(v.x))*smoothstep(.008,.022,absf(v.x))
+		v.x *= 1.-.048*exp(-pow((v.y-1.584)/.009,2)-pow(v.x/.018,4))*smoothstep(.06,.08,v.z)
+		v.z -= .0012*exp(-pow(v.x/.012,2)-pow((v.y-1.59)/.009,2))
 		m.vertices[idx] = v
+		m.strands[idx] = Vector2(.5+v.x*5.,(1.75-v.y)/.27) if v.z>.026 else Vector2(4.,0.)
 		var soften := smoothstep(.046,.075,v.z)*(.22+.32*lip)
 		var forward := Vector3(6.*v.x,2.*(v.y-1.611),1.).normalized()
 		m.normals[idx] = m.normals[idx].lerp(forward,soften).normalized()
@@ -34,30 +37,85 @@ static func face(head: int) -> ArrayMesh:
 		m.bones.append_array(PackedInt32Array([head,0,0,0]))
 		m.weights.append_array(PackedFloat32Array([1,0,0,0]))
 	# Occlude the open boundary behind the lip loops from oblique views.
+	var seam := m.vertices.size()
 	m.oval(Vector3(0,1.561,.077),Vector3(.023,.005,.003),Color("682c38"),0,16)
+	for k in range(seam,m.vertices.size()):
+		m.strands[k] = Vector2(4.,0.)
 	for side: int in [-1,1]:
-		var eye := Vector3(.0312*side,1.6249,.0639)
-		var cornea := m.vertices.size()
-		m.oval(eye,Vector3(.0177,.016,.016),Color("dfd5ca"),0,20)
-		m.oval(eye+Vector3(0,0,.015),Vector3(.0072,.0072,.0016),iris.darkened(.47),0,16)
-		m.oval(eye+Vector3(0,-.0001,.0158),Vector3(.0062,.0064,.0012),iris,0,16)
-		m.oval(eye+Vector3(0,0,.0167),Vector3(.003,.003,.0007),HAIR)
-		# Iris falls into the upper lid shadow, with a warm crescent below.
-		for i in range(cornea,m.vertices.size()):
-			var v := m.vertices[i]
-			var shade := smoothstep(1.624,1.631,v.y)
-			m.colors[i] = m.colors[i].lerp(Color("452d36"),.48*shade)
-		m.oval(eye+Vector3(-.0019,.0011,.0173),Vector3.ONE*.0011,Color.WHITE)
-		m.oval(eye+Vector3(.002,-.002,.017),Vector3.ONE*.00064,Color("ffda93"))
-		# Eye-space UVs stay attached to the curved cornea through head
-		# turns. The shader sweeps the lash line over all iris layers.
 		var d := float(side)
-		for i in range(cornea,m.vertices.size()):
-			var offset := m.vertices[i]-eye
-			m.strands[i] = Vector2(-8.+d*offset.x/.015,offset.y/.015)
-		m.sweep([Vector3(.014*d,1.643,.085),Vector3(.027*d,1.644,.088),
-			Vector3(.041*d,1.649,.086),Vector3(.055*d,1.64,.071)],.0019,.0014,Color("38212a"))
-		m.sweep([Vector3(.018*d,1.628,.079),Vector3(.025*d,1.634,.081),
-			Vector3(.038*d,1.634,.079),Vector3(.048*d,1.63,.072)],.00065,.00056,Color("b17762"),.1)
+		eye_surface(m,d,head)
+		# Soft tapered brow and broken inner edge.
+		for i in 7:
+			var f := i/6.
+			var rise := .0017*d+.0031*f
+			var start := m.vertices.size()
+			m.sweep([Vector3((.013+.006*f)*d,1.641+rise,.085+.001*f),
+				Vector3(.028*d,1.643+rise,.088),
+				Vector3(.042*d,1.649+rise*.34,.084),
+				Vector3((.053+.003*f)*d,1.64+.002*f,.074)],.00044,.00046,Color("583935").darkened(.05*i),.12,10,Vector3.BACK,i%3!=0)
+			for k in range(start,m.vertices.size()):
+				m.strands[k] = Vector2(2.+d*.2,(m.vertices[k].y-1.6)*10.)
+		var earring := m.vertices.size()
 		m.oval(Vector3(.085*side,1.586,-.011),Vector3(.004,.014,.005),Color("cf4334"))
+		for k in range(earring,m.vertices.size()):
+			m.strands[k] = Vector2(4.,0.)
 	return m.finish()
+
+# Corneal patch, upper lid with lashes, lower lid with tear margin.
+# Local x runs from the tear duct to the outer canthus on both sides.
+static func eye_surface(m: Detail,d: float,head: int) -> void:
+	for patch in 3:
+		var base := m.vertices.size()
+		for j in 7:
+			var t := j/6.
+			for i in 25:
+				var x := i/12.-1.
+				var arch := 1.-x*x
+				var rim := .00144*x-.00025
+				var top := rim+(.00436+.00024*d-.00077*x)*arch
+				var bottom := rim-.00364*arch
+				var y := lerpf(bottom-.00052,top+.00037,t)
+				var z := .0801-.00445*x*x-.0022*x-.0028*pow(x,6)
+				var uv := Vector2(-8.+x*d,y/.015)
+				var tone := Color("c8bcb5").darkened(.26*pow(x,4))
+				# Only the distant mesh and glTF use this baked iris.
+				# The close-up shader replaces it with the moving pupil.
+				var r := Vector2(x,y/.015-.027).length()
+				if patch==0 and r<.455:
+					tone = Color("22171c") if r<.21 else Color("603928")
+				if patch>0:
+					var upper := patch==1
+					var edge := top if upper else bottom
+					y = edge+(.0085 if upper else -.007)*t
+					z += .0011+.00044*sin(t*PI)-.0054*t*t
+					var travel := (bottom-top)*(.83 if upper else -.21)
+					uv = Vector2(-3.+travel*70.*(1.-t),t)
+					tone = SKIN.lerp(Color("91544d"),(.47 if upper else .46)*(1.-t))
+					if j==0:
+						tone = Color("41212a") if upper else Color("b7776c")
+					elif j==1 and upper:
+						tone = Color("643539")
+					elif j==3 and upper:
+						tone = Color("bc7966")
+				z -= 25.*y*y
+				m.vertices.append(Vector3(d*(.0312+.015*x),1.6249+y,z))
+				m.normals.append(Vector3(d*(.52*x+.11),36.*y,1.).normalized())
+				m.strands[m.colors.size()] = uv
+				m.colors.append(tone)
+				m.bones.append_array(PackedInt32Array([head,0,0,0]))
+				m.weights.append_array(PackedFloat32Array([1,0,0,0]))
+				if i<24 and j<6:
+					var a := base+j*25+i
+					var reverse := (d<0.) != (patch==2)
+					quad(m.indices,a,1,reverse)
+					if i%2==0 and j%2==0:
+						quad(m.distant,a,2,reverse)
+
+static func quad(dst: PackedInt32Array,a: int,step: int,reverse: bool) -> void:
+	var b := a+step
+	var c := a+25*step
+	var e := c+step
+	if reverse:
+		dst.append_array(PackedInt32Array([a,b,c,b,e,c]))
+	else:
+		dst.append_array(PackedInt32Array([a,c,b,b,c,e]))

@@ -1,5 +1,5 @@
 # IslandLife • Android 試作
-## 0.11 端末試験
+## 0.12 端末試験
 
 1. Android 7.0 以降、ARM64、OpenGL ES 3.0 対応端末を使用。署名済み試験 APK を端末へコピーし、ファイル管理アプリで開く。必要ならそのアプリだけにインストールを許可し、終了後に戻す。同じ試験鍵の旧版は上書き更新。署名不一致時はデータを消さず中止する。
 2. 機内モードで縦・横それぞれから起動。左下で移動、右側の空き領域でスワイプ、2 本指でズーム。Dash で走り、Jump で跳ぶ。広場から右斜め前の木で停止し、To plaza で戻る。Licenses はオフラインで表示できる。
@@ -130,3 +130,21 @@ mkdir -p build
 godot --headless --script tests/model_export.gd
 # build/Traveler.glb
 ```
+
+## 0.12 表情と毛流れ
+
+CC0 原型は上記のまま。写真・外部の肌や髪のテクスチャは使用していない。自作の `scripts/complexion.py` をルートで `python scripts/complexion.py` として実行すると、固定シードから 512×512 のマップを3枚生成する（NumPy 2.3.5 / Pillow 13.0.0 で確認）。通常のビルドでは再生成不要。
+
+- complexion は顔前面の UV 上に赤み・目元と鼻の陰影・粗さを格納。relief は法線用の微細勾配と明度のばらつき。fiber は毛の濃淡・傾き・変化量。全て線形データでミップマップを生成。
+- 眼球前面と上下まぶたの各格子は頭の骨に追従する。UV の範囲で顔、眉、角膜、まぶたを識別。閉眼時は上下の縁を移動し、視線、眉、口角を小さくずらす。GLB は正面の虹彩を頂点色で近似し、シェーダーの動きは含まない。
+- 髪は不透明な扁平断面と細い束を併用。近景の接線から光沢方向を求め、遠景で細い束と専用の髪シェーダーを省略する。表情と髪の質感はゲーム内で確認する。
+
+```bash
+mkdir -p build
+xvfb-run -a godot --audio-driver Dummy --fixed-fps 60 --script tests/face_views.gd
+xvfb-run -a godot --audio-driver Dummy --fixed-fps 30 --script tests/expression_reel.gd
+```
+
+build/face-*.png に正面・斜め・側面・後頭部・閉眼・目元を、build/expression に7秒分の無音連番を保存する。撮影用の画角はゲーム操作時のズーム範囲を超える。通常距離は character_views.gd の travel.png を参照。
+
+通常の追従距離では目の高さが数ピクセル以下になるため、顔も頂点色と固定した虹彩を使い、肌マップと表情の更新を省略。近づくと最新の時刻で再開する。

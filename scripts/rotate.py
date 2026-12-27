@@ -53,7 +53,7 @@ def frame(size, test=lambda s: True, label=""):
                 x,y,w,h = state["safe"]
                 if x<-.5 or y<-.5 or x+w>size[0]+1 or y+h>size[1]+1 or w*h<.65*size[0]*size[1]:
                     raise RuntimeError(f"Invalid HUD {state}")
-                if state["parts"]!=8 or state["hair_vertices"]!=15950:
+                if state["parts"]!=8 or state["hair_vertices"]!=22478:
                     raise RuntimeError("Missing fixed hero geometry")
                 last = state["frame"]
                 print("PASS",label,state,flush=True)
@@ -218,7 +218,21 @@ def run():
     s = frame(landscape,lambda v:not v["licenses"],"close licenses")
     s = pause_turn(s,portrait)
     s = walk_turn(s,landscape)
-    tap(s,"jump")
+    # A resized Godot surface can precede the Android input window. Require
+    # settled display and focus before the single post-HOME jump tap.
+    deadline = time.monotonic()+20
+    while time.monotonic()<deadline:
+        win = shell("dumpsys","window","displays")
+        if ("mRotation=1 mDeferredRotationPauseCount=0" in win
+                and re.search(r"mCurrentFocus=.*"+re.escape(pkg)+"/",win)
+                and "no ScreenRotationAnimation" in win):
+            break
+        time.sleep(.25)
+    else:
+        raise RuntimeError("Landscape input window did not settle")
+    ready = frame(landscape,idle,"focused after HOME")
+    same(s,ready)
+    tap(ready,"jump")
     frame(landscape,lambda v:v["pos"][1]>s["pos"][1]+.1,"jump after HOME")
     print([r for r in adb("logcat","-d","--pid="+pid,"-v","raw").decode().splitlines()
            if "IslandLife profile" in r])

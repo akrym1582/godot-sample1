@@ -7,6 +7,7 @@ var indices := PackedInt32Array()
 var distant := PackedInt32Array()
 var bones := PackedInt32Array()
 var weights := PackedFloat32Array()
+var fibers := PackedFloat32Array()
 var anchor := Vector3.ZERO
 var joint := 0
 var parent_joint := -1
@@ -84,7 +85,10 @@ func finish(skinned: bool = true) -> ArrayMesh:
 		arrays[Mesh.ARRAY_BONES] = bones
 		arrays[Mesh.ARRAY_WEIGHTS] = weights
 	var mesh := ArrayMesh.new()
+	if not fibers.is_empty():
+		arrays[Mesh.ARRAY_TANGENT] = fibers
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+	arrays[Mesh.ARRAY_TANGENT] = null
 	var low := ArrayMesh.new()
 	# Compatibility skinning may transform even unreferenced vertices. Pack
 	# only the vertices the far indices actually use, with matching weights.
