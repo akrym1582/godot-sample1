@@ -10,7 +10,7 @@ func tap(pos: Vector2) -> void:
 	touch(pos,false,7)
 
 func press(key: String) -> void:
-	tap(panel.boxes[key].get_center())
+	tap(panel.get_global_transform_with_canvas()*panel.boxes[key].get_center())
 
 func snap(stem: String) -> void:
 	if render:
@@ -112,7 +112,7 @@ func run() -> void:
 		root.size = Vector2i(540,960)
 		await frames(5)
 		await snap("portrait-play")
-		tap(Vector2(hud.size.x-273,50))
+		tap(hud.get_global_transform_with_canvas()*Vector2(hud.size.x-273,50))
 		press("Fabric")
 		await snap("portrait-editor")
 		press("Cancel")

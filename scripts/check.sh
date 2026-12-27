@@ -14,6 +14,7 @@ run --script res://tests/write_notices.gd
 run --script res://tests/run_tests.gd
 run --script res://tests/smoke_test.gd
 run --fixed-fps 60 --script res://tests/movement.gd
+run --fixed-fps 60 --script res://tests/rotation.gd
 run --fixed-fps 60 --script res://tests/rig.gd
 run --script res://tests/storage.gd
 run --fixed-fps 60 --script res://tests/sets.gd

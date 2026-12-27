@@ -9,6 +9,7 @@ var arm := SpringArm3D.new()
 var controls := preload("res://controls.gd").new()
 var distance := 5.4
 var moving := false
+var ui := preload("res://safe_frame.gd").new()
 var editor := preload("res://wardrobe/editor.gd").new()
 
 func _ready() -> void:
@@ -33,9 +34,7 @@ func _ready() -> void:
 	arm.add_child(camera)
 	var layer := CanvasLayer.new()
 	add_child(layer)
-	var ui := Control.new()
 	layer.add_child(ui)
-	ui.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	ui.add_child(controls)
 	controls.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	controls.orbit.connect(rotate_view)
@@ -48,9 +47,12 @@ func _ready() -> void:
 		controls.clear()
 		controls.visible = not panel.visible)
 	ui.add_child(editor)
+	ui.reframed.connect(reset_contacts)
+	get_viewport().size_changed.connect(reset_contacts)
 	if OS.has_feature("editor") and "--wardrobe-test" in OS.get_cmdline_user_args():
 		editor.path = "user://test-wardrobe.json"
-	model.wear(Traveler.catalog.restore(editor.path))
+		controls.allow_wardrobe = true
+		model.wear(Traveler.catalog.restore(editor.path))
 	controls.wardrobe_requested.connect(func() -> void:
 		controls.clear()
 		controls.hide()
@@ -62,13 +64,19 @@ func _ready() -> void:
 		model.show()
 		controls.show())
 	if OS.has_feature("avd"):
-		print("IslandLife restored ",model.look.Hair)
+		print("IslandLife hero ",model.look.Hair)
+		RenderingServer.frame_post_draw.connect(probe)
 	home()
 	print("IslandLife ready")
 	if OS.has_feature("avd"):
 		await get_tree().create_timer(2.0).timeout
 		print("IslandLife profile fps=",Engine.get_frames_per_second()," static_bytes=",OS.get_static_memory_usage()," draws=",Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
 		print("IslandLife controls ",controls.size," ",DisplayServer.window_get_size())
+
+func reset_contacts() -> void:
+	controls.clear()
+	editor.layout()
+	update_zoom()
 
 func home() -> void:
 	controls.clear()
@@ -126,3 +134,31 @@ func _notification(what: int) -> void:
 		print("IslandLife paused")
 	if what == NOTIFICATION_APPLICATION_RESUMED:
 		print("IslandLife resumed")
+		if is_node_ready():
+			ui.refresh.call_deferred()
+			reset_contacts.call_deferred()
+
+# Read-only CI telemetry after rendering. Input is always sent through adb.
+func probe() -> void:
+	var screen := get_viewport().get_screen_transform()*controls.get_global_transform_with_canvas()
+	var safe := screen*Rect2(Vector2.ZERO,controls.size)
+	var hud := controls
+	var status := {
+		"frame":Engine.get_frames_drawn(),"size":[get_window().size.x,get_window().size.y],
+		"safe":[safe.position.x,safe.position.y,safe.size.x,safe.size.y],
+		"pos":[player.position.x,player.position.y,player.position.z],
+		"camera":[arm.rotation.x,arm.rotation.y,distance],"length":arm.spring_length,
+		"stick":hud.stick_id,"dash":hud.dash_id,"pins":hud.fingers.size(),
+		"moving":moving,"look":model.look,"world":island.get_instance_id(),
+		"licenses":ui.get_node("Notices").visible,"wardrobe":hud.allow_wardrobe
+	}
+	for key in ["walk","jump","license","view"]:
+		var point: Vector2
+		match key:
+			"walk": point = hud.center()+Vector2.UP*54
+			"jump": point = hud.jump_center()
+			"license": point = Vector2(102,50)
+			"view": point = hud.size*Vector2(.66,.44)
+		point = screen*point
+		status[key] = [roundi(point.x),roundi(point.y)]
+	print("IslandLife frame ",JSON.stringify(status))

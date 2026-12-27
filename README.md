@@ -72,13 +72,13 @@ xvfb-run -a godot --audio-driver Dummy --fixed-fps 60 --script tests/character_v
 xvfb-run -a godot --audio-driver Dummy --fixed-fps 30 --script tests/reel.gd
 ```
 
-## Phase 4 着せ替え
+## Phase 4 着せ替え（開発時のみ）
 
-右上の Wardrobe をタップ。Hair・Jacket・Bottom・Shoes・Pin で形を選択。Hair dye・Skin・Eyes・Fabric が色。Fabric は上着と羽織の生地・甲冑の差し色を変える。左側（縦画面は上）の人物をドラッグして回転、ピンチで顔まで拡大。Reset は試着中の初期化、Cancel は破棄、Apply は確定して探索に戻る。アプリを完全に終了して再起動し反映を確認する。
+通常プレイでは無効。エディター版のテスト専用引数 `-- --wardrobe-test` を指定して起動し、右上の Wardrobe をタップ。Hair・Jacket・Bottom・Shoes・Pin で形を選択。Hair dye・Skin・Eyes・Fabric が色。Fabric は上着と羽織の生地・甲冑の差し色を変える。左側（縦画面は上）の人物をドラッグして回転、ピンチで顔まで拡大。Reset は試着中の初期化、Cancel は破棄、Apply は確定して探索に戻る。アプリを完全に終了して再起動し反映を確認する。
 
 - wardrobe/catalog.tres に形状 ID と色を格納。ID をサムネイルとメッシュの生成に共用。独立した SubViewport で試着する間は探索を停止し、入力があるときだけプレビューを描画。128 角の微細な模様と法線マップを手続き生成して共用する。眼・眉・まつ毛・髪と装備は自作。
 - 保存はアプリ内の user://wardrobe.json のみ。形式 1、最大 2048 バイト。書き込み時は一時ファイルから置換。破損・未知の形式では初期値、不明な ID は項目単位で復旧。外部ストレージと通信は不要。
-- scripts/check.sh で保存形式、実際のタッチ経路、スキン、形状差、破棄、保存、別プロセスでの再起動を確認。描画は `xvfb-run -a godot --audio-driver Dummy --fixed-fps 60 --script tests/wardrobe.gd -- --wardrobe-test`。テスト専用ファイルを使用。API 35 CI では起動直後の選択、取消、保存、強制終了、再起動と破損時の復旧を確認。回転を伴う HOME 復帰、ARM64 実機、全組み合わせの布の干渉と実機性能は別途確認が必要。
+- scripts/check.sh で保存形式、実際のタッチ経路、スキン、形状差、破棄、保存、別プロセスでの再起動を確認。描画は `xvfb-run -a godot --audio-driver Dummy --fixed-fps 60 --script tests/wardrobe.gd -- --wardrobe-test`。テスト専用ファイルを使用。Phase 4 時点の API 35 CI では起動直後の選択、取消、保存、強制終了、再起動と破損時の復旧を確認。回転を伴う HOME 復帰、ARM64 実機、全組み合わせの布の干渉と実機性能は別途確認が必要。
 
 ### 頭部の出典
 
@@ -90,3 +90,15 @@ xvfb-run -a godot --audio-driver Dummy --fixed-fps 30 --script tests/reel.gd
 | targets/macrodetails/asian-female-young.target.gz | ee17da733288434e5b6fa120497f1fa6e72bf7faad5d694b0431d7275139170d |
 
 頭と首だけを切り出し、表情・首の寸法を調整。スムーズ法線、肌・頬・唇・まぶたのマスク、近景 8676 面・遠景 1490 面を avatar/head.tres に保存。通常のビルドで元データは不要。再生成する場合は上記 2 ファイルをリポジトリ外の同じディレクトリに置き、NumPy 付き Python で `python scripts/head.py /path/to/assets`。
+
+## Phase 5 固定主人公と画面回転
+
+通常版では高結びの主人公に固定。着せ替えボタンとタッチ領域を無効化し、以前の wardrobe.json は読み書きしない。開発用テストは別ファイルを使用する。Android の自動回転をオンにして起動し、移動中の回転、指を離した後の停止、視点と位置の維持、Licenses を開いたままの回転、ホームに出て向きを変えてからの復帰を確認する。
+
+- Godot の SCREEN_SENSOR は Android で FULL_USER。回転ロックを尊重する。safe_frame.gd が Android のウィンドウの安全領域を論理座標に変換する。HUD とライセンス表示を共通の枠に入れ、ドラッグ・ピンチも同じ座標系に変換。サイズ変更、フォーカス喪失、中断・復帰時は指の割当を解除する。縦ではカメラの追従距離を 1.2 倍にし、ユーザーのズーム設定と向きは維持する。
+- `scripts/check.sh` で 5 種類の縦横比、非対称な切り欠き相当の余白、スティック・ダッシュ・ピンチの同時入力と解除、ライセンス操作を確認。ヘッドレスでは 64×64 のダミーウィンドウに合わせ、操作枠の寸法をテスト内で変更する。実際の描画確認には次のコマンドを使う。
+- `scripts/rotate.py` は CI 専用 APK で adb から Android の向きを変更し、描画フレームごとの状態とタッチ座標を読み取る。縦横のコールドスタート、移動中の往復、HOME から同じプロセスに復帰、保存ファイルの保持を検証。スクリーンショットはランナーの一時領域だけで確認し、APK・鍵・画像をアップロードしない。ARM64 の実機、実際のノッチとセンサーは別途確認が必要。
+
+```bash
+xvfb-run -a -s "-screen 0 1600x1280x24" godot --audio-driver Dummy --fixed-fps 60 --script tests/rotation.gd
+```
