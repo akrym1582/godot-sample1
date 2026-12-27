@@ -1,6 +1,7 @@
 extends "res://tests/smoke_test.gd"
 
 func run() -> void:
+	RenderingServer.viewport_set_measure_render_time(root.get_viewport_rid(),true)
 	var start := Time.get_ticks_msec()
 	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
 	await scene_changed
@@ -27,9 +28,14 @@ func run() -> void:
 				await physics_frame
 			await RenderingServer.frame_post_draw
 			start = Time.get_ticks_msec()
-			for i in 5:
+			var cpu := 0.0
+			var gpu := 0.0
+			for i in 10:
 				await RenderingServer.frame_post_draw
-			print(key," ",root.size," 5 frames ms ",Time.get_ticks_msec()-start,
+				cpu += RenderingServer.viewport_get_measured_render_time_cpu(root.get_viewport_rid())
+				gpu += RenderingServer.viewport_get_measured_render_time_gpu(root.get_viewport_rid())
+			print(key," ",root.size," 10 frames ms ",Time.get_ticks_msec()-start,
+				" viewport CPU/GPU ms ",cpu/10.0,"/",gpu/10.0,
 				" draws ",Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
 				" primitives ",Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME),
 				" static bytes ",Performance.get_monitor(Performance.MEMORY_STATIC))
