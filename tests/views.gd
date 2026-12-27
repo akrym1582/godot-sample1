@@ -7,7 +7,7 @@ func run() -> void:
 	await RenderingServer.frame_post_draw
 	print("First scene frame ms ",Time.get_ticks_msec()-start)
 	var sites := {
-		"village": Vector4(0,1,0,-0.09),
+		"village": Vector4(0,2,0,-0.10),
 		"hill": Vector4(0,-95,PI,-0.39),
 		"beach": Vector4(0,129,PI+0.2,-0.18),
 		"forest": Vector4(-59,-2.4,1.93,-0.16),

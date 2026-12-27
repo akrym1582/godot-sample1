@@ -53,3 +53,5 @@ Godot 自動生成の試験鍵はリポジトリ外。同じ環境の同じ鍵�
 | 住居、庭、ベンチ、灯具、桟橋、展望台 | craft.gd、village.gd、island.gd |
 | 植物、樹冠、岩 | flora.gd と landscape.gdshader |
 | 仮アバター、操作 UI、アイコン | main.gd、art.gd、controls.gd、icon.svg |
+
+俯瞰確認は `xvfb-run -a godot --audio-driver Dummy --script tests/overview.gd`。撮影用の平行投影カメラで霧と HUD を非表示にし、遠景の樹木と草花を全域に表示する。通常の歩行画面は tests/views.gd を使用する。

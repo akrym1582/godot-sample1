@@ -21,9 +21,9 @@ static func tree(id: int,mat: Material) -> ArrayMesh:
 		var crown := base+Vector3.UP*0.65 if conifer else tip
 		var width := reach*2.5 if conifer else 4.1
 		var height_span := 2.5 if conifer else 3.7
-		c.cluster(crown,Vector3(width*0.32,height_span*0.28,width*0.32),shade.darkened(0.16),0.31,5)
-		for j in 3:
-			c.spray(crown,width,height_span,shade.lightened(0.11),a+j*PI/3)
+		c.cluster(crown,Vector3(width*0.125,height_span*0.15,width*0.125),shade,0.18,5)
+		for j in 2:
+			c.spray(crown,width,height_span,shade.lightened(0.11),a+j*PI/2)
 	return c.finish(mat)
 
 static func rock(id: int,mat: Material) -> ArrayMesh:
@@ -41,19 +41,25 @@ static func tuft(id: int,mat: Material) -> ArrayMesh:
 		c.tri(base-wing,tip,base+wing,Color("849749").darkened(c.rng.randf()*0.25))
 		if id>0 and i%2==0:
 			var flower := Color(["ffffff","ffdf86","df9b88","b9a6dc","fffbea"][id])
-			var petal := Vector3(0.096,0,0.08)
-			c.quad(tip-petal,tip+Vector3(-0.08,0.04,0.09),tip+petal,tip+Vector3(0.08,0.03,-0.09),flower)
-			c.tri(tip-petal,tip+Vector3.UP*0.11,tip+petal,flower)
+			var petal := Vector3(0.067,0,0.058)
+			c.quad(tip-petal,tip+Vector3(-0.047,0.034,0.068),tip+petal,tip+Vector3(0.043,0.032,-0.07),flower)
+			c.tri(tip-petal,tip+Vector3.UP*0.071,tip+petal,flower)
 	return c.finish(mat)
 
 static func far_tree(id: int,mat: Material) -> ArrayMesh:
 	var c := Craft.new(381+id)
 	c.beam(Vector3.DOWN*0.45,Vector3.UP*4.4,0.32,0.12,Color("705744"),4)
 	var col := Color(["536b38","698443","355d43","657b45"][id])
-	if id == 2:
-		c.cluster(Vector3.UP*5.25,Vector3(1.9,4.23,1.9),col,0.2)
-	else:
-		c.cluster(Vector3.UP*4.9,Vector3(3.5,2.7,3.4),col,0.18,8)
+	var canopy_size := Vector3(1.72,2.27,1.72) if id==2 else Vector3(2.37,1.81,2.37)
+	c.cluster(Vector3.UP*5.1,canopy_size,col,0.18,6)
+	for j in 2:
+		var a := j*PI/2
+		if id == 2:
+			c.spray(Vector3.UP*4.4,5.2,4.6,col,a)
+			c.spray(Vector3.UP*7,3.2,4.7,col,a)
+		else:
+			c.spray(Vector3.UP*4.65,7.0,5.4,col,a)
+			c.spray(Vector3.UP*5.9,4.2,3.6,col,a+0.46)
 	return c.finish(mat)
 
 static func crown_texture() -> ImageTexture:

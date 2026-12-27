@@ -18,7 +18,7 @@ void fragment(){
 	if (foliage && UV.x>0.) {
 		vec4 leaf = texture(leaves,UV);
 		if (leaf.a<.42) {discard;}
-		ALBEDO = COLOR.rgb * (leaf.r*.95+.32);
+		ALBEDO = COLOR.rgb * (leaf.r*.93+.28);
 		NORMAL = normalize((VIEW_MATRIX * vec4(0.,1.,0.,0.)).xyz);
 	} else {
 		ALBEDO = COLOR.rgb * (1.0+.28*(grain1+grain2*.7-.85));
