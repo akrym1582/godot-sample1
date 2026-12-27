@@ -45,6 +45,37 @@ func run() -> void:
 	await scene_changed
 	await frames(4)
 	var island := current_scene.island as Island
+	# Both end points of each exposed skyline span extend below the
+	# trough, even where sample 767 wraps to 0 in either ring.
+	var ridge := island.get_node("Headlands") as MeshInstance3D
+	var arrays := ridge.mesh.surface_get_arrays(0)
+	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var spans := {}
+	for i in range(0,indices.size(),6):
+		spans[indices[i]] = indices[i+2]
+	var supported := true
+	for layer in 2:
+		for i in 768:
+			var a := 2*(768*layer+i)
+			var b := 2*(768*layer+(i+1)%768)
+			if maxf(vertices[a+1].y,vertices[b+1].y)>=island.ground.SEA-.05:
+				if spans.get(a,-1)!=b or maxf(vertices[a].y,vertices[b].y)>=island.ground.SEA-.05:
+					supported = false
+	print("Headland triangles ",indices.size()/3)
+	check(supported and spans.size()>0 and spans.size()<1536,"headlands meet sea across all visible spans")
+	var equivalent := true
+	for z in range(-176,177,4):
+		for x in range(-176,177,4):
+			var p := Vector2(x,z)
+			var reference := minf(10,p.length()-5.)
+			for trail in island.ground.trails:
+				for j in range(1,trail.size()):
+					var closest := Geometry2D.get_closest_point_to_segment(p,trail[j-1],trail[j])
+					reference = minf(reference,p.distance_to(closest))
+			if not is_equal_approx(reference,island.ground.road(p)):
+				equivalent = false
+	check(equivalent,"trail bins match exhaustive distances across cell boundaries")
 	var first := island.layout.duplicate(true)
 	var manifest := FileAccess.open("res://build/layout.json",FileAccess.WRITE)
 	if manifest:
