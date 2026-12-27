@@ -3,11 +3,9 @@ extends Control
 signal orbit(delta: Vector2)
 signal zoom(delta: float)
 signal reset_requested
-signal wardrobe_requested
 signal quality_requested
 var eco := false
 
-var allow_wardrobe := false
 var stick := Vector2.ZERO
 var jump := false
 var stick_id := -1
@@ -64,10 +62,7 @@ func _input(event: InputEvent) -> void:
 			dash_id = id
 		elif Rect2(size.x-348,24,150,52).has_point(p):
 			clear()
-			if allow_wardrobe:
-				wardrobe_requested.emit()
-			else:
-				quality_requested.emit()
+			quality_requested.emit()
 		elif Rect2(size.x-182,24,150,52).has_point(p):
 			reset_requested.emit()
 		elif p.x > size.x*0.45 and fingers.size() < 2:
@@ -117,6 +112,6 @@ func _draw() -> void:
 	style.border_color = Color("fff8da")
 	draw_style_box(style,Rect2(size.x-182,24,150,52))
 	draw_string(ThemeDB.fallback_font,Vector2(size.x-182,57),"To plaza",HORIZONTAL_ALIGNMENT_CENTER,150,18)
-	style.bg_color = Color("873c40") if allow_wardrobe else Color("29445a")
+	style.bg_color = Color("29445a")
 	draw_style_box(style,Rect2(size.x-348,24,150,52))
-	draw_string(ThemeDB.fallback_font,Vector2(size.x-348,57),"Wardrobe" if allow_wardrobe else ("Detail: Low" if eco else "Detail: High"),HORIZONTAL_ALIGNMENT_CENTER,150,18)
+	draw_string(ThemeDB.fallback_font,Vector2(size.x-348,57),("Detail: Low" if eco else "Detail: High"),HORIZONTAL_ALIGNMENT_CENTER,150,18)

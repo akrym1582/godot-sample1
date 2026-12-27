@@ -14,8 +14,8 @@ func run() -> void:
 	var actor := current_scene.player as CharacterBody3D
 	var camera := current_scene.arm as SpringArm3D
 	var notices := ui.get_node("Notices") as Control
-	var initial: Dictionary = current_scene.model.look.duplicate()
-	check(not hud.allow_wardrobe and initial.Hair=="Ponytail","fixed hero")
+	var initial := current_scene.model as Node3D
+	check(initial.detailed.size()==8 and initial.has_node("Hair"),"fixed hero")
 	for low in [true,false]:
 		var button := at(Vector2(hud.size.x-260,50))
 		touch(button,true,6)
@@ -58,7 +58,7 @@ func run() -> void:
 		await frames(4)
 		check(hud.stick_id==-1 and hud.dash_id==-1 and hud.fingers.is_empty() and not hud.jump,"all captures released")
 		check(actor.position.distance_to(stopped)<.01 and stopped.length()>.1,"position retained")
-		check(camera.rotation==angle and distance==current_scene.distance and current_scene.model.look==initial,"view and hero retained")
+		check(camera.rotation==angle and distance==current_scene.distance and current_scene.model==initial,"view and hero retained")
 		ui.place(safe)
 		touch(at(Vector2(100,50)),true)
 		touch(at(Vector2(100,50)),false)

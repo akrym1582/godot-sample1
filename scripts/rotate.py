@@ -53,8 +53,8 @@ def frame(size, test=lambda s: True, label=""):
                 x,y,w,h = state["safe"]
                 if x<-.5 or y<-.5 or x+w>size[0]+1 or y+h>size[1]+1 or w*h<.65*size[0]*size[1]:
                     raise RuntimeError(f"Invalid HUD {state}")
-                if state["wardrobe"] or state["look"]["Hair"]!="Ponytail":
-                    raise RuntimeError("Unexpected wardrobe")
+                if state["parts"]!=8 or state["hair_vertices"]!=15326:
+                    raise RuntimeError("Missing fixed hero geometry")
                 last = state["frame"]
                 print("PASS",label,state,flush=True)
                 return state
@@ -86,7 +86,7 @@ def idle(s):
 
 
 def same(a,b):
-    for field in ["camera","look","world","licenses"]:
+    for field in ["camera","hero","world","licenses"]:
         check(a[field]==b[field],"retained "+field)
     check(math.dist(a["pos"],b["pos"])<.05 and idle(b),"stationary, no captured pointers")
 
@@ -101,7 +101,7 @@ def walk_turn(s,target):
     stopped = frame(target,idle,"rotated")
     shell("input","motionevent","UP",*stopped["walk"])
     check(moving["world"]==stopped["world"] and moving["camera"]==stopped["camera"] and
-          moving["look"]==stopped["look"] and math.dist(stopped["pos"],[0,0,0])>.15,
+          moving["hero"]==stopped["hero"] and math.dist(stopped["pos"],[0,0,0])>.15,
           "same scene, view and hero after movement")
     next_frame = frame(target,idle,"release")
     same(stopped,next_frame)

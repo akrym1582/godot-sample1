@@ -70,6 +70,7 @@ func run() -> void:
 	check(rig.get_bone_count()==17 and actor.binding.get_bind_count()==17,"17 bone shared skin")
 	actor.update_detail(2.7)
 	check(bindings_ok(),"weights, slots and binding targets")
+	check(actor.detailed.size()==8 and actor.get_node("Hair").mesh.surface_get_array_len(0)==15326,"fixed ponytail and outfit")
 	check(lapels_follow_chest(),"both lapels bound to chest")
 	var detailed := actor.get_node("Tunic").mesh as Mesh
 	actor.update_detail(5.4)
@@ -82,7 +83,7 @@ func run() -> void:
 	current_scene.change_distance(-200)
 	check(not actor.distant,"close zoom selects detailed geometry")
 	check(actor.get_node("Tunic").mesh==detailed,"restore detailed tunic")
-	current_scene.change_distance(168.75)
+	current_scene.change_distance(115.625)
 	var attachment := rig.get_node("HeadSocket") as BoneAttachment3D
 	check(attachment.bone_idx==rig.find_bone("Head") and attachment.has_node("Hat"),"hairpin socket")
 	check(actor.motion.playback.get_current_node()=="Idle" and actor.motion.tree.active,"animated idle")
@@ -100,6 +101,8 @@ func run() -> void:
 	var min_knee := PI
 	var max_knee := 0.0
 	var contact := 0
+	var planted := {}
+	var drift := [[],[]]
 	var foot := rig.find_bone("FootR")
 	var knee := rig.find_bone("KneeR")
 	var tail := rig.find_bone("Ponytail")
@@ -121,8 +124,23 @@ func run() -> void:
 			var y := minf((pose*Vector3(0,-.098,-.095)).y,(pose*Vector3(0,-.098,.189)).y)
 			if y<-.004 or not pose.is_finite():
 				grounded = false
+			# Track the world-space sole during consecutive planted frames.
+			# Exclude only the startup and the explicit walk/run cross-fade.
+			if t%60>=18 and absf(y)<.015 and absf(pose.basis.z.y)<.06:
+				var sole := actor.global_transform*(pose*Vector3(0,-.098,0))
+				if planted.has(leg):
+					drift[0 if t<60 else 1].append(absf(sole.x-planted[leg]))
+				planted[leg] = sole.x
+			else:
+				planted.erase(leg)
 			if absf(y)<.015:
 				contact += 1
+	for samples: Array in drift:
+		var total := 0.
+		for sample: float in samples:
+			total += sample
+		print("Planted foot frames ",samples.size()," mean mm ",total*1000/maxi(1,samples.size())," max m ",samples.max())
+		check(samples.size()>=8 and total/samples.size()<.004 and samples.max()<.03,"foot drift during stable gait")
 	check(grounded and contact>36,"sole clearance through gait blends")
 	check(max_knee-min_knee>1,"knee flexion")
 	check(actor.motion.flexion(tail)>idle_tail+.19 and actor.motion.flexion(train)>idle_train+.24,"hair and coat trail behind sprint")

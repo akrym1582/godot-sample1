@@ -1,7 +1,6 @@
 extends Node3D
 
 const Hero = preload("res://avatar/hero.gd")
-var featured := false
 const Portrait = preload("res://avatar/portrait.gd")
 const Outfit = preload("res://avatar/outfit.gd")
 const Motion = preload("res://avatar/motion.gd")
@@ -43,63 +42,40 @@ func _ready() -> void:
 	socket.bone_name = "Head"
 	hat.name = "Hat"
 	socket.add_child(hat)
-	wear(catalog.defaults())
+	var head := rig.find_bone("Head")
+	part("Body",Hero.hands(rig))
+	part("Face",Portrait.face(head))
+	part("Hair",Hero.mane(rig))
+	part("Tunic",Hero.jacket(rig))
+	part("Mantle",Outfit.mantle(rig))
+	part("Trousers",Hero.hakama(rig))
+	part("Boots",Hero.boots(rig))
+	assign_mesh(hat,Hero.comb(rig.get_bone_global_rest(head).origin))
 	motion.install(self,rig)
 
-const catalog = preload("res://wardrobe/catalog.tres")
 var hat := MeshInstance3D.new()
-var look := {}
-
-func wear(next: Dictionary) -> void:
-	var head := rig.find_bone("Head")
-	var skin := Color(next.Skin)
-	var body_changed: bool = look.get("Skin")!=next.Skin
-	if body_changed:
-		part("Body",Hero.hands(rig) if featured else Outfit.body(rig,skin))
-	if body_changed or look.get("Eyes")!=next.Eyes:
-		part("Face",Portrait.face(head,skin,Color(next.Eyes)))
-	if look.get("Hair")!=next.Hair or look.get("Hair dye")!=next["Hair dye"]:
-		part("Hair",Hero.mane(rig) if featured and next.Hair=="Ponytail" else Portrait.hair(head,rig.find_bone("Ponytail"),next.Hair,Color(next["Hair dye"])))
-	if look.get("Jacket")!=next.Jacket or look.get("Fabric")!=next.Fabric:
-		part("Tunic",Hero.jacket(rig) if featured and next.Jacket=="Haori" else Outfit.tunic(rig,next.Jacket,Color(next.Fabric)))
-		part("Mantle",Outfit.mantle(rig,next.Jacket,Color(next.Fabric)))
-	if look.get("Bottom")!=next.Bottom:
-		part("Trousers",Hero.hakama(rig) if featured and next.Bottom=="Hakama" else Outfit.trousers(rig,next.Bottom))
-	if look.get("Shoes")!=next.Shoes:
-		part("Boots",Hero.boots(rig) if featured and next.Shoes=="Laced" else Outfit.boots(rig,next.Shoes))
-	if look.get("Pin")!=next.Pin:
-		hat.visible = next.Pin!="None"
-		if hat.visible:
-			var origin := rig.get_bone_global_rest(head).origin
-			assign_mesh(hat,Hero.comb(origin) if featured and next.Pin=="Camellia" else Portrait.hat(origin,next.Pin))
-		else:
-			detailed.erase(hat)
-			hat.mesh = null
-	look = next.duplicate()
 
 func assign_mesh(instance: MeshInstance3D,mesh: Mesh) -> void:
 	detailed[instance] = mesh
 	instance.mesh = mesh.get_meta("distant") if distant else mesh
 
 func part(id: String,mesh: ArrayMesh) -> void:
-	if featured and id=="Hair":
+	if id=="Hair":
 		var silk := ShaderMaterial.new()
 		silk.shader = preload("res://avatar/lock.gdshader")
 		mesh.surface_set_material(0,silk)
-	elif id in ["Face","Hair","Tunic","Mantle","Trousers"]:
-		preload("res://avatar/weave.gd").apply(mesh,id if id in ["Hair","Face"] else "Fabric")
-		if featured and id=="Face":
+	elif id in ["Face","Tunic","Mantle","Trousers"]:
+		preload("res://avatar/weave.gd").apply(mesh,id if id=="Face" else "Fabric")
+		if id=="Face":
 			var skin := ShaderMaterial.new()
 			skin.shader = preload("res://avatar/skin.gdshader")
 			skin.set_shader_parameter("pores",mesh.surface_get_material(0).albedo_texture)
 			mesh.surface_set_material(0,skin)
-	var instance := get_node_or_null(id) as MeshInstance3D
-	if not instance:
-		instance = MeshInstance3D.new()
-		instance.name = id
-		instance.skin = binding
-		instance.skeleton = NodePath("../Rig")
-		add_child(instance)
+	var instance := MeshInstance3D.new()
+	instance.name = id
+	instance.skin = binding
+	instance.skeleton = NodePath("../Rig")
+	add_child(instance)
 	assign_mesh(instance,mesh)
 
 func update_detail(distance: float) -> void:

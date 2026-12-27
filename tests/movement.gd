@@ -39,7 +39,7 @@ func run() -> void:
 	check(body.velocity.length() > 7 and arm.rotation.y < -0.3,"dash and orbit")
 	touch(view+Vector2.RIGHT*150,true,2)
 	drag(view+Vector2.RIGHT*240,2)
-	check(arm.spring_length < 5,"pinch")
+	check(arm.spring_length < 4.55,"pinch")
 	touch(view,false,1)
 	touch(view,false,2)
 	touch(view,false,6)

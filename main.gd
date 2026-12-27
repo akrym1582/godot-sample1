@@ -7,10 +7,9 @@ var player := CharacterBody3D.new()
 var model := Traveler.new()
 var arm := SpringArm3D.new()
 var controls := preload("res://controls.gd").new()
-var distance := 5.4
+var distance := 4.55
 var moving := false
 var ui := preload("res://safe_frame.gd").new()
-var editor := preload("res://wardrobe/editor.gd").new()
 
 func _ready() -> void:
 	add_child(island)
@@ -24,7 +23,6 @@ func _ready() -> void:
 	hit.shape = shape
 	hit.position.y = 0.95
 	player.add_child(hit)
-	model.featured = not (OS.has_feature("editor") and "--wardrobe-test" in OS.get_cmdline_user_args())
 	player.add_child(model)
 	player.add_child(arm)
 	arm.position.y = 1.2
@@ -49,25 +47,9 @@ func _ready() -> void:
 	panel.visibility_changed.connect(func() -> void:
 		controls.clear()
 		controls.visible = not panel.visible)
-	ui.add_child(editor)
 	ui.reframed.connect(reset_contacts)
 	get_viewport().size_changed.connect(reset_contacts)
-	if OS.has_feature("editor") and "--wardrobe-test" in OS.get_cmdline_user_args():
-		editor.path = "user://test-wardrobe.json"
-		controls.allow_wardrobe = true
-		model.wear(Traveler.catalog.restore(editor.path))
-	controls.wardrobe_requested.connect(func() -> void:
-		controls.clear()
-		controls.hide()
-		island.hide()
-		model.hide()
-		editor.start(model))
-	editor.finished.connect(func() -> void:
-		island.show()
-		model.show()
-		controls.show())
 	if OS.has_feature("avd"):
-		print("IslandLife hero ",model.look.Hair)
 		RenderingServer.frame_post_draw.connect(probe)
 	home()
 	print("IslandLife ready")
@@ -78,7 +60,6 @@ func _ready() -> void:
 
 func reset_contacts() -> void:
 	controls.clear()
-	editor.layout()
 	update_zoom()
 
 func home() -> void:
@@ -87,7 +68,7 @@ func home() -> void:
 	player.velocity = Vector3.ZERO
 	model.rotation.y = PI
 	arm.rotation = Vector3(-0.125,0,0)
-	distance = 5.4
+	distance = 4.55
 	update_zoom()
 
 func rotate_view(delta: Vector2) -> void:
@@ -108,8 +89,6 @@ func _process(_delta: float) -> void:
 	model.update_detail(minf(arm.spring_length,arm.get_hit_length()))
 
 func _physics_process(delta: float) -> void:
-	if editor.visible:
-		return
 	var direction := Vector3(controls.stick.x,0,controls.stick.y).rotated(Vector3.UP,arm.rotation.y)
 	var speed := 8.0 if controls.dash_id >= 0 else 4.0
 	player.velocity.x = direction.x*speed
@@ -157,8 +136,9 @@ func probe() -> void:
 		"pos":[player.position.x,player.position.y,player.position.z],
 		"camera":[arm.rotation.x,arm.rotation.y,distance],"length":arm.spring_length,
 		"stick":hud.stick_id,"dash":hud.dash_id,"pins":hud.fingers.size(),
-		"moving":moving,"look":model.look,"world":island.get_instance_id(),
-		"licenses":ui.get_node("Notices").visible,"wardrobe":hud.allow_wardrobe
+		"moving":moving,"hero":model.get_instance_id(),"parts":model.detailed.size(),"world":island.get_instance_id(),
+		"hair_vertices":model.detailed[model.get_node("Hair") as MeshInstance3D].surface_get_array_len(0),
+		"licenses":ui.get_node("Notices").visible
 	}
 	for key in ["walk","jump","license","view"]:
 		var point: Vector2

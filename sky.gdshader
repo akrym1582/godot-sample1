@@ -7,5 +7,6 @@ void sky() {
 	vec2 uv = EYEDIR.xz/(y+.045)*vec2(.034,.026);
 	float cloud = texture(grain,uv).r*.68+texture(grain,uv*2.15).r*.32;
 	float mask = smoothstep(.54,.721,cloud)*smoothstep(.022,.14,y);
-	COLOR = mix(blue,vec3(.998,.98,.93),mask);
+	vec3 vapour = mix(vec3(.72,.79,.86),vec3(1.,.988,.95),smoothstep(.48,.72,cloud+.14*y));
+	COLOR = mix(blue,vapour,mask);
 }

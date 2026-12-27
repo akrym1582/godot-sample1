@@ -13,14 +13,18 @@ void vertex(){
 }
 void fragment(){
 	vec2 uv = vec2(world.x+world.z*.73,world.y+world.z*.48);
-	float grain1 = texture(grain,uv*.57).r;
-	float grain2 = texture(grain,uv*3.15).r;
 	if (foliage && UV.x>0.) {
 		vec4 leaf = texture(leaves,UV);
-		if (leaf.a<.42) {discard;}
-		ALBEDO = COLOR.rgb * (leaf.r*.93+.28);
+		if (leaf.a<.46) {discard;}
+		// Shade the undersides and the overlapping twig interiors. Cutout
+		// leaves need no blended pass or extra grain texture fetches.
+		float edge = smoothstep(.18,.55,length(UV-.5));
+		float light = clamp(.68+.14*edge+.22*(1.-UV.y)+.10*sin(world.x*.86+world.y),.58,1.1);
+		ALBEDO = COLOR.rgb * (leaf.r*.91+.33)*light + vec3(.04,.032,.005)*edge;
 		NORMAL = normalize((VIEW_MATRIX * vec4(0.,1.,0.,0.)).xyz);
 	} else {
+		float grain1 = texture(grain,uv*.57).r;
+		float grain2 = texture(grain,uv*3.15).r;
 		ALBEDO = COLOR.rgb * (1.0+.28*(grain1+grain2*.7-.85));
 	}
 }
