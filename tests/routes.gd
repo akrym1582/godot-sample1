@@ -45,6 +45,18 @@ func run() -> void:
 	await scene_changed
 	await frames(4)
 	var island := current_scene.island as Island
+	var equivalent := true
+	for z in range(-176,177,4):
+		for x in range(-176,177,4):
+			var p := Vector2(x,z)
+			var reference := minf(10,p.length()-5.)
+			for trail in island.ground.trails:
+				for j in range(1,trail.size()):
+					var closest := Geometry2D.get_closest_point_to_segment(p,trail[j-1],trail[j])
+					reference = minf(reference,p.distance_to(closest))
+			if not is_equal_approx(reference,island.ground.road(p)):
+				equivalent = false
+	check(equivalent,"trail bins match exhaustive distances across cell boundaries")
 	var first := island.layout.duplicate(true)
 	var manifest := FileAccess.open("res://build/layout.json",FileAccess.WRITE)
 	if manifest:

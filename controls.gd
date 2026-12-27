@@ -35,9 +35,23 @@ func _process(_delta: float) -> void:
 
 var stick := Vector2.ZERO
 var jump := false
+var jump_time := 0.
+var orbiting := false
+
 var stick_id := -1
 var dash_id := -1
 var fingers: Dictionary[int,Vector2] = {}
+
+# One tap may lead a landing by a few physics ticks. Never auto-repeat.
+func take_jump(delta: float, grounded: bool) -> bool:
+	if jump:
+		jump_time = .12
+		jump = false
+	if grounded and jump_time>0.:
+		jump_time = 0.
+		return true
+	jump_time = maxf(0.,jump_time-delta)
+	return false
 
 func center() -> Vector2:
 	return Vector2(124,size.y-118)
@@ -54,6 +68,8 @@ func clear() -> void:
 	dash_id = -1
 	stick = Vector2.ZERO
 	jump = false
+	jump_time = 0.
+	orbiting = false
 	fingers.clear()
 	queue_redraw()
 
@@ -79,6 +95,7 @@ func _input(event: InputEvent) -> void:
 				dash_id = -1
 			elif fingers.has(id):
 				fingers.erase(id)
+				orbiting = false
 			else:
 				return
 		elif p.distance_to(center()) <= 96 and stick_id < 0:
@@ -107,7 +124,15 @@ func _input(event: InputEvent) -> void:
 			move_stick(p)
 		elif fingers.has(id):
 			if fingers.size() == 1:
-				orbit.emit(p-fingers[id])
+				# Ignore tap jitter, but accumulate slow initial movement.
+				var offset := p-fingers[id]
+				if not orbiting:
+					if offset.length()<=4.:
+						get_viewport().set_input_as_handled()
+						return
+					offset -= offset.normalized()*4.
+					orbiting = true
+				orbit.emit(offset)
 			else:
 				var other: Vector2 = fingers.values()[1 if fingers.keys()[0] == id else 0]
 				zoom.emit(other.distance_to(fingers[id])-other.distance_to(p))
@@ -120,9 +145,8 @@ func _input(event: InputEvent) -> void:
 	queue_redraw()
 
 func move_stick(p: Vector2) -> void:
-	stick = ((p-center())/64).limit_length()
-	if stick.length() < 0.12:
-		stick = Vector2.ZERO
+	var offset := p-center()
+	stick = offset.normalized()*clampf((offset.length()-8.)/56.,0.,1.)
 
 func disc(p: Vector2, r: float, color: Color, caption: String = "") -> void:
 	draw_circle(p+Vector2(0,4),r,Color("173f5044"),true,-1,true)
@@ -132,18 +156,26 @@ func disc(p: Vector2, r: float, color: Color, caption: String = "") -> void:
 		draw_string(ThemeDB.fallback_font,p+Vector2(-r,7),caption,HORIZONTAL_ALIGNMENT_CENTER,2*r,21)
 
 func _draw() -> void:
-	disc(center(),78,Color("15586670"))
+	disc(center(),78,Color("11334178"))
+	var ticks := PackedVector2Array()
+	for i in 4:
+		var axis := Vector2.UP.rotated(i*PI*.5)
+		var edge := center()+axis*57.
+		var wing := axis.orthogonal()*8.
+		var tip := edge+axis*7.
+		ticks.append_array(PackedVector2Array([edge-wing,tip,tip,edge+wing]))
+	draw_multiline(ticks,Color("fff8dad9"),3.,true)
 	disc(center()+stick*52,32,Color("fff4c9"))
-	disc(jump_center(),53,Color("da6245"),"Jump")
-	disc(dash_center(),45,Color("bd7826") if dash_id >= 0 else Color("106765"),"Dash")
+	disc(jump_center(),53,Color("a9472bed"),"Jump")
+	disc(dash_center(),45,Color("bd7826") if dash_id >= 0 else Color("145159db"),"Dash")
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color("126261")
+	style.bg_color = Color("145159df")
 	style.set_corner_radius_all(22)
-	style.set_border_width_all(2)
-	style.border_color = Color("fff8da")
+	style.set_border_width_all(1)
+	style.border_color = Color("fff8dac0")
 	draw_style_box(style,Rect2(size.x-182,24,150,52))
 	draw_string(ThemeDB.fallback_font,Vector2(size.x-182,57),"To plaza",HORIZONTAL_ALIGNMENT_CENTER,150,18)
-	style.bg_color = Color("29445a")
+	style.bg_color = Color("172f42d9")
 	draw_style_box(style,Rect2(size.x-348,24,150,52))
 	draw_string(ThemeDB.fallback_font,Vector2(size.x-348,57),("Detail: Low" if eco else "Detail: High"),HORIZONTAL_ALIGNMENT_CENTER,150,18)
 

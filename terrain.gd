@@ -5,6 +5,9 @@ const STEP := 2
 const HALF := 88
 const SIDE := HALF*2+1
 var trails: Array[PackedVector2Array] = []
+# A trail can only affect road() within its 10 m distance cap.
+const BIN := 16.
+var segments: Dictionary[Vector2i,PackedVector2Array] = {}
 var heights := PackedFloat32Array()
 var grain: ImageTexture
 
@@ -17,6 +20,19 @@ func _init(island: Node3D) -> void:
 	for m: Marker3D in island.get_node("Homes").get_children():
 		var x := m.position.x
 		trails.append(PackedVector2Array([Vector2(x,0),Vector2(x,m.position.z)]))
+	for trail in trails:
+		for i in range(1,trail.size()):
+			var a := trail[i-1]
+			var b := trail[i]
+			var lo := ((a.min(b)-Vector2.ONE*10.)/BIN).floor()
+			var hi := ((a.max(b)+Vector2.ONE*10.)/BIN).floor()
+			for z in range(int(lo.y),int(hi.y)+1):
+				for x in range(int(lo.x),int(hi.x)+1):
+					var cell := Vector2i(x,z)
+					if not segments.has(cell):
+						segments[cell] = PackedVector2Array()
+					segments[cell].append(a)
+					segments[cell].append(b)
 	var noise := FastNoiseLite.new()
 	noise.seed = 951
 	noise.frequency = 0.083
@@ -32,9 +48,11 @@ func shore(p: Vector2) -> float:
 
 func road(p: Vector2) -> float:
 	var d := minf(10,p.length()-5.0)
-	for trail in trails:
-		for i in range(1,trail.size()):
-			d = minf(d,p.distance_to(Geometry2D.get_closest_point_to_segment(p,trail[i-1],trail[i])))
+	var cell := Vector2i((p/BIN).floor())
+	if segments.has(cell):
+		var pairs := segments[cell]
+		for i in range(0,pairs.size(),2):
+			d = minf(d,p.distance_to(Geometry2D.get_closest_point_to_segment(p,pairs[i],pairs[i+1])))
 	return d
 
 func elevation(p: Vector2, inland: float) -> float:
@@ -62,9 +80,12 @@ func sample(p: Vector2) -> float:
 	return heights[i+SIDE+1]*(f.x+f.y-1)+b*(1-f.y)+c*(1-f.x)
 
 func build(parent: Node3D) -> void:
-	var land := SurfaceTool.new()
+	var points := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var colors := PackedColorArray()
+	var coords := PackedVector2Array()
+	var collision_faces := PackedVector3Array()
 	var sea := SurfaceTool.new()
-	land.begin(Mesh.PRIMITIVE_TRIANGLES)
 	sea.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var homes: Array[Vector2] = []
 	for cottage: Marker3D in parent.get_node("Homes").get_children():
@@ -82,9 +103,9 @@ func build(parent: Node3D) -> void:
 					shade = minf(shade,.64+.36*smoothstep(0,2.9,d))
 				var grove := Vector2(absf(p.x)-4.,p.y+4.).length()
 				shade *= .67+.33*smoothstep(.3,3.2,grove)
-			land.set_color(Color(shade,shade,shade))
-			land.set_uv(Vector2(road(p),inland))
-			land.add_vertex(Vector3(p.x,h,p.y))
+			colors.append(Color(shade,shade,shade))
+			coords.append(Vector2(road(p),inland))
+			points.append(Vector3(p.x,h,p.y))
 			if x%2!=0 or z%2!=0:
 				continue
 			sea.set_uv(Vector2(0,inland))
@@ -94,32 +115,35 @@ func build(parent: Node3D) -> void:
 		for x in SIDE-1:
 			var a := z*SIDE+x
 			for idx in [a,a+1,a+SIDE,a+1,a+SIDE+1,a+SIDE]:
-				land.add_index(idx)
+				collision_faces.append(points[idx])
 			# Water is unlit and low amplitude. Keep a 4 m grid with a
 			# conservative shore overlap, independent of the collision grid.
 			if x%2==0 and z%2==0 and heights[a+SIDE+1]<SEA+1.0:
 				var b := (z>>1)*(HALF+1)+(x>>1)
 				for idx in [b,b+1,b+HALF+1,b+1,b+HALF+2,b+HALF+1]:
 					sea.add_index(idx)
-	land.generate_normals()
-	var full := land.commit()
+	# Central differences sample the same height grid across patch seams.
+	for i in heights.size():
+		var left := i-1 if i%SIDE>0 else i
+		var right := i+1 if i%SIDE<SIDE-1 else i
+		var up := i-SIDE if i>=SIDE else i
+		var down := i+SIDE if i+SIDE<heights.size() else i
+		var dx := (heights[left]-heights[right])/((right-left)*STEP)
+		var dz := (heights[up]-heights[down])*SIDE/((down-up)*STEP)
+		normals.append(Vector3(dx,1,dz).normalized())
 	var floor_body := StaticBody3D.new()
 	var collision := CollisionShape3D.new()
-	collision.shape = full.create_trimesh_shape()
+	var surface_shape := ConcavePolygonShape3D.new()
+	surface_shape.set_faces(collision_faces)
+	collision.shape = surface_shape
 	floor_body.add_child(collision)
 	parent.add_child(floor_body)
 	# Split only visual geometry. Shared borders take normals from the
 	# complete grid, including the one-cell overlap at patch boundaries.
-	var arrays := full.surface_get_arrays(0)
 	var material := ShaderMaterial.new()
 	material.shader = preload("res://coast.gdshader")
 	material.set_shader_parameter("grain",grain)
 	const PATCH := 44
-	var indices := PackedInt32Array()
-	for z in PATCH:
-		for x in PATCH:
-			var a := z*(PATCH+1)+x
-			indices.append_array(PackedInt32Array([a,a+1,a+PATCH+1,a+1,a+PATCH+2,a+PATCH+1]))
 	for row in range(0,SIDE-1,PATCH):
 		for col in range(0,SIDE-1,PATCH):
 			var pos := PackedVector3Array()
@@ -129,10 +153,23 @@ func build(parent: Node3D) -> void:
 			for z in range(row,row+PATCH+1):
 				var start := z*SIDE+col
 				var end := start+PATCH+1
-				pos.append_array(arrays[Mesh.ARRAY_VERTEX].slice(start,end))
-				norm.append_array(arrays[Mesh.ARRAY_NORMAL].slice(start,end))
-				shades.append_array(arrays[Mesh.ARRAY_COLOR].slice(start,end))
-				tex.append_array(arrays[Mesh.ARRAY_TEX_UV].slice(start,end))
+				pos.append_array(points.slice(start,end))
+				norm.append_array(normals.slice(start,end))
+				shades.append_array(colors.slice(start,end))
+				tex.append_array(coords.slice(start,end))
+			# Keep collision intact under the sea. Only omit fully submerged
+			# visuals well below the lowest animated water level.
+			var indices := PackedInt32Array()
+			for z in PATCH:
+				for x in PATCH:
+					var a := z*(PATCH+1)+x
+					var b := a+PATCH+1
+					if maxf(maxf(pos[a].y,pos[a+1].y),maxf(pos[b].y,pos[b+1].y))<SEA-.5:
+						continue
+					for idx in [a,a+1,b,a+1,b+1,b]:
+						indices.append(idx)
+			if indices.is_empty():
+				continue
 			var part := []
 			part.resize(Mesh.ARRAY_MAX)
 			part[Mesh.ARRAY_COLOR] = shades
@@ -147,6 +184,7 @@ func build(parent: Node3D) -> void:
 			tile.material_override = material
 			tile.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			parent.add_child(tile)
+	headlands(parent)
 	surface(parent,sea,preload("res://tide.gdshader")).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 func surface(parent: Node3D, st: SurfaceTool, shader: Shader) -> MeshInstance3D:
@@ -158,3 +196,40 @@ func surface(parent: Node3D, st: SurfaceTool, shader: Shader) -> MeshInstance3D:
 	mesh.material_override = mat
 	parent.add_child(mesh)
 	return mesh
+
+# Two broken ridgelines beyond the playable shore. The lower edge is
+# submerged so even from the lookout their bases meet the water plane.
+func headlands(parent: Node3D) -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var noise := FastNoiseLite.new()
+	noise.seed = 774
+	noise.frequency = .014
+	noise.fractal_octaves = 4
+	var index := 0
+	for layer in 2:
+		var radius := 960.-layer*285.
+		for i in 768:
+			var theta := TAU*i/768.
+			var dir := Vector2(sin(theta),cos(theta))
+			var group := sin(4.*theta+1.35)+.68*cos(theta*9.+.36)+.4*sin(theta*15.)
+			var height := (group-.06-layer*.46)*.028+noise.get_noise_2dv(dir*radius)*.028
+			var p := Vector3(dir.x*radius,SEA,dir.y*radius)
+			st.set_color(Color("afcbd6"))
+			st.add_vertex(p+Vector3.DOWN*4.)
+			st.set_color(Color("a3bfce") if layer==0 else Color("89adbc"))
+			st.add_vertex(p+Vector3.UP*maxf(-3.,height*radius))
+			var next := layer*1536+2*((i+1)%768)
+			for k in [index,index+1,next,next,index+1,next+1]:
+				st.add_index(k)
+			index += 2
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.vertex_color_use_as_albedo = true
+	mat.disable_fog = true
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var ridges := MeshInstance3D.new()
+	ridges.mesh = st.commit()
+	ridges.material_override = mat
+	ridges.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(ridges)

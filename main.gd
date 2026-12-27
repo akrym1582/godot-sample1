@@ -93,12 +93,11 @@ func _physics_process(delta: float) -> void:
 	var speed := 8.0 if controls.dash_id >= 0 else 4.0
 	player.velocity.x = direction.x*speed
 	player.velocity.z = direction.z*speed
-	if controls.jump and player.is_on_floor():
+	if controls.take_jump(delta,player.is_on_floor()):
 		player.velocity.y = 7
 		print("IslandLife jump")
 	else:
 		player.velocity.y -= 19*delta
-	controls.jump = false
 	var before := player.position
 	player.move_and_slide()
 	if not island.navigable(player.position):

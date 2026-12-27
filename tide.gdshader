@@ -9,21 +9,27 @@ void vertex() {
 }
 
 void fragment(){
-	float wave = texture(grain,world*vec2(.021,.062)+vec2(TIME*.009,-TIME*.014)).r;
-	float ripple = texture(grain,world*vec2(.074,.4)+vec2(TIME*.017,TIME*.03)).r;
-	float d = -UV.y + (wave-.5)*2.6 + .36*sin(TIME*1.5);
-	vec3 water = mix(vec3(.46,.78,.72),vec3(.08,.485,.54),smoothstep(0.,12.,d));
-	water = mix(water,vec3(.075,.28,.43),smoothstep(8.,52.,d));
-	float froth = (1.-smoothstep(.1,.68,abs(d-.65)))*smoothstep(.25,.58,ripple);
-	float sun = smoothstep(.67,.8,ripple+.14*(wave-.5));
-	float crest = 1.-smoothstep(.03,.22,abs(d-2.2-.49*wave+.28*sin(TIME*1.21+world.x*.28)));
-	float horizon = smoothstep(55.,340.,length(VERTEX));
-	float distant = smoothstep(12.,68.,d);
-	float swell = sin(.71*world.y+.36*world.x+wave*5.+TIME*.79);
-	water += vec3(.037,.061,.066)*swell*(1.-distant);
-	water += vec3(.12,.14,.1)*smoothstep(.64,.8,wave)*smoothstep(.52,.71,ripple);
-	water += vec3(.37,.44,.46)*crest*smoothstep(.39,.69,ripple);
-	water = mix(water,vec3(.27,.57,.69),distant*.4);
-	water = mix(water,vec3(.66,.785,.828),horizon*.9);
-	ALBEDO = water + vec3(.36,.33,.31)*(wave*.46+ripple*.27-.35)+vec3(.55)*(froth+sun*.58);
+	// Cross currents at different scales. Reduce high frequencies with
+	// distance before mip filtering can turn regular waves into stripes.
+	float range = length(VERTEX);
+	float wind = texture(grain,world*vec2(.012,.026)+vec2(TIME*.005,-TIME*.009)).r;
+	vec2 skew = vec2(world.x+.41*world.y,world.y-.17*world.x);
+	float wave = texture(grain,skew*vec2(.026,.093)+vec2(.013,-.023)*TIME).r;
+	float ripple = texture(grain,world*vec2(.067,.323)+vec2(-.018,.037)*TIME).r;
+	float d = -UV.y + (wind-.5)*3.8 + .4*sin(TIME*1.5+wave*3.);
+	float close = 1.-smoothstep(15.,94.,range);
+	float shelf = d+10.*(wind-.5);
+	vec3 water = mix(vec3(.43,.78,.72),vec3(.06,.52,.57),smoothstep(-1.,13.,shelf));
+	water = mix(water,vec3(.075,.317,.47),smoothstep(9.,43.,shelf));
+	float foam = (1.-smoothstep(.04,.85,abs(d-.51)))*smoothstep(.23,.61,ripple);
+	float crest = 1.-smoothstep(.02,.36,abs(d-2.6+.54*sin(TIME*1.21+world.x*.28)+.7*wave));
+	float sparkle = smoothstep(.66,.81,ripple+.41*(wave-.5));
+	water += vec3(.11,.185,.186)*(wind-.5);
+	water += vec3(.33,.37,.37)*(wave-.5)*(.32+.68*close);
+	water += vec3(.66,.69,.68)*(foam+.54*crest*smoothstep(.34,.7,ripple)+.49*sparkle)*close;
+	// The wooden jetty occupies x +/-1.8, z 130..160.
+	vec2 pier = abs(world-vec2(.37+wave*.49,145.))-vec2(1.74,15.);
+	water *= 1.-.36*(1.-smoothstep(-.3,1.,max(pier.x,pier.y)));
+	float haze = smoothstep(43.,290.,range);
+	ALBEDO = mix(water,vec3(.64,.776,.84),haze*.91);
 }
