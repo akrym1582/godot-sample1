@@ -1,0 +1,72 @@
+extends "res://tests/movement.gd"
+
+var hud: Control
+
+func at(p: Vector2) -> Vector2:
+	return hud.get_global_transform_with_canvas()*p
+
+func run() -> void:
+	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
+	await scene_changed
+	await frames(8)
+	hud = current_scene.controls
+	var ui := current_scene.ui as Control
+	var actor := current_scene.player as CharacterBody3D
+	var camera := current_scene.arm as SpringArm3D
+	var notices := ui.get_node("Notices") as Control
+	var initial: Dictionary = current_scene.model.look.duplicate()
+	check(not hud.allow_wardrobe and initial.Hair=="Ponytail","fixed hero")
+	var desktop := DisplayServer.get_name()!="headless"
+	for screen: Vector2i in [Vector2i(960,540),Vector2i(540,960),Vector2i(440,960),Vector2i(1050,500),Vector2i(820,720)]:
+		if desktop:
+			root.size = screen
+			await frames(6)
+			check(root.size==screen,"window size "+str(screen))
+			check(await capture("game-%dx%d"%[screen.x,screen.y]),"gameplay")
+		var area := root.get_visible_rect() if desktop else Rect2(Vector2.ZERO,screen)
+		var inset := Vector2(45,86) if screen.x<screen.y else Vector2(94,17)
+		var safe := Rect2(inset,area.size-inset-Vector2(21,41))
+		ui.place(safe)
+		await frames(2)
+		var bounds := Rect2(at(Vector2.ZERO),at(hud.size)-at(Vector2.ZERO))
+		check(bounds.is_equal_approx(safe),"asymmetric cutout bounds")
+		var was := actor.position
+		var stick := at(hud.center()+Vector2.UP*55)
+		var view := at(hud.size*Vector2(.62,.39))
+		touch(stick,true,1)
+		touch(at(hud.dash_center()),true,2)
+		touch(view,true,3)
+		drag(view+Vector2(25,10),3)
+		touch(view+Vector2(86,10),true,4)
+		drag(view+Vector2(120,10),4)
+		await frames(4)
+		check(hud.stick_id==1 and hud.dash_id==2 and hud.fingers.size()==2 and actor.position.distance_to(was)>.2,"four contacts")
+		var angle := camera.rotation
+		var distance: float = current_scene.distance
+		ui.place(area)
+		for id in range(1,5):
+			drag(Vector2(8,9),id)
+			touch(Vector2(8,9),false,id)
+		await frames(2)
+		var stopped := actor.position
+		await frames(4)
+		check(hud.stick_id==-1 and hud.dash_id==-1 and hud.fingers.is_empty() and not hud.jump,"all captures released")
+		check(actor.position.distance_to(stopped)<.01 and stopped.length()>.1,"position retained")
+		check(camera.rotation==angle and distance==current_scene.distance and current_scene.model.look==initial,"view and hero retained")
+		ui.place(safe)
+		touch(at(Vector2(100,50)),true)
+		touch(at(Vector2(100,50)),false)
+		await frames(3)
+		check(notices.visible,"open licenses in safe rect")
+		ui.place(area)
+		await frames(2)
+		check(notices.visible and notices.size.is_equal_approx(ui.size),"notice panel reflows")
+		if desktop and screen.x in [960,540]:
+			check(await capture("notice-%d"%screen.x),"notices")
+		touch(at(Vector2(100,50)),true)
+		touch(at(Vector2(100,50)),false)
+		await frames(2)
+		check(not notices.visible,"close licenses after reflow")
+		current_scene.home()
+		await frames(4)
+	quit(1 if failed else 0)
