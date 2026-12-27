@@ -47,7 +47,7 @@ static func mane(rig: Skeleton3D) -> ArrayMesh:
 	m.hair_uv = true
 	var head := rig.find_bone("Head")
 	m.bind(head)
-	m.loft([[1.664,.081,.09,-.006],[1.684,.086,.099,-.006],[1.711,.087,.098,-.008],
+	m.loft([[1.68,.081,.082,-.006],[1.694,.086,.093,-.006],[1.711,.087,.098,-.008],
 		[1.735,.079,.094,-.012],[1.751,.065,.085,-.017],[1.762,.045,.062,-.021],
 		[1.77,.009,.023,-.023]],HAIR,32)
 	m.oval(Vector3(0,1.665,-.045),Vector3(.091,.106,.094),HAIR,0,22)
@@ -66,7 +66,7 @@ static func mane(rig: Skeleton3D) -> ArrayMesh:
 		for i in 8:
 			var t := i/7.0
 			var x := side*(.068+.019*t)
-			var path := [Vector3(-.022,1.714+.03*t,.075),
+			var path := [Vector3(-.022,1.707+.03*t,.078),
 				Vector3(x*.85,1.704+.046*t,.119-.044*t),
 				Vector3(x*1.27,1.645-.012*t,.047),
 				Vector3(x*.88,1.582+.006*i,.038+.029*t)]
@@ -104,8 +104,8 @@ static func mane(rig: Skeleton3D) -> ArrayMesh:
 	# Asymmetric, broken fringe leaves both eyes visible.
 	for i in 7:
 		var x := -.061+.017*i
-		m.sweep([Vector3(-.018,1.74,.066),Vector3(x-.024,1.725,.119),Vector3(x-.004,1.668,.091),
-			Vector3(x+.019+.011*sin(i),1.66-.019*sin(i*.84),.087)],.007+.0025*cos(4*i),.003,HAIR.lightened(.023*(i%4)),.01,12,Vector3.BACK,i%2==1)
+		m.sweep([Vector3(-.018,1.74,.066),Vector3(x-.021,1.713,.116),Vector3(x-.003,1.681,.095),
+			Vector3(x+.019+.011*sin(i),1.665-.022*sin(i*.84),.087)],.009+.003*cos(4*i),.003,HAIR.lightened(.023*(i%4)),.01,12,Vector3.BACK,i%2==1)
 	# Fine crossing strands break up the hard boundary of the fringe.
 	for i in 18:
 		var x := -.065+.0068*i

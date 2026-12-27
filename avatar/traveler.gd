@@ -12,31 +12,44 @@ var motion := Motion.new()
 var skin := ShaderMaterial.new()
 var elapsed := 0.
 
+var face: MeshInstance3D
+
+# Small variations in the inter-blink interval and recovery duration.
 static func eyelid(t: float) -> float:
-	var phase := fposmod(t,7.1)
-	for onset: float in [1.74,5.83]:
+	var phase := fposmod(t,27.43)
+	for onset: float in [1.74,5.83,6.19,10.74,13.66,19.15,22.69,26.05]:
 		var dt := phase-onset
-		if dt>=0. and dt<.22:
-			return smoothstep(0.,.081,dt)*(1.-smoothstep(.101,.22,dt))
+		if dt>=0. and dt<.245:
+			var end := .218+.022*sin(onset*2.7)
+			return smoothstep(0.,.077,dt)*(1.-smoothstep(.099,end,dt))
 	return 0.
 
 static func glance(t: float) -> Vector2:
-	var p := fposmod(t,9.4)
-	var a := smoothstep(.68,.81,p)-smoothstep(2.23,2.39,p)
-	var b := smoothstep(3.51,3.61,p)-smoothstep(5.34,5.47,p)
-	var c := smoothstep(6.35,6.53,p)-smoothstep(8.41,8.55,p)
-	return Vector2(-.122*a+.094*b-.046*c,-.042*a+.024*b-.064*c)
+	var p := fposmod(t,25.7)
+	const times := [0.,.76,2.19,3.54,5.46,6.28,8.37,10.09,12.42,13.58,16.84,19.23,21.94,23.89]
+	const targets := [Vector2.ZERO,Vector2(-.11,-.04),Vector2(-.016,.012),Vector2(.099,.021),
+		Vector2(.052,-.062),Vector2(-.044,-.053),Vector2.ZERO,Vector2(.053,.035),
+		Vector2(.021,.009),Vector2(-.088,-.038),Vector2(.013,-.02),Vector2(.078,.017),
+		Vector2(-.02,.014),Vector2.ZERO]
+	for i in range(times.size()-1,0,-1):
+		if p>=times[i]:
+			var span := .144+.023*sin(times[i])
+			return targets[i-1].lerp(targets[i],smoothstep(times[i],times[i]+span,p))
+	return Vector2.ZERO
 
 func _process(delta: float) -> void:
 	elapsed += delta
 	if distant:
 		return
 	var axes := rig.get_bone_global_pose(rig.find_bone("Head")).basis
+	var closure := eyelid(elapsed)
+	var mood := .49*sin(elapsed*1.19)+.27*sin(elapsed*.62)+.16*sin(elapsed*2.15)
+	face.set_blend_shape_value(0,closure)
+	face.set_blend_shape_value(1,maxf(0.,mood)*(1.-closure))
 	skin.set_shader_parameter("up_axis",axes.y)
-	skin.set_shader_parameter("forward_axis",axes.z)
-	skin.set_shader_parameter("blink",eyelid(elapsed))
+	skin.set_shader_parameter("blink",closure)
 	skin.set_shader_parameter("gaze",glance(elapsed))
-	skin.set_shader_parameter("expression",.37*sin(elapsed*1.6)+.29*sin(elapsed*2.24))
+	skin.set_shader_parameter("expression",mood)
 
 func bone(id: String,parent: String,origin: Vector3) -> void:
 	var index := rig.add_bone(id)
@@ -73,6 +86,7 @@ func _ready() -> void:
 	var head := rig.find_bone("Head")
 	part("Body",Hero.hands(rig))
 	part("Face",Portrait.face(head))
+	face = get_node("Face")
 	part("Hair",Hero.mane(rig))
 	part("Tunic",Hero.jacket(rig))
 	part("Mantle",Outfit.mantle(rig))
@@ -93,6 +107,7 @@ func part(id: String,mesh: ArrayMesh) -> void:
 		silk.shader = preload("res://avatar/lock.gdshader")
 		silk.set_shader_parameter("fiber",preload("res://avatar/fiber.png"))
 		mesh.surface_set_material(0,silk)
+		preload("res://avatar/wisps.gd").new().attach(mesh,rig.find_bone("Head"))
 	elif id=="Face":
 		# The distant head uses the vertex palette shared with the GLB.
 		# No facial texture reads or animated shader uniforms at that LOD.
