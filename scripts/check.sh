@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+set -euo pipefail
+mkdir -p build
+touch build/.gdignore
+exec > >(tee build/tests.log) 2>&1
+godot --version | grep '^4\.8\.stable\.official\.6b1d9928d'
+run() {
+  timeout 120 godot --headless --path . "$@" 2>&1 | tee build/last.log
+  ! grep -Eq '(SCRIPT ERROR|^ERROR:)' build/last.log || exit 1
+}
+run --import
+run --quit-after 5
+run --script res://tests/write_notices.gd
+run --script res://tests/run_tests.gd
+run --script res://tests/smoke_test.gd
+if [[ ${1:-} == apk ]]; then
+  apk="$PWD/build/IslandLife.apk"
+  run --export-debug Android "$apk"
+  test -s "$apk"
+  unzip -p "$apk" assets/GodotNotices.txt | cmp - GodotNotices.txt
+  unzip -p "$apk" assets/notices.gdc > build/notices.gdc
+  test -s build/notices.gdc
+  echo "PASS packaged notices and UI script"
+  "$ANDROID_HOME/build-tools/36.1.0/apksigner" verify --verbose "$apk"
+  test "$(unzip -Z1 "$apk" | awk -F/ '/^lib\/.*\.so$/{print $2}' | sort -u)" = arm64-v8a
+  git rev-parse HEAD > build/commit.txt
+  (cd build && sha256sum IslandLife.apk | tee SHA256SUMS && sha256sum -c SHA256SUMS)
+fi
