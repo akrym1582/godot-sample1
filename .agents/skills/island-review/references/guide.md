@@ -1,0 +1,28 @@
+# 再現と比較
+
+Blender 4.3.2、標準Python、同梱glTF入出力を使用。外部モデル生成サービスは不要。リポジトリ直下で実行する。各Skillの scripts は共通の study.py から呼ぶ。個別の部品ファイルだけを実行してもシーンは生成されない。
+
+## 新規原型
+```sh
+blender -b --factory-startup --python-exit-code 1 -P .agents/skills/island-review/scripts/study.py -- --out build/look01 --outfit haori --views --pair Andon,Kimono --pair Haori,Obi
+blender -b --factory-startup --python-exit-code 1 -P .agents/skills/island-review/scripts/study.py -- --source build/look01/study.glb --out build/round01 --views --focus Head
+```
+初回は study.blend、study.glb、report.json を作る。--source は glTF/GLB を新規プロセスに読み込んで検査し、モデルは書き戻さない。空でない出力先は拒否。--views は CPU Cycles で front、quarter、side、back と、Head または --focus 指定メッシュの近景3枚をPNG保存。対象中心は境界箱から計算するので絶対寸法は JSON で比較する。正面は −Y 側から撮る。外部ファイルの前向きが違う時は画像の方位を読み替える。
+
+## IslandLife の既存アバター
+ゲーム側の確認を依頼された場合のみ、READMEの開発環境でインポート後に行う。既存の build/Traveler.glb が必要なら別名へ退避してから再出力する。
+```sh
+mkdir -p build
+godot --headless --script tests/model_export.gd
+blender -b --factory-startup --python-exit-code 1 -P .agents/skills/island-review/scripts/study.py -- --source build/Traveler.glb --out build/traveler01 --min-bones 17 --views
+```
+bones の該当リグが正確に17本か確認。--min-bones は最大骨数の下限だけを検査する。actions の名前と実際に再生中のクリップは別。--frame 12 は読み込み時に有効なトラックだけを評価する。ポーズが変化したか画像で確認。ゲームの瞬きや髪の光沢は tests/character_views.gd の実行画面で比較。scripts/sculpt.py は手、scripts/tailor.py は上衣の再生成用で既存ファイルを書き換えるため、検査だけなら実行しない。
+
+## 数値と目視の使い分け
+- meshes のキーをそのまま --focus または --pair 名前1,名前2 に渡す。空白を含む時は引用符で囲む。複数組は --pair を繰り返す。評価済みワールド座標で面同士の交差候補を数え、先頭12組の面番号を保存。番号はモディファイア適用後のもの。完全な内包、布の表裏、自己交差、面間の余裕、他フレームは判定しない。
+- triangles は全メッシュの三角形換算合計。tiny_faces はローカル面積が 1e-12 未満の面数。重なった別物体や未接続の境界は含まない。bounds の上下端、寸法、左右対称性と併読する。布の接合部は交差しても見えない場合がある。
+- 結果には「条件と視点／観察した差／変更した値／再検査の結果／残る制約」を残す。4サンプルの確認画像はノイズを含む。顔の好みや布の時代考証は数値だけで合格にしない。
+
+## 動作確認
+`python .agents/skills/island-review/scripts/smoke.py` で一時ディレクトリに4種を作り、主要部品、指定ペア、GLB再読込、範囲外入力を検査する。BlenderがPATHにない場合は第一引数に実行ファイルを指定。
+[Blender コマンドライン](https://docs.blender.org/manual/en/4.3/advanced/command_line/arguments.html)・[BVHTree](https://docs.blender.org/api/4.3/mathutils.bvhtree.html)・[Godot 3Dシーン取込](https://docs.godotengine.org/en/stable/tutorials/assets_pipeline/importing_3d_scenes/index.html)

@@ -1,0 +1,4 @@
+interface:
+  display_name: "IslandLife · 全身レビュー"
+  short_description: "IslandLife の全身レビューを Blender で試作・検証する"
+  default_prompt: "$island-review で浴衣姿を生成し、GLB再読込と複数視点で検証してください。"
