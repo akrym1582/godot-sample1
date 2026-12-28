@@ -26,3 +26,27 @@ bones の該当リグが正確に17本か確認。--min-bones は最大骨数の
 ## 動作確認
 `python .agents/skills/island-review/scripts/smoke.py` で一時ディレクトリに4種を作り、主要部品、指定ペア、GLB再読込、範囲外入力を検査する。BlenderがPATHにない場合は第一引数に実行ファイルを指定。
 [Blender コマンドライン](https://docs.blender.org/manual/en/4.3/advanced/command_line/arguments.html)・[BVHTree](https://docs.blender.org/api/4.3/mathutils.bvhtree.html)・[Godot 3Dシーン取込](https://docs.godotengine.org/en/stable/tutorials/assets_pipeline/importing_3d_scenes/index.html)
+
+## 設定画・前回版と重ねる
+正投影、同じ姿勢、同じ衣装で比較する。先に輪郭と大きな陰影を見て、最後に色と小物を戻す。--clay は単色、--transparent は背景透過。どちらも --views と併用し、保存済みのモデルには適用されない。新規試作での例を示す。
+
+```sh
+blender -b --factory-startup --python-exit-code 1 -P .agents/skills/island-review/scripts/study.py -- --out build/form01 --views --clay --transparent
+python .agents/skills/island-review/scripts/compose_review.py --ref reference/front.png --render build/form01/front.png --out build/form01/compare.png --measure --gameplay-px 128
+```
+
+比較だけ外部Pythonの Pillow が必要。ref は手元の設定画に差し替える。背景透明が望ましく、不透明の場合は四隅の平均色との差で切り抜くので背景が複雑なら使わない。render 側は透過必須。PNG と同名の JSON が出る。IoU は外接枠の高さと中心を揃えた輪郭の共通面積÷和集合。band_width_diff は頭から足まで10区間の中央で測る全高比幅の差（出力−基準）。例として +0.03 はその位置が身長の3%分広い。袖が手や腰を隠せば胴の幅は測れない。実寸は bounds で別に検証。128px は仮の表示高。目、指、髪の房、帯の色境界がゲーム画面で読めるか確認する。IoU に一律の合格点は設けない。
+
+## 面構成とフレーム別の検査
+topology の islands は辺でつながる頂点群、open_edges は片側だけに面のある辺、wire_edges は面のない辺、crowded_edges は3面以上が共有する辺、flipped_neighbors は隣接面の向きが不整合な辺、high_valence は6本以上の辺が集まる頂点の数。評価済み形状での集計。服の開口や別パーツの目には意図した境界がある。GLBではUVや法線の分割と三角化が入るので編集前の四角面率を推測しない。
+
+```sh
+blender -b --factory-startup --python-exit-code 1 -P .agents/skills/island-review/scripts/study.py -- --source build/Traveler.glb --out build/poses01 --frames 1 6 12 --min-bones 17
+```
+
+各 frame_XXXX/report.json から正確なメッシュ名を取り、別出力先で --pair と --views を加える。区間は有効な動作に合わせる。静止モデルや未選択のアクションで同じ形を繰り返した時は「動作未確認」とする。最大交差フレームとその前後の画像を開く。
+
+## 参考にした実装と配布条件
+- [Blender Expert Skills](https://github.com/edemaistre/blender-expert-skills/tree/2c03822b33152cebe2f8fce2dded39de4ad8265c) の造形、リトポロジー、髪、段階別の確認方法を参考にした。geometry.py と描画拡張はこのプロジェクト用の独自実装。
+- [Blender Skills](https://github.com/EL4CTEO/blender-skills/tree/d26a1324ab74b5e1b952b1f7d5e776231d3aae8e/skills) の衣服、表情、アセット検査を参照。上流の実行環境は不要。
+- [Blender Game Skills](https://github.com/majidmanzarpour/blender-game-skills/blob/f5a1a73aad4a75911185df76dcafd60b1a506c6d/skills/blender-image-to-3d/scripts/compose_review.py) から比較スクリプトを導入。空マスクと背景不透明な出力の検出を追加。[MIT許諾文](../scripts/compose_review.LICENSE.txt)を同梱。

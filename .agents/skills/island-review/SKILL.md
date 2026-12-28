@@ -14,3 +14,5 @@ blender -b --factory-startup --python-exit-code 1 -P .agents/skills/island-revie
 
 3. report.json の bounds、triangles、tiny_faces と画像を読む。GLB を別の出力先で再読込して比較する。既存の Traveler の場合は資料の専用コマンドを優先する。
 4. 修正前後の同じ角度を並べる。測定値、目視結果、未検証の動きを分けて報告する。生成物は静止した編集用原型。ゲームへの反映を求められたら既存の生成元と17骨の契約を確認し、原型で稼働中のモデルを置換しない。
+
+設定画や変更前の画像がある場合は[輪郭比較と面構成の検査](../island-review/references/guide.md)を使い、同じ姿勢で --views --clay --transparent を指定する。衣装の動作検査は --source と --frames で複数時点を調べる。

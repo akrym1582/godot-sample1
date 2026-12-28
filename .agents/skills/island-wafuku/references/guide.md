@@ -36,3 +36,6 @@ wafuku.py は着装時の形を断面から直接作る。shell の各行は高�
 - [Folkwear 縫製写真](https://www.folkwear.com/en-gb/blogs/news/sewing-a-japanese-kimono-part-2) — 肩の折りと縫い順。
 - [羽織の構造](https://blog.kimonomachi.co.jp/item/coat-haori/9336/)・[袴の仕立て](https://kimono-taizen.com/sitate-hakama/) — 長着と異なる箇所を確認。
 - [浴衣の柄合わせと着装の研究](https://www.sciencedirect.com/science/article/pii/S0920548902000090) — 裁断上の柄と着付け後の柄の対応。
+
+## 交差の原因を絞る
+同じ衣装を静止、腕を下ろす途中、腕下げ、最大歩幅で比較。布と肌、内袖と外袖、帯と羽織を分けて記録する。静止時から出るなら法線・縫合・ゆとりを確認。途中だけなら肩のウェイト勾配、補助骨と親の二重追従、モディファイア順を比べる。特定の体型だけなら体型キーへの衣装側の追従を確認する。袖底のように体から離れる部分へ最近傍の腕ウェイトをそのまま転写しない。交差数の少なさと、布が不自然に浮いていないことの両方を確認する。

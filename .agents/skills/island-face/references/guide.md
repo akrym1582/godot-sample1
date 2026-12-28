@@ -26,3 +26,9 @@ face.py の profile は顎からの高さ、横半径、奥行き半径、前後
 - [OpenStax 頭蓋骨](https://openstax.org/books/anatomy-and-physiology-2e/pages/7-2-the-skull) — 眼窩・頬骨弓・下顎骨を横と前で照合。
 - [Blender Studio 頭部造形](https://studio.blender.org/training/stylized-character-workflow/timelapse-sculpting-snows-head/) — 造形手順の観察用。
 - [Blender Shape Keys](https://docs.blender.org/manual/en/4.3/animation/shape_keys/introduction.html) — 基準形と相対キーの扱い。
+
+## 横顔を数値と陰影で読む
+report.json の meshes.Head.midline_depth は頭の高さを1とし、顎側から10、21、33、45、56、70%の位置へ正面からレイを飛ばした値。後端から前へ出るほど値が大きい。未命中は null。名称は試作の目安で解剖学的な自動検出ではない。頭部単独、無回転、−Y向きで使う。後頭部の厚みが変わったら絶対値より隣接する高さ同士の差を比べる。
+- 鼻先と鼻根の差、口元と顎の差を側面の陰影と照合する。顎が球状に見えたら、顎先の面、下顎角へ向かう側面、顎下を別々に扱う。顔全体の一括平滑化は鼻根や下唇下のくぼみまで失う。
+- 眼と口のループは閉じ、口角と目尻に多くの辺を集めすぎない。左右別の瞬きで反対側の頂点や眉が引かれないか確認する。
+- 髪は生え際・分け目・後頭部の量感、大束、小束の順。根元の浮き、耳と頬の抜け、首を振った時の衿との交差を横・後ろで確認する。カードなら裏面と遠景の透過のちらつきも見る。

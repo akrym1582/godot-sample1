@@ -28,6 +28,9 @@ with tempfile.TemporaryDirectory() as temp:
         out = root/kind
         report = run(out,"--outfit",kind,*extra)
         names = report["meshes"]
+        assert names["Head"]["topology"]["islands"] == 1
+        assert names["Head"]["topology"]["open_edges"] == 0
+        assert all(v is not None for v in names["Head"]["midline_depth"].values())
         assert {"Head","Torso","Palm.L","Brow.R"} <= names.keys()
         assert ("Kimono" in names) == (kind!="base")
         assert ("Haori" in names) == (kind=="haori")
@@ -38,4 +41,10 @@ with tempfile.TemporaryDirectory() as temp:
     copy = run(root/"read","--source",str(out/"study.glb"))
     assert copy["triangles"]==report["triangles"]
     run(root/"bad","--heads","nan",fail=True)
+    frames = root/"sequence"
+    subprocess.run(cmd+["--out",str(frames),"--source",str(out/"study.glb"),
+                       "--frames","1","5"], check=True, stdout=subprocess.DEVNULL)
+    for frame in [1,5]:
+        path = frames/f"frame_{frame:04d}"/"report.json"
+        assert json.loads(path.read_text(encoding="utf8"))["frame"] == frame
     print("PASS")

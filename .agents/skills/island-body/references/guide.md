@@ -28,3 +28,8 @@
 - [Blender Studio 全身スカルプト](https://studio.blender.org/training/stylized-character-workflow/3-full-body-sculpting/) — 大きな量感から細部へ進める順序。
 - [OpenStax Anatomy and Physiology 2e](https://openstax.org/books/anatomy-and-physiology-2e/pages/index) — 第8章の肩帯・骨盤帯・四肢、第11章の筋を骨格目印と照合。
 - [Blender Studio リトポロジー](https://studio.blender.org/training/stylized-character-workflow/5d52987f1afa2dafe69820c9/) — 可動面への張り直し。映像は閲覧条件を確認する。
+
+## 造形を詰める順序
+- 鎖骨・胸郭下端・骨盤上端をランドマークに、まず正面で肩から腰への外形、側面で胸郭と骨盤の傾きを合わせる。肘の高さに差があれば、前腕を伸ばす前に上腕の長さと肩の位置を分けて測る。
+- 単色で面の切り替わりを見る。肩の前面から上腕外側、膝上からすねの面が一様な円筒なら、断面の前後中心と左右半径を独立に変える。ディテールの追加は大きな量感が合ってから。
+- 曲げる部位を先に囲み、隣接ループの分割数を揃える。辺の集中点は脇の折れ目や膝頭から平坦な面へ逃がす。輪郭と曲げ方を保ってから密度を下げる。開いた衣装まで一括でボクセル化しない。

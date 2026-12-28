@@ -13,6 +13,8 @@ sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[2]
 for module in ("body", "face", "wafuku"):
     sys.path.insert(0, str(ROOT / ("island-"+module) / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from geometry import topology, profile
 from body import body
 from face import face
 from wafuku import dress
@@ -23,6 +25,9 @@ def options():
     parser.add_argument("--out",type=Path,required=True)
     parser.add_argument("--source",type=Path,help="Existing GLB or glTF")
     parser.add_argument("--outfit",choices=["base","yukata","hakama","haori"],default="yukata")
+    parser.add_argument("--transparent", action="store_true")
+    parser.add_argument("--clay", action="store_true")
+    parser.add_argument("--frames", type=int, nargs="+")
     parser.add_argument("--views",action="store_true")
     parser.add_argument("--pair",action="append",default=[],help="ObjectA,ObjectB")
     parser.add_argument("--frame",type=int)
@@ -38,6 +43,10 @@ def options():
     for key,(low,high) in [(k[6:],v) for k,v in vars(p).items() if k.startswith("range_")]:
         if not low <= getattr(p,key) <= high:
             parser.error(f"{key} must be in [{low},{high}]")
+    if p.frames and (p.frame is not None or not p.source):
+        parser.error("--frames requires --source and excludes --frame")
+    if (p.transparent or p.clay) and not p.views:
+        parser.error("Use --views with --transparent or --clay")
     return p
 
 
@@ -57,8 +66,11 @@ def inspect(scene,p):
         stats[obj.name] = dict(bounds=[list(v) for v in boxes[obj.name]],
                                triangles=sum(len(poly.vertices)-2 for poly in data.polygons),
                                tiny_faces=sum(poly.area<1e-12 for poly in data.polygons))
-        if obj.name in targets:
+        stats[obj.name]["topology"] = topology(data)
+        if obj.name in targets or obj.name == "Head":
             trees[obj.name] = BVHTree.FromPolygons(verts,[list(poly.vertices) for poly in data.polygons])
+        if obj.name == "Head":
+            stats[obj.name]["midline_depth"] = profile(trees[obj.name], boxes[obj.name])
         evaluated.to_mesh_clear()
     if not boxes:
         raise ValueError("No visible geometry")
@@ -83,6 +95,13 @@ def inspect(scene,p):
 
 def views(scene,p,boxes):
     scene.render.engine = "CYCLES"
+    scene.render.film_transparent = p.transparent
+    scene.render.image_settings.file_format = "PNG"
+    scene.render.image_settings.color_mode = "RGBA"
+    if p.clay:
+        clay = bpy.data.materials.new("Inspection Clay")
+        clay.diffuse_color = (.58,.56,.52,1)
+        bpy.context.view_layer.material_override = clay
     scene.cycles.device = "CPU"
     scene.cycles.samples = 4
     scene.cycles.use_denoising = False
@@ -142,6 +161,22 @@ def main():
             for mod in obj.modifiers:
                 mod.thickness *= p.height
             obj.data.update()
+    if p.frames:
+        root = p.out
+        for frame in dict.fromkeys(p.frames):
+            p.out = root / f"frame_{frame:04d}"
+            p.out.mkdir()
+            scene.frame_set(frame)
+            bpy.context.view_layer.update()
+            boxes = inspect(scene,p)
+            if p.views:
+                original = set(scene.objects)
+                previous_camera = scene.camera
+                views(scene,p,boxes)
+                scene.camera = previous_camera
+                for obj in set(scene.objects)-original:
+                    bpy.data.objects.remove(obj,do_unlink=True)
+        return
     if p.frame is not None:
         scene.frame_set(p.frame)
     bpy.context.view_layer.update()
