@@ -54,7 +54,8 @@ def frame(size, test=lambda s: True, label="", deadline=None):
                 x,y,w,h = state["safe"]
                 if x<-.5 or y<-.5 or x+w>size[0]+1 or y+h>size[1]+1 or w*h<.65*size[0]*size[1]:
                     raise RuntimeError(f"Invalid HUD {state}")
-                if state["parts"]!=8 or state["hair_vertices"]!=22478:
+                if (state["parts"] != 4 or state["bones"] != 51 or
+                        state["hair_vertices"] != (32987 if state["near"] else 7884)):
                     raise RuntimeError("Missing fixed hero geometry")
                 last = state["frame"]
                 print("PASS",label,state,flush=True)
@@ -92,9 +93,39 @@ def same(a,b):
     check(math.dist(a["pos"],b["pos"])<.05 and idle(b),"stationary, no captured pointers")
 
 
+def orbit(initial):
+    # A rendered SurfaceView alone is not proof that Android routes touch
+    # to this window. One continuous pointer, one deadline, no re-injection.
+    deadline = time.monotonic()+45
+    try:
+        while time.monotonic()<deadline:
+            win = shell("dumpsys","window","displays")
+            focus = next((r for r in win.splitlines() if "mCurrentFocus=" in r), "")
+            if (pkg+"/" in focus and "no ScreenRotationAnimation" in win
+                    and "mRotation=0 mDeferredRotationPauseCount=0" in win):
+                break
+            time.sleep(.25)
+        else:
+            raise RuntimeError("Missing portrait input focus "+focus)
+        ready = frame(portrait,idle,"orbit ready",deadline)
+        same(initial,ready)
+        x,y = ready["view"]
+        print("Orbit start",focus,ready["safe"],x,y,flush=True)
+        shell("input","motionevent","DOWN",x,y)
+        frame(portrait,lambda v:v["pins"]==1,"orbit down",deadline)
+        shell("input","motionevent","MOVE",x+75,y+35)
+        frame(portrait,lambda v:v["pins"]==1 and abs(v["camera"][1])>.05,"orbit drag",deadline)
+        shell("input","motionevent","UP",x+75,y+35)
+        return frame(portrait,lambda v:idle(v) and abs(v["camera"][1])>.05,"orbit",deadline)
+    finally:
+        trace = adb("logcat","-d","--pid="+pid,"-v","raw").decode()
+        print("Orbit input", [line for line in trace.splitlines() if line.startswith(
+            ("IslandLife touch","IslandLife clear","IslandLife drag","IslandLife reset"))][-20:],flush=True)
+
+
 def walk_turn(s,target):
     shell("input","motionevent","DOWN",*s["walk"])
-    moving = frame(s["size"],lambda v:v["moving"] and v["stick"]>=0,"moving during rotation")
+    moving = frame(s["size"],lambda v:v["moving"] and v["stick"]>=0 and v["pose"]=="Walk","moving during rotation")
     # Android defers sensor proposals while a finger is down. Force a real
     # display change here, then restore the sensor for the notices test.
     shell("wm","fixed-to-user-rotation","enabled")
@@ -224,16 +255,19 @@ def run():
     while True:
         display = shell("dumpsys","window","displays")
         config = next((r for r in display.splitlines() if "overrideConfig=" in r), "")
+        focus = next((r for r in display.splitlines() if "mCurrentFocus=" in r), "")
+        if "Application Not Responding" in focus:
+            raise RuntimeError("AVD boot blocked by "+focus)
         if previous != config:
             print("AVD config",config,flush=True)
             previous = config
             stable_since = None
         if (re.search(r"[1-9]\d*mcc[1-9]\d*mnc",config) and "180dpi" in config
-                and "540, 960" in config and re.search(r"mCurrentFocus=.*com\.android\.launcher3",display,re.I)):
+                and "540, 960" in config and re.search(r"\bu0 com\.android\.launcher3/",focus)):
             if stable_since is None:
                 stable_since = time.monotonic()
             if time.monotonic()-stable_since>=12:
-                print("AVD ready",config)
+                print("AVD ready",config,focus,flush=True)
                 break
         else:
             stable_since = None
@@ -249,9 +283,7 @@ def run():
     check(json.loads(old)["parts"]["Hair"]=="Bob","saved preference fixture")
     s = cold(portrait)
     capture("portrait",portrait)
-    x,y = s["view"]
-    shell("input","swipe",x,y,x+75,y+35,1000)
-    s = frame(portrait,lambda v:idle(v) and abs(v["camera"][1])>.05,"orbit")
+    s = orbit(s)
     s = walk_turn(s,landscape)
     capture("landscape",landscape)
     s = walk_turn(s,portrait)
@@ -286,7 +318,7 @@ def run():
     ready = frame(landscape,idle,"focused after HOME")
     same(s,ready)
     tap(ready,"jump")
-    frame(landscape,lambda v:v["pos"][1]>s["pos"][1]+.1,"jump after HOME")
+    frame(landscape,lambda v:v["pos"][1]>s["pos"][1]+.1 and v["pose"]=="Jump","jump after HOME")
     print([r for r in adb("logcat","-d","--pid="+pid,"-v","raw").decode().splitlines()
            if "IslandLife profile" in r])
     shell("am","force-stop",pkg)

@@ -75,6 +75,8 @@ func clear() -> void:
 
 func _notification(what: int) -> void:
 	if what in [NOTIFICATION_APPLICATION_PAUSED,NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_WM_WINDOW_FOCUS_OUT,NOTIFICATION_RESIZED]:
+		if OS.has_feature("avd"):
+			print("IslandLife clear ",what," ",fingers.size())
 		clear()
 
 func _input(event: InputEvent) -> void:
@@ -131,6 +133,8 @@ func _input(event: InputEvent) -> void:
 				# Ignore tap jitter, but accumulate slow initial movement.
 				var offset := p-fingers[id]
 				if not orbiting:
+					if OS.has_feature("avd") and offset.length()>4.:
+						print("IslandLife drag ",p," ",offset)
 					if offset.length()<=4.:
 						get_viewport().set_input_as_handled()
 						return
