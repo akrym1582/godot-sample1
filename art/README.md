@@ -2,6 +2,8 @@
 
 [Blender 原本](Traveler.blend) ・ [カラーとメッシュ](previews/MatchedMesh.jpg) ・ [顔と首](previews/HeadMesh.jpg) ・ [全身のメッシュ](previews/BodyMesh.jpg) ・ [輪郭の調整前後](previews/Likeness.jpg) ・ [高い跳躍](previews/JumpMesh.jpg) ・ [作業記録](NEXT.md)
 
+[軽量版の Blender ファイル](Traveler-Lite.blend) ・ [原本とのレンダー比較、面数、動作検査](LITE.md)
+
 ## メッシュ表示
 
 [![左から顔と髪、目と口を囲む辺の拡大、刀を帯びた立ち姿](previews/Wireframe.jpg)](previews/Wireframe.jpg)
