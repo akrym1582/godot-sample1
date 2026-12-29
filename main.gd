@@ -9,6 +9,8 @@ var arm := SpringArm3D.new()
 var controls := preload("res://controls.gd").new()
 var distance := 4.55
 var moving := false
+var camera := Camera3D.new()
+var boom := 4.55
 var ui := preload("res://safe_frame.gd").new()
 
 func _ready() -> void:
@@ -28,7 +30,9 @@ func _ready() -> void:
 	arm.position.y = 1.2
 	arm.add_excluded_object(player.get_rid())
 	arm.margin = 0.17
-	var camera := Camera3D.new()
+	var probe_shape := SphereShape3D.new()
+	probe_shape.radius = .13
+	arm.shape = probe_shape
 	camera.fov = 54
 	arm.add_child(camera)
 	var layer := CanvasLayer.new()
@@ -59,6 +63,8 @@ func _ready() -> void:
 		print("IslandLife controls ",controls.size," ",DisplayServer.window_get_size())
 
 func reset_contacts() -> void:
+	if OS.has_feature("avd"):
+		print("IslandLife reset ",ui.position," ",ui.size," ",controls.fingers.size())
 	controls.clear()
 	update_zoom()
 
@@ -83,10 +89,12 @@ func update_zoom() -> void:
 	arm.spring_length = distance*(1.2 if controls.size.y > controls.size.x else 1.0)
 	model.update_detail(minf(arm.spring_length,arm.get_hit_length()))
 
-func _process(_delta: float) -> void:
-	# Use the final camera position after the physics step. A pinch or camera
-	# cut can shorten the arm before the next spring collision query.
-	model.update_detail(minf(arm.spring_length,arm.get_hit_length()))
+func _process(delta: float) -> void:
+	# Pull in immediately on hit, then ease back as the obstruction clears.
+	var safe := minf(arm.spring_length,arm.get_hit_length())
+	boom = minf(safe,lerpf(boom,safe,1.-exp(-12.*delta)))
+	camera.position.z = boom
+	model.update_detail(boom)
 
 func _physics_process(delta: float) -> void:
 	var direction := Vector3(controls.stick.x,0,controls.stick.y).rotated(Vector3.UP,arm.rotation.y)
@@ -106,10 +114,12 @@ func _physics_process(delta: float) -> void:
 		home()
 	var velocity := (player.position-before)/delta
 	var speed_xz := Vector2(velocity.x,velocity.z).length()
+	var previous_yaw := model.rotation.y
 	if direction.length_squared() > 0:
-		model.rotation.y = lerp_angle(model.rotation.y,atan2(direction.x,direction.z),1.0-exp(-18.0*delta))
+		var facing := velocity if speed_xz>.45 else direction
+		model.rotation.y = lerp_angle(model.rotation.y,atan2(facing.x,facing.z),1.0-exp(-18.0*delta))
 	var floor_normal := model.global_basis.inverse()*player.get_floor_normal() if player.is_on_floor() else Vector3.UP
-	model.motion.update(delta,speed_xz,controls.dash_id >= 0,player.is_on_floor(),floor_normal)
+	model.animate(delta,speed_xz,player.velocity.y,player.is_on_floor(),floor_normal,wrapf(model.rotation.y-previous_yaw,-PI,PI))
 	var active := speed_xz > 0.2
 	if active != moving:
 		moving = active
@@ -163,8 +173,9 @@ func probe() -> void:
 		"pos":[player.position.x,player.position.y,player.position.z],
 		"camera":[arm.rotation.x,arm.rotation.y,distance],"length":arm.spring_length,
 		"stick":hud.stick_id,"dash":hud.dash_id,"pins":hud.fingers.size(),
-		"moving":moving,"hero":model.get_instance_id(),"parts":model.detailed.size(),"world":island.get_instance_id(),
-		"hair_vertices":model.detailed[model.get_node("Hair") as MeshInstance3D].surface_get_array_len(0),
+		"moving":moving,"hero":model.get_instance_id(),"parts":model.meshes.size(),"world":island.get_instance_id(),
+		"hair_vertices":model.meshes[1].mesh.surface_get_array_len(0),
+		"bones":model.rig.get_bone_count(),"pose":model.motion.state,"near":model.close,
 		"licenses":ui.get_node("Notices").visible
 	}
 	for key in ["walk","jump","license","view","tree","plaza","meter","detail"]:

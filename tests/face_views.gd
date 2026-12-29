@@ -9,12 +9,11 @@ func run() -> void:
 	arm.spring_length = 2.7
 	arm.position.y = 1.618
 	arm.rotation.x = 0
-	camera.fov = 6.85
-	for view in [["front",0.],["three",-.56],["profile",-1.35],["hair",-2.2],["blink",0.],["eyes",0.]]:
+	camera.fov = 10.5
+	for view in [["front",0.],["three",-.56],["profile",-1.35],["hair",-2.2],["back",PI],["blink",0.],["eyes",0.]]:
 		current_scene.model.rotation.y = view[1]
 		await frames(3)
 		var actor := current_scene.model as Node3D
-		actor.skin.set_shader_parameter("blink",0.)
 		actor.elapsed = 1.80 if view[0]=="blink" else 0.45
 		if view[0]=="eyes":
 			camera.fov = 3.25

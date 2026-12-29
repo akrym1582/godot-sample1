@@ -54,7 +54,8 @@ def frame(size, test=lambda s: True, label="", deadline=None):
                 x,y,w,h = state["safe"]
                 if x<-.5 or y<-.5 or x+w>size[0]+1 or y+h>size[1]+1 or w*h<.65*size[0]*size[1]:
                     raise RuntimeError(f"Invalid HUD {state}")
-                if state["parts"]!=8 or state["hair_vertices"]!=22478:
+                if (state["parts"] != 4 or state["bones"] != 51 or
+                        state["hair_vertices"] != (32987 if state["near"] else 7180)):
                     raise RuntimeError("Missing fixed hero geometry")
                 last = state["frame"]
                 print("PASS",label,state,flush=True)
@@ -94,7 +95,7 @@ def same(a,b):
 
 def walk_turn(s,target):
     shell("input","motionevent","DOWN",*s["walk"])
-    moving = frame(s["size"],lambda v:v["moving"] and v["stick"]>=0,"moving during rotation")
+    moving = frame(s["size"],lambda v:v["moving"] and v["stick"]>=0 and v["pose"]=="Walk","moving during rotation")
     # Android defers sensor proposals while a finger is down. Force a real
     # display change here, then restore the sensor for the notices test.
     shell("wm","fixed-to-user-rotation","enabled")
@@ -250,7 +251,10 @@ def run():
     s = cold(portrait)
     capture("portrait",portrait)
     x,y = s["view"]
+    print("Orbit start", s["safe"], x, y, [r for r in shell("dumpsys","window","windows").splitlines() if "mCurrentFocus" in r],flush=True)
     shell("input","swipe",x,y,x+75,y+35,1000)
+    trace = adb("logcat","-d","--pid="+pid,"-v","raw").decode()
+    print("Orbit input", [line for line in trace.splitlines() if line.startswith(("IslandLife touch","IslandLife clear","IslandLife drag","IslandLife reset"))][-20:],flush=True)
     s = frame(portrait,lambda v:idle(v) and abs(v["camera"][1])>.05,"orbit")
     s = walk_turn(s,landscape)
     capture("landscape",landscape)
@@ -286,7 +290,7 @@ def run():
     ready = frame(landscape,idle,"focused after HOME")
     same(s,ready)
     tap(ready,"jump")
-    frame(landscape,lambda v:v["pos"][1]>s["pos"][1]+.1,"jump after HOME")
+    frame(landscape,lambda v:v["pos"][1]>s["pos"][1]+.1 and v["pose"]=="Jump","jump after HOME")
     print([r for r in adb("logcat","-d","--pid="+pid,"-v","raw").decode().splitlines()
            if "IslandLife profile" in r])
     shell("am","force-stop",pkg)

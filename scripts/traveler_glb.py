@@ -1,0 +1,199 @@
+"""Blender 4.3.2, -b --factory-startup -Y --python-exit-code 1 -P scripts/traveler_glb.py"""
+import hashlib
+import json
+from pathlib import Path
+import struct
+import bpy
+import numpy as np
+
+root = Path(__file__).resolve().parents[1]
+src = root / 'art/Traveler.blend'
+assert bpy.app.version == (4, 3, 2)
+assert hashlib.sha256(src.read_bytes()).hexdigest() == '94012349f9024c65c4bba6eabef125ef7655cdea2e352f288189677461c94728'
+bpy.ops.wm.open_mainfile(filepath=str(src), load_ui=False, use_scripts=False)
+scene = bpy.context.scene
+scene.frame_set(1)
+rig = scene.objects['Traveler']
+bones = list(rig.pose.bones)
+names = [b.name for b in bones]
+parts = [o for o in scene.objects if o.get('part') and o.visible_get() and not o.hide_render]
+assert len(bones) == 51 and len(parts) == 73
+eye = ('Eyes ', 'Kohl ', 'Lids ')
+# Bake the author standing pose. Keep hierarchy and pivots, align neutral
+# local axes to the game axes so pitch and roll work identically on both sides.
+def axes(a):
+    return a[..., [0, 2, 1]] * np.array([1, 1, -1], np.float32)
+
+
+def read(data, key, width):
+    a = np.empty((len(data), width), np.float32)
+    data.foreach_get(key, a.ravel())
+    return a
+
+
+def evaluated(o):
+    return o.evaluated_get(bpy.context.evaluated_depsgraph_get()).data
+
+
+def closed_eyes():
+    head = rig.pose.bones['Head'].matrix.copy()
+    scene.frame_set(1557)
+    transform = np.array(head @ rig.pose.bones['Head'].matrix.inverted(), np.float32)
+    closed = {}
+    for obj in parts:
+        if obj.name.startswith(eye):
+            xyz = read(evaluated(obj).vertices, 'co', 3)
+            closed[obj.name] = xyz @ transform[:3, :3].T + transform[:3, 3]
+    scene.frame_set(1)
+    return closed
+
+
+closed = closed_eyes()
+pivots = axes(np.array([b.head[:] for b in bones], np.float32))
+nodes = []
+for i, b in enumerate(bones):
+    origin = pivots[i] - (pivots[names.index(b.parent.name)] if b.parent else 0)
+    node = dict(name=b.name, translation=origin.tolist())
+    if b.children:
+        node['children'] = [names.index(c.name) for c in b.children]
+    nodes.append(node)
+inv = np.repeat(np.eye(4, dtype=np.float32)[None], 51, axis=0)
+inv[:, 3, :3] = -pivots
+# One material per batch. Original painted point colors include the iris
+# highlights, hems, embroidery, lashes and individual hair streaks.
+groups = ['Silk', 'Locks', 'Skin', 'Blink']
+rough = [.68, .38, .72, .47]
+
+
+def batch(name):
+    if name.startswith(eye):
+        return 3
+    if name.startswith(('Coiffure', 'Ponytail')):
+        return 1
+    if name.startswith(('Legs', 'Face', 'Lip', 'Nostrils', 'Brows', 'Arms', 'Auricles')):
+        return 2
+    return 0
+
+
+def pigment(m, name):
+    paint = read(m.color_attributes['Paint'].data, 'color', 4)
+    if name.startswith(('Face', 'Legs', 'Arms', 'Auricles')):
+        # Match the softer studio fill under the island's warm key light.
+        paint[:, :3] = paint[:, :3]*[.98, 1.08, 1.16]+[.012, .035, .054]
+    if name.startswith('Eyes '):
+        # The source Paint layer is sclera only. Use the authored eye
+        # coordinates and neutral iris radii, with an analytic carmine iris.
+        x, y, _ = read(m.attributes['Eye plane'].data, 'vector', 3).T
+        r = np.hypot(x*.951, y*.929)
+        iris = np.zeros_like(paint[:, :3]) + [.024, .004, .012]
+        red = np.clip((r-.32)*6, 0, 1)*np.clip((.96-r)*7, 0, 1)*np.clip(.52-y, .14, 1)
+        iris += red[:, None]*[.71, .037, .021]
+        shine = np.clip((.172-np.hypot(x+.30, y-.25))*12, 0, 1)
+        iris += shine[:, None]*[1., .92, .82]
+        mask = np.clip((1.-r)*16, 0, 1)[:, None]
+        paint[:, :3] += mask*(iris-paint[:, :3])
+    return paint
+
+
+def geometry(obj):
+    m = evaluated(obj)
+    assert obj.matrix_world.is_identity
+    xyz = read(m.vertices, 'co', 3)
+    color = pigment(m, obj.name)
+    normal = read(m.vertices, 'normal', 3)
+    ids = {g.index: names.index(g.name) for g in obj.vertex_groups if g.name in names}
+    weights = np.zeros((len(xyz), 4), np.float32)
+    joints = np.zeros_like(weights, dtype=np.uint8)
+    for v in m.vertices:
+        row = sorted(((g.weight, ids[g.group]) for g in v.groups if g.group in ids and g.weight > 0), reverse=True)
+        assert row
+        for j, (w, k) in enumerate(row[:4]):
+            joints[v.index, j] = k
+            weights[v.index, j] = w
+    weights /= weights.sum(axis=1, keepdims=True)
+    if 'knife pleats' in obj.name:
+        # In the studio, pose-specific drape shapes support the pleats.
+        # For continuous gait let each half follow its thigh towards the hem.
+        hem = np.clip((1.02-xyz[:, 2])/.205, 0, 1)
+        left = np.clip(.5+(xyz[:, 0]+.012)*6, 0, 1)
+        joints[:, :3] = [names.index(k) for k in ('Pelvis', 'ThighL', 'ThighR')]
+        weights[:, :3] = np.stack([1-hem, hem*left, hem*(1-left)], axis=1)
+        weights[:, 3] = 0
+    tri = np.empty(len(m.loop_triangles)*3, np.uint32)
+    m.loop_triangles.foreach_get('vertices', tri)
+    # 16-bit linear paint preserves soft dark hair gradients.
+    attrs = dict(POSITION=axes(xyz), NORMAL=axes(normal), COLOR_0=np.rint(color.clip(0, 1)*65535).astype(np.uint16),
+                 JOINTS_0=joints, WEIGHTS_0=weights)
+    if obj.name in closed:
+        attrs['blink'] = axes(read(m.attributes['LidTravel'].data, 'vector', 3))
+    return attrs, tri
+
+
+def export(filename, objects):
+    payload = bytearray()
+    accessors, views, meshes, instances = [], [], [], []
+
+    def put(a, normalized=False):
+        assert np.isfinite(a).all()
+        size = a.shape[1] if a.ndim > 1 else 1
+        kind = {1:'SCALAR', 3:'VEC3', 4:'VEC4', 16:'MAT4'}[size]
+        component = {'uint8':5121, 'uint16':5123, 'uint32':5125, 'float32':5126}[a.dtype.name]
+        views.append(dict(buffer=0, byteOffset=len(payload), byteLength=a.nbytes))
+        payload.extend(a.tobytes())
+        payload.extend(bytes(-len(payload) % 4))
+        item = dict(bufferView=len(views)-1, componentType=component, count=len(a), type=kind)
+        if kind == 'VEC3':
+            item.update(min=a.min(axis=0).tolist(), max=a.max(axis=0).tolist())
+        if normalized:
+            item['normalized'] = True
+        accessors.append(item)
+        return len(accessors)-1
+
+    for i, label in enumerate(groups):
+        arrays, indices, offset = {}, [], 0
+        for obj in objects:
+            if batch(obj.name) != i:
+                continue
+            attrs, tri = geometry(obj)
+            indices.append(tri+offset)
+            offset += len(attrs['POSITION'])
+            for key, a in attrs.items():
+                arrays.setdefault(key, []).append(a)
+        attrs = {k:put(np.concatenate(v), k=='COLOR_0') for k,v in arrays.items()}
+        tri = np.concatenate(indices)
+        print(filename, label, offset, len(tri)//3)
+        prim = dict(attributes=attrs, indices=put(tri.astype(np.uint16) if offset < 65535 else tri), material=i)
+        mesh = dict(name=label, primitives=[prim])
+        if 'blink' in attrs:
+            prim['targets'] = [dict(POSITION=attrs.pop('blink'))]
+            mesh.update(extras=dict(targetNames=['Blink']), weights=[0.])
+        meshes.append(mesh)
+        instances.append(dict(name=label, mesh=i, skin=0))
+    skin = dict(joints=list(range(51)), skeleton=0, inverseBindMatrices=put(inv.reshape(51,16)))
+    materials = [dict(name=n, doubleSided=True, pbrMetallicRoughness=dict(metallicFactor=0., roughnessFactor=rough[i])) for i,n in enumerate(groups)]
+    doc = dict(asset=dict(version='2.0'), scene=0, scenes=[dict(nodes=[0,51,52,53,54])], nodes=nodes+instances,
+               meshes=meshes, materials=materials, skins=[skin], accessors=accessors, bufferViews=views, buffers=[dict(byteLength=len(payload))])
+    js = json.dumps(doc, separators=(',', ':')).encode()
+    js += b' '*(-len(js)%4)
+    data = struct.pack('<4sIII4s', b'glTF', 2, 28+len(js)+len(payload), len(js), b'JSON') + js
+    (root/'avatar'/filename).write_bytes(data + struct.pack('<I4s', len(payload), b'BIN\0') + payload)
+
+
+for obj in parts:
+    if obj.name in closed:
+        delta = closed[obj.name]-read(evaluated(obj).vertices, 'co', 3)
+        assert len(obj.data.vertices)==len(delta)
+        obj.data.attributes.new('LidTravel', 'FLOAT_VECTOR', 'POINT').data.foreach_set('vector', delta.ravel())
+bpy.context.view_layer.update()
+export('Traveler.glb', parts)
+# Simplify in posed space after cloth thickness. Keep full painted eye rows
+# for the blink. Remove only subpixel ornaments at normal phone distance.
+far = []
+for o in parts:
+    if any(k in o.name for k in ('flyaways','reflected silk','free tips','Nails','Lip dew')):
+        continue
+    far.append(o)
+    mod = o.modifiers.new('Phone distance', 'DECIMATE')
+    mod.ratio = .093 if o.name in closed else .12 if o.name.startswith(('Face','Lips','Brows','Auricles','Sakura')) else .057
+bpy.context.view_layer.update()
+export('TravelFar.glb', far)

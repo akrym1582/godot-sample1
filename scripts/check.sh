@@ -23,7 +23,10 @@ if [[ ${1:-} == apk ]]; then
   test -s "$apk"
   unzip -Z1 "$apk" > build/contents.txt
   if grep -Eiq 'wardrobe|catalog[.]tres' build/contents.txt; then exit 1; fi
-  grep -q '^assets/avatar/haori.tres' build/contents.txt
+  for mesh in Traveler TravelFar; do
+    grep -q "^assets/.godot/imported/$mesh[.]glb-.*[.]scn$" build/contents.txt
+  done
+  if grep -Ei '^assets/(art/|avatar/(head|hand|haori)[.]tres)|[.]blend$' build/contents.txt; then exit 1; fi
   echo "PASS fixed hero packaged without customization assets"
   unzip -p "$apk" assets/GodotNotices.txt | cmp - GodotNotices.txt
   unzip -p "$apk" assets/notices.gdc > build/notices.gdc

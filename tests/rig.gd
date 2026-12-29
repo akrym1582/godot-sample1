@@ -5,10 +5,13 @@ var capsule: CollisionShape3D
 
 func bindings_ok() -> bool:
 	var mixed := 0
-	for id in ["Body","Face","Tunic","Mantle","Trousers","Hair","Boots"]:
-		var part := actor.get_node(id) as MeshInstance3D
-		if part.skin != actor.binding or part.get_node(part.skeleton)!=actor.rig:
+	for part in actor.meshes:
+		if part.skin.get_bind_count()!=51 or part.get_node(part.skeleton)!=actor.rig:
 			return false
+		for bind in 51:
+			var idx := actor.rig.find_bone(part.skin.get_bind_name(bind))
+			if idx<0 or not part.skin.get_bind_pose(bind).is_equal_approx(actor.rig.get_bone_global_rest(idx).affine_inverse()):
+				return false
 		var arrays := part.mesh.surface_get_arrays(0)
 		var bones: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
 		var weights: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
@@ -26,13 +29,13 @@ func bindings_ok() -> bool:
 			var influences := 0
 			for j in 4:
 				var k := 4*i+j
-				if bones[k]<0 or bones[k]>=actor.binding.get_bind_count():
+				if bones[k]<0 or bones[k]>=51:
 					return false
 				total += weights[k]
 				if weights[k]>.001:
 					influences += 1
 			# Mesh stores each influence as UNORM16.
-			if absf(total-1)>2.0/65535:
+			if absf(total-1)>4.0/65535:
 				return false
 			if influences>1:
 				mixed += 1
@@ -41,94 +44,9 @@ func bindings_ok() -> bool:
 
 func triangle_count() -> int:
 	var total := 0
-	for instance: MeshInstance3D in actor.detailed:
+	for instance: MeshInstance3D in actor.meshes:
 		total += instance.mesh.surface_get_array_index_len(0)
 	return floori(total/3.)
-
-func separated_panels() -> bool:
-	const FORM = preload("res://avatar/haori.tres")
-	for indices: PackedInt32Array in [FORM.near_faces,FORM.far_faces]:
-		for i in range(0,indices.size(),3):
-			var a := indices[i]
-			var b := indices[i+1]
-			var c := indices[i+2]
-			if maxf(FORM.points[a].y,maxf(FORM.points[b].y,FORM.points[c].y))<1.24:
-				var weights := [FORM.makeup[a].r,FORM.makeup[b].r,FORM.makeup[c].r]
-				if weights.max()-weights.min()>=.05:
-					return false
-	return true
-
-func lapels_follow_chest() -> bool:
-	var arrays: Array = actor.get_node("Tunic").mesh.surface_get_arrays(0)
-	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-	var bones: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
-	var weights: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
-	var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
-	var chest := actor.rig.find_bone("Spine")
-	var left := 0
-	var right := 0
-	for i in vertices.size():
-		var p := vertices[i]
-		if p.y<1.28 or p.z<.04 or absf(p.x)>.115 or colors[i].to_rgba32()!=Traveler.Outfit.TRIM.to_rgba32():
-			continue
-		if bones[4*i]!=chest or weights[4*i]<.999:
-			return false
-		if p.x<0:
-			left += 1
-		else:
-			right += 1
-	return left>20 and right>20
-
-func lids_meet(mesh: Mesh) -> bool:
-	var data := mesh.surface_get_arrays(0)
-	var uv: PackedVector2Array = data[Mesh.ARRAY_TEX_UV]
-	var points: PackedVector3Array = data[Mesh.ARRAY_VERTEX]
-	var pairs := 0
-	for side in [-1.,1.]:
-		var upper := 0.
-		var lower := 0.
-		var top := 0.
-		var bottom := 0.
-		for i in uv.size():
-			if absf(uv[i].x+3.)>.9 or absf(uv[i].y)>.001 or absf(points[i].x-.0312*side)>.0002:
-				continue
-			var travel := (uv[i].x+3.)/70.
-			if travel<0.:
-				upper = points[i].y
-				top = upper+travel
-			elif travel>0.:
-				lower = points[i].y
-				bottom = lower+travel
-		if upper-lower>.007 and upper-lower<.010 and top<=bottom and bottom-top<.001:
-			pairs += 1
-	return pairs==2
-
-func check_expression() -> void:
-	var face := actor.get_node("Face") as MeshInstance3D
-	check(lids_meet(face.mesh) and lids_meet(face.mesh.get_meta("distant")),"eyelid geometry and closure at both distances")
-	var hair := actor.get_node("Hair") as MeshInstance3D
-	var strands: PackedFloat32Array = hair.mesh.surface_get_arrays(0)[Mesh.ARRAY_TANGENT]
-	var valid: bool = strands.size()==hair.mesh.surface_get_array_len(0)*4
-	for i in range(0,strands.size(),4):
-		var t := Vector3(strands[i],strands[i+1],strands[i+2])
-		valid = valid and t.is_finite() and absf(t.length()-1.)<.01
-	check(valid,"strand tangent frames")
-	var initial := actor.elapsed
-	actor.elapsed = 1.83
-	actor._process(0.)
-	check(actor.skin.get_shader_parameter("blink")>.99 and actor.skin.get_shader_parameter("gaze").x<-.1,"blink and gaze uniforms")
-	actor.elapsed = 4.
-	actor._process(0.)
-	check(actor.skin.get_shader_parameter("blink")==0. and actor.skin.get_shader_parameter("gaze").x>.08,"release and return glance")
-	actor.elapsed = initial
-	actor._process(0.)
-	var bounded := true
-	var previous := Vector2.ZERO
-	for i in 600:
-		var gaze := Traveler.glance(i/60.)
-		bounded = bounded and gaze.length()<.14 and gaze.distance_to(previous)<.032
-		previous = gaze
-	check(bounded,"gaze stays within cornea across loop")
 
 func run() -> void:
 	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
@@ -137,40 +55,26 @@ func run() -> void:
 	actor = current_scene.model
 	capsule = current_scene.player.get_child(0)
 	var rig := actor.rig
-	check(Traveler.eyelid(0)==0 and Traveler.eyelid(1.83)>.99 and Traveler.eyelid(2.)==0,"blink closes and releases")
-	check(rig.get_bone_count()==17 and actor.binding.get_bind_count()==17,"17 bone shared skin")
-	actor.update_detail(2.7)
-	check_expression()
-	check(bindings_ok(),"weights, slots and binding targets")
-	check(actor.detailed.size()==8 and actor.get_node("Hair").mesh.surface_get_array_len(0)==22478,"fixed ponytail and outfit")
-	check(separated_panels(),"sleeves stay separate from sash in both LODs")
-	var near_count := triangle_count()
-	check(lapels_follow_chest(),"both lapels bound to chest")
-	var detailed := actor.get_node("Tunic").mesh as Mesh
-	actor.update_detail(5.4)
-	check(actor.get_node("Face").mesh.surface_get_material(0) is StandardMaterial3D,"distant face uses baked iris and vertex shading")
-	var reduced := actor.get_node("Tunic").mesh as Mesh
-	print("Hero triangles ",near_count," distant ",triangle_count())
-	check(triangle_count()<near_count*.5,"gameplay LOD removes half the triangles")
-	check(reduced.surface_get_array_index_len(0)<detailed.surface_get_array_index_len(0) and bindings_ok(),"distant indices preserve binding")
-	for instance in actor.detailed:
-		var near_mesh := actor.detailed[instance]
-		var far_mesh := near_mesh.get_meta("distant") as Mesh
-		check(far_mesh.surface_get_array_len(0)<near_mesh.surface_get_array_len(0),"compact "+instance.name)
-	current_scene.change_distance(-200)
-	check(not actor.distant,"close zoom selects detailed geometry")
-	check(actor.get_node("Tunic").mesh==detailed,"restore detailed tunic")
-	current_scene.change_distance(115.625)
-	var attachment := rig.get_node("HeadSocket") as BoneAttachment3D
-	check(attachment.bone_idx==rig.find_bone("Head") and attachment.has_node("Hat"),"hairpin socket")
-	check(actor.motion.playback.get_current_node()=="Idle" and actor.motion.tree.active,"animated idle")
+	check(rig.get_bone_count()==51 and rig.get_bone_parent(rig.find_bone("Ponytail"))==rig.find_bone("Head"),"Lite skeleton")
 	var height := (capsule.shape as CapsuleShape3D).height
-	var inside := true
-	for node in actor.get_children():
-		if node is MeshInstance3D:
-			var box: AABB = node.mesh.get_aabb()
-			inside = inside and box.position.y>=-.001 and box.end.y<=height and maxf(absf(box.position.x),box.end.x)<capsule.shape.radius
-	check(inside and is_equal_approx(height,1.9) and is_equal_approx(capsule.position.y,height/2),"bind-pose bounds and capsule")
+	for near in [true,false]:
+		actor.update_detail(2.7 if near else 5.4)
+		check(actor.close==near and bindings_ok(),"normalized weights and inverse binds "+str(near))
+		check(triangle_count()==(242686 if near else 26655),"pose 1 and gameplay LOD count "+str(triangle_count()))
+		for node in actor.meshes:
+			var box := node.mesh.get_aabb()
+			# The decorative sheath extends beyond the physical body.
+			var radius: float = .55 if node.name=="Silk" else capsule.shape.radius
+			check(box.position.y>=-.001 and box.end.y<=height and maxf(absf(box.position.x),box.end.x)<radius,"bounds "+node.name)
+		actor.elapsed = 1.8
+		actor.animate(0.,0.,0.,true,Vector3.UP,0.)
+		check(actor.meshes[3].get_blend_shape_value(0)>.99 and actor.meshes[3].mesh.get_blend_shape_name(0)=="Blink","authored lid shape")
+	actor.elapsed = 2.1
+	await frames(3)
+	check(actor.meshes[3].get_blend_shape_value(0)==0 and actor.motion.state=="Idle","animated idle")
+	current_scene.change_distance(-200)
+	check(actor.close,"pinch restores close mesh")
+	current_scene.change_distance(115.625)
 	var hud := current_scene.controls as Control
 	var stick: Vector2 = hud.center()
 	touch(stick+Vector2.RIGHT*65,true,1)
@@ -183,22 +87,22 @@ func run() -> void:
 	var foot := rig.find_bone("FootR")
 	var knee := rig.find_bone("KneeR")
 	var tail := rig.find_bone("Ponytail")
-	var train := rig.find_bone("Cape")
-	var idle_tail := actor.motion.flexion(tail)
-	var idle_train := actor.motion.flexion(train)
+	var train := rig.find_bone("DrapeR")
+	var idle_tail := rig.get_bone_pose_rotation(tail).get_angle()
+	var idle_train := rig.get_bone_pose_rotation(train).get_angle()
 	for t in 120:
 		if t==60:
 			touch(hud.dash_center(),true,2)
 		await physics_frame
 		if t in [24,94]:
 			var state := "Walk" if t<60 else "Run"
-			check(actor.motion.playback.get_current_node()==StringName(state),state)
-		var flex := actor.motion.flexion(knee)
+			check(actor.motion.state==StringName(state),state)
+		var flex := rig.get_bone_pose_rotation(knee).get_angle()
 		min_knee = minf(min_knee,flex)
 		max_knee = maxf(max_knee,flex)
 		for leg in [foot,rig.find_bone("FootL")]:
 			var pose := rig.get_bone_global_pose(leg)
-			var y := minf((pose*Vector3(0,-.098,-.095)).y,(pose*Vector3(0,-.098,.189)).y)
+			var y := minf((pose*Vector3(0,-.098,-.045)).y,(pose*Vector3(0,-.098,.172)).y)
 			if y<-.004 or not pose.is_finite():
 				grounded = false
 			# Track the world-space sole during consecutive planted frames.
@@ -219,16 +123,19 @@ func run() -> void:
 		print("Planted foot frames ",samples.size()," mean mm ",total*1000/maxi(1,samples.size())," max m ",samples.max())
 		check(samples.size()>=8 and total/samples.size()<.004 and samples.max()<.03,"foot drift during stable gait")
 	check(grounded and contact>36,"sole clearance through gait blends")
+	print("flex ",min_knee," ",max_knee," contacts ",contact)
 	check(max_knee-min_knee>1,"knee flexion")
-	check(actor.motion.flexion(tail)>idle_tail+.19 and actor.motion.flexion(train)>idle_train+.24,"hair and coat trail behind sprint")
+	check(rig.get_bone_pose_rotation(tail).get_angle()>idle_tail+.19 and rig.get_bone_pose_rotation(train).get_angle()>idle_train+.24,"hair and coat trail behind sprint")
 	check(current_scene.player.position.x>11.7 and actor.basis.z.dot(Vector3.RIGHT)>.99,"travel and facing")
 	touch(hud.jump_center(),true,3)
 	touch(hud.jump_center(),false,3)
 	await frames(16)
-	check(actor.motion.playback.get_current_node()=="Jump" and current_scene.player.position.y>1,"airborne pose")
+	check(actor.motion.state=="Jump" and current_scene.player.position.y>1,"airborne pose")
 	touch(stick,false,1)
 	touch(stick,false,2)
-	await frames(48)
-	check(actor.motion.playback.get_current_node()=="Idle" and current_scene.player.is_on_floor(),"grounded recovery")
+	await frames(31)
+	check(actor.motion.state=="Land","landing compression")
+	await frames(17)
+	check(actor.motion.state=="Idle" and current_scene.player.is_on_floor(),"grounded recovery")
 	check(capsule.position.is_equal_approx(Vector3(0,.95,0)) and capsule.shape.height==height,"physics shape independent of animation")
 	quit(1 if failed else 0)

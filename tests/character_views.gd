@@ -3,7 +3,7 @@ extends "res://tests/movement.gd"
 func shot(id: String) -> void:
 	await RenderingServer.frame_post_draw
 	check(await capture(id),id)
-	print("Pose ",current_scene.model.motion.playback.get_current_node()," at ",current_scene.player.position)
+	print("Pose ",current_scene.model.motion.state," at ",current_scene.player.position)
 
 func run() -> void:
 	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
