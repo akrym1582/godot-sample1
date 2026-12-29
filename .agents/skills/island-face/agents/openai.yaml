@@ -1,0 +1,4 @@
+interface:
+  display_name: "IslandLife · 顔の造形"
+  short_description: "IslandLife の顔の造形を Blender で試作・検証する"
+  default_prompt: "$island-face で目の間隔を保ったまま顎を細くし、横顔を比較してください。"
