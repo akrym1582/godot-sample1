@@ -1,4 +1,4 @@
 interface:
   display_name: "IslandLife · 和服の構造"
   short_description: "IslandLife の和服の構造を Blender で試作・検証する"
-  default_prompt: "$island-wafuku で羽織と行灯袴を重ね、袖口と身頃の交差を点検してください。"
+  default_prompt: "$island-wafuku で三面図を確認し、着物の衿と袖付け、袴の脇と着地時の変形を点検してください。"

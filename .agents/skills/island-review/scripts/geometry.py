@@ -1,35 +1,48 @@
 """Measurements on evaluated geometry. No writes to the source mesh."""
-import bmesh
+import numpy as np
 from mathutils import Vector
 
 
+def indices(collection, key, width=1):
+    values = np.empty(len(collection) * width, dtype=np.int32)
+    collection.foreach_get(key, values)
+    return values
+
+
 def topology(data):
-    bm = bmesh.new()
-    try:
-        bm.from_mesh(data)
-        # Separate intentional open seams from edges shared by 3+ faces.
-        remaining = set(bm.verts)
-        islands = 0
-        while remaining:
-            islands += 1
-            stack = [remaining.pop()]
-            while stack:
-                vertex = stack.pop()
-                for edge in vertex.link_edges:
-                    other = edge.other_vert(vertex)
-                    if other in remaining:
-                        remaining.remove(other)
-                        stack.append(other)
-        return dict(islands=islands,
-                    open_edges=sum(e.is_boundary for e in bm.edges),
-                    wire_edges=sum(e.is_wire for e in bm.edges),
-                    crowded_edges=sum(len(e.link_faces)>2 for e in bm.edges),
-                    flipped_neighbors=sum(e.is_manifold and not e.is_contiguous for e in bm.edges),
-                    high_valence=sum(len(v.link_edges)>=6 for v in bm.verts),
-                    quads=sum(len(f.verts)==4 for f in bm.faces),
-                    faces=len(bm.faces))
-    finally:
-        bm.free()
+    # Evaluated meshes can have more vertices than their source shape keys.
+    # Read incidence directly, without importing those layers into a BMesh.
+    edges = indices(data.edges, "vertices", 2).reshape(-1, 2)
+    edge_ids = indices(data.loops, "edge_index")
+    starts = indices(data.loops, "vertex_index")
+    faces = indices(data.polygons, "loop_total")
+    uses = np.bincount(edge_ids, minlength=len(edges))
+    # Both loops starting at the same end means two faces run the same way.
+    forward = np.bincount(edge_ids[starts == edges[edge_ids, 0]], minlength=len(edges))
+    degree = np.bincount(edges.ravel(), minlength=len(data.vertices))
+
+    parent = list(range(len(data.vertices)))
+
+    def root(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    islands = len(parent)
+    for left, right in zip(edges[:, 0].tolist(), edges[:, 1].tolist()):
+        a, b = root(left), root(right)
+        if a != b:
+            parent[b] = a
+            islands -= 1
+    return dict(islands=islands,
+                open_edges=np.count_nonzero(uses == 1),
+                wire_edges=np.count_nonzero(uses == 0),
+                crowded_edges=np.count_nonzero(uses > 2),
+                flipped_neighbors=np.count_nonzero((uses == 2) & (forward != 1)),
+                high_valence=np.count_nonzero(degree >= 6),
+                quads=np.count_nonzero(faces == 4),
+                faces=len(faces))
 
 
 def profile(tree, bounds):
