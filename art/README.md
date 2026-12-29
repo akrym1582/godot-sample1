@@ -1,6 +1,6 @@
 # 旅人　白い着物とミニ行灯袴
 
-[Blender 原本](Traveler.blend) ・ [顔のメッシュ](previews/HeadMesh.jpg) ・ [全身のメッシュ](previews/BodyMesh.jpg) ・ [輪郭の調整前後](previews/Likeness.jpg) ・ [三面図](previews/ThreeViews.jpg) ・ [作業記録](NEXT.md)
+[Blender 原本](Traveler.blend) ・ [カラーとメッシュ](previews/MatchedMesh.jpg) ・ [顔と首](previews/HeadMesh.jpg) ・ [全身のメッシュ](previews/BodyMesh.jpg) ・ [輪郭の調整前後](previews/Likeness.jpg) ・ [高い跳躍](previews/JumpMesh.jpg) ・ [作業記録](NEXT.md)
 
 ## メッシュ表示
 
@@ -22,21 +22,42 @@
 | `Kosode  /  folded shoulders` | 76,258 | 身頃、左右の袖と裏地 |
 | `Hakama  /  knife pleats` | 20,032 | 行灯袴のひだが入った本体。帯や脇の縁取りは別パーツ |
 
+[目元と口元](previews/Flow.jpg)や[袖付けと袴のひだ](previews/Pattern.jpg)は、滑らかにした表面に元の四角面の辺を重ねて確認できます。
+
+<details>
+<summary>目元・口元・袖付け・帯の拡大を表示</summary>
+
+[![滑らかな表面に重ねた顔の四角面、目と口の拡大、着物の全身](previews/Flow.jpg)](previews/Flow.jpg)
+
+[![身頃と両袖の四角面、袖付けと袴の拡大](previews/Pattern.jpg)](previews/Pattern.jpg)
+
+</details>
+
 ### Blender で辺を表示する
 
-1. [原本](Traveler.blend)を開き、顔は 25、帯刀した立ち姿は 1、両袖を広げた姿勢は 1081 フレームに合わせます。
-2. 3D ビューのソリッド表示で、右上の「オーバーレイ」のメニューを開き、「ジオメトリ」の「ワイヤーフレーム」をオンにします。全体の辺を重ねて確認できます。
-3. 細分化前の面を詳しく見るには、オブジェクトモードでアウトライナーから表のオブジェクトを 1 つ選択します。3D ビューでテンキーの `/` を押して対象だけを表示し、`Tab` で編集モードに入ります。`Alt + A` で選択を解除すると辺を見分けやすくなります。確認後は `Tab`、テンキーの `/` の順に押して戻します。
+[Blender の表示例（65 フレーム）](previews/Viewport.png)では、前髪、瞼、唇などの別パーツにも辺を表示しています。原本を開いた直後はオーバーレイがオフです。
 
-画像の色分けと赤い線は確認用です。原本の材質はそのままです。
+1. [原本](Traveler.blend)を開き、顔は 65、帯刀した立ち姿は 1、両袖を広げた姿勢は 1081 フレームに合わせます。
+2. 3D ビューで `Z` →「ソリッド」に切り替えます。右上の重なった丸のアイコンでオーバーレイをオンにし、隣のメニューで「ジオメトリ」の「ワイヤーフレーム」をオンにします。ボーンが重なるときは同じメニューの「ボーン」をオフにします。
+3. ポーズを保ったまま細分化前の辺を見るには、オブジェクトモードで表のパーツを選び、「モディファイアー」で細分化のモニターアイコンをオフにします。顔は `Surface polish`、身頃と両袖は `Silk  •  folded edge` です。アーマチュアは有効のままにします。
+
+リポジトリのルートから[メッシュ表示用スクリプト](view_mesh.py)を使うと、これらの設定で開けます。最後の数字はフレーム番号です。`--bare` を加えると、髪や目、唇の別パーツを隠して肌の面を確認できます。
+
+```sh
+blender --disable-autoexec art/Traveler.blend -P art/view_mesh.py -- 65
+blender --disable-autoexec art/Traveler.blend -P art/view_mesh.py -- 409 --bare
+blender --disable-autoexec art/Traveler.blend -P art/view_mesh.py -- 1081
+```
+
+マウスホイールで拡大し、中ボタンをドラッグするとカメラから抜けて自由に回り込めます。テンキーの `0` でカメラ表示に戻れます。画像の色分けと赤い線は静止画用です。スクリプトは頂点や材質を編集せず、自動保存もしません。通常の表示に戻すには、確認用に開いたファイルを保存せずに閉じ、原本を開き直します。
 
 ## 顔の見比べ方
 
 **顔は 61 → 65 → 69 フレームで比較できます。** Blender のタイムラインに番号を入力し、テンキーの `0` でカメラ表示、`F12` でレンダーします。3 枚とも表情、照明、撮影距離は共通です。
 
-[![斜め下・正面寄り・反対側の斜めから見た顔](previews/PortraitStudy.jpg)](previews/PortraitStudy.jpg)
+[![上段は現在の色、下段は同じ撮影方向で顔に四角面を重ねた状態](previews/MatchedMesh.jpg)](previews/MatchedMesh.jpg)
 
-[正面の拡大](previews/Front.png)
+上段と下段は、同じ形、同じ表情、同じ画角です。下段では、髪と目を付けたまま、肌の表面に細分化前の辺を重ねています。[カラーだけの 3 方向](previews/PortraitStudy.jpg) ・ [正面の拡大](previews/Front.png)
 
 ## 輪郭と鼻と口のバランス
 
@@ -73,6 +94,10 @@
 [9 方向の顔](previews/Angles.jpg) ・ [頭頂と顎下](previews/Pitch.jpg) ・ [斜め下の拡大](previews/Garnet.png)
 
 ## 跳躍・前蹴り・袈裟斬りの姿勢
+
+[![跳躍の頂点、下降、接地、沈み込み、立ち上がり。上段は全身、下段は右膝の四角面](previews/JumpMesh.jpg)](previews/JumpMesh.jpg)
+
+**下段は同じ右膝を同じ倍率で追っています。** 接地から 3 コマ後に膝が約 75° まで曲がり、毛先と裾はまだ浮いています。上段はカメラが体を追うので、ジャンプの高さは原本で確認できます。
 
 [4 つの動作を 20 コマで見る](previews/Motion.jpg)
 
@@ -163,9 +188,9 @@ blender -b --factory-startup --disable-autoexec --python-exit-code 1 -P art/chec
 
 ## 面の流れと着物の仕立て
 
-[![顔の四角面と目・口周りの拡大、着物の全身](previews/Flow.jpg)](previews/Flow.jpg)
+[![顔の四角面と目・口周りの拡大、着物の全身](https://github.com/akrym1582/godot-sample1/blob/1defadd81acd40a2a745849daa219ca4c3cf3bc8/art/previews/Flow.jpg)](https://github.com/akrym1582/godot-sample1/blob/1defadd81acd40a2a745849daa219ca4c3cf3bc8/art/previews/Flow.jpg)
 
-[![両腕を広げた正面と、袖付け・帯まわりの四角面](previews/Pattern.jpg)](previews/Pattern.jpg)
+[![両腕を広げた正面と、袖付け・帯まわりの四角面](https://github.com/akrym1582/godot-sample1/blob/1defadd81acd40a2a745849daa219ca4c3cf3bc8/art/previews/Pattern.jpg)](https://github.com/akrym1582/godot-sample1/blob/1defadd81acd40a2a745849daa219ca4c3cf3bc8/art/previews/Pattern.jpg)
 
 細分化前の四角面の境界を滑らかな仕上がりに重ねています。1 枚目の中央の拡大では目と口を巡る辺を朱色で示しました。眉やまぶた、唇は肌に重ねた別の形状のため、一部の線が隠れます。これらの画像では造形を見るために色を落とし、刀を隠しています。
 
