@@ -1,4 +1,4 @@
 interface:
   display_name: "IslandLife · 人体の造形"
   short_description: "IslandLife の人体の造形を Blender で試作・検証する"
-  default_prompt: "$island-body で身長1.68mで6.5頭身の素体を作り、関節位置を確認してください。"
+  default_prompt: "$island-body で人物の三面図を先に確認し、不足分を作って全身の比率と膝の曲がりを検証してください。"

@@ -1,18 +1,16 @@
 ---
 name: island-wafuku
-description: Blenderで着物、浴衣、羽織、袴、帯、袖の重なりを設計し、右前や布の貫通を確認する時に使う。
+description: Blenderで着物、浴衣、羽織、行灯袴・馬乗袴、帯、衿、袖を設計し、着付けと動作時の布の変形を確認する時に使う。
 ---
 
 # 和服の構造
 
-1. [制作資料とチェック項目](references/guide.md)を読む。新規試作か既存モデルの修正かを区別し、指定された画像・寸法・作風を優先する。既存の時は [検査手順](../island-review/references/guide.md)で変更前の記録を取る。
-2. 新規試作はリポジトリ直下から次を実行する。4つの island-* を隣に置く。出力先は毎回新しい名前にする。実装は [wafuku.py](scripts/wafuku.py) を参照する。
+1. **最初に正面・側面・背面の三面図を確認する。** [共通の制作手順](../island-review/references/character.md)に従い、揃っていれば再利用する。不足時は新規なら設定画やラフ、既存なら修正前のモデルから作成する。衣装は腕を開いて袖付けと背面を、腕を下ろしてたもとの落ち方を確認する。
+2. [部位別の手順](references/guide.md)を読む。以下は新規の静止原型を作る例。既存モデルには[撮影手順](../island-review/references/guide.md)の `--source` を使い、原本を維持する。
 
 ```sh
-blender -b --factory-startup --python-exit-code 1 -P .agents/skills/island-review/scripts/study.py -- --out build/study-wafuku-01 --outfit haori --sleeve 0.26 --pair Andon,Kimono --pair Haori,Obi --pair Kimono,BaseLayer --views
+blender -b --factory-startup --disable-autoexec --python-exit-code 1 -P .agents/skills/island-review/scripts/study.py -- --out build/study-wafuku-01 --outfit haori --sleeve 0.26 --pair Andon,Kimono --pair Haori,Obi --pair Kimono,BaseLayer --three-views
 ```
 
-3. 前合わせ、衿の連続性、袖口と袖底、背中心を順に確認する。report.json の交差候補は画像と突き合わせ、接合部と露出を区別する。
-4. 修正前後の同じ角度を並べる。測定値、目視結果、未検証の動きを分けて報告する。生成物は静止した編集用原型。ゲームへの反映を求められたら既存の生成元と17骨の契約を確認し、原型で稼働中のモデルを置換しない。
-
-設定画や変更前の画像がある場合は[輪郭比較と面構成の検査](../island-review/references/guide.md)を使い、同じ姿勢で --views --clay --transparent を指定する。衣装の動作検査は --source と --frames で複数時点を調べる。
+3. `three_views.png` を開く。衿から腰までの重なり、袖付けと開口、帯と袴の断面を確認する。着座、蹴り、跳躍の下降と接地後で、裾・袖・髪がどう遅れて戻るかを見る。
+4. 同じ角度で修正前後を比較し、実測と目視結果、静止原型では未検証の動きを区別する。[原型の実装](scripts/wafuku.py)の既定値はキャラクターごとに見直す。

@@ -1,13 +1,29 @@
 # 再現と比較
 
-Blender 4.3.2、標準Python、同梱glTF入出力を使用。外部モデル生成サービスは不要。リポジトリ直下で実行する。各Skillの scripts は共通の study.py から呼ぶ。個別の部品ファイルだけを実行してもシーンは生成されない。
+初めに[対象の三面図を確認する](character.md)。4 つの island-* を隣に置き、リポジトリ直下で実行する。Blender 4.3.2、同梱 Python・NumPy・glTF 入出力を使用。各部のスクリプトは共通の [study.py](../scripts/study.py) から呼ぶ。空でない出力先は上書きしない。
 
-## 新規原型
+## 三面図の撮影
+
+必要な場合に次のどちらかを選ぶ。新規は静止原型を作る。既存は `--source` に対象の .blend・GLB・glTF、`--frame` に正面向きの基準ポーズの番号を渡す。以下の 2 行目は、旅人を含む版での実行例。
+
 ```sh
-blender -b --factory-startup --python-exit-code 1 -P .agents/skills/island-review/scripts/study.py -- --out build/look01 --outfit haori --views --pair Andon,Kimono --pair Haori,Obi
-blender -b --factory-startup --python-exit-code 1 -P .agents/skills/island-review/scripts/study.py -- --source build/look01/study.glb --out build/round01 --views --focus Head
+blender -b --factory-startup --disable-autoexec --python-exit-code 1 -P .agents/skills/island-review/scripts/study.py -- --out build/look01 --outfit haori --three-views --clay --transparent
+blender -b --factory-startup --disable-autoexec --python-exit-code 1 -P .agents/skills/island-review/scripts/study.py -- --source art/Traveler.blend --frame 1081 --out build/pose01 --three-views --clay
 ```
-初回は study.blend、study.glb、report.json を作る。--source は glTF/GLB を新規プロセスに読み込んで検査し、モデルは書き戻さない。空でない出力先は拒否。--views は CPU Cycles で front、quarter、side、back と、Head または --focus 指定メッシュの近景3枚をPNG保存。対象中心は境界箱から計算するので絶対寸法は JSON で比較する。正面は −Y 側から撮る。外部ファイルの前向きが違う時は画像の方位を読み替える。
+
+- `--three-views` は CPU Cycles で `front.png`、`side.png`、`back.png` を同じ姿勢、同じ正投影倍率で撮り、この順で `three_views.png` に並べる。各方向 512 × 512。側面を単独で拡大しない。図を開き、顔の向き、頭頂と足底、袖と指先が収まっているか確認する。
+- `--views` は上の三面図を先に作り、続いて全身の斜めと、Head または `--focus` で指定したメッシュの正面・斜め・側面の近景を撮る。2 つの撮影オプションはどちらか一方を使う。どちらも省けば画像は作らない。
+- Z が上、既定の正面は −Y 側。別の向きなら `--front-axis=+Y`、`--front-axis=+X`、`--front-axis=-X` を選ぶ。向きは GLB の読み込み後に Blender 内で確認する。カメラだけが回り、寸法の XYZ はワールド座標のまま。頭部の正中線の自動計測は −Y 向きに限る。
+- カメラは各フレームの表示範囲から合わせ直す。別の版や別ポーズを比較するときは、`report.json` の寸法で縮尺と床位置を確認する。ジャンプの実際の高さを見る場合は固定カメラを併用する。
+- 原本からは現フレームでビューポートとレンダーの両方に表示されるメッシュの評価形状を取り、別シーンで撮影する。原本のカメラ、ライト、背景、コンポジットは使わない。表示中の床や周囲のモデルも入るので必要なら作業用コピーで隠す。未実体化のインスタンス、曲線の髪、スクリプト必須のリグは別途確認する。
+
+## 出力と再読込
+
+新規は `study.blend`、`study.glb`、`report.json` を作る。既存の `--source` は検査のみで書き戻さない。初回に作った原型と書き出し後を比較する場合は、別フォルダーに出す。
+
+```sh
+blender -b --factory-startup --disable-autoexec --python-exit-code 1 -P .agents/skills/island-review/scripts/study.py -- --source build/look01/study.glb --out build/round01 --views --focus Head --pair Andon,Kimono
+```
 
 ## IslandLife の既存アバター
 ゲーム側の確認を依頼された場合のみ、READMEの開発環境でインポート後に行う。既存の build/Traveler.glb が必要なら別名へ退避してから再出力する。
@@ -20,15 +36,15 @@ bones の該当リグが正確に17本か確認。--min-bones は最大骨数の
 
 ## 数値と目視の使い分け
 - meshes のキーをそのまま --focus または --pair 名前1,名前2 に渡す。空白を含む時は引用符で囲む。複数組は --pair を繰り返す。評価済みワールド座標で面同士の交差候補を数え、先頭12組の面番号を保存。番号はモディファイア適用後のもの。完全な内包、布の表裏、自己交差、面間の余裕、他フレームは判定しない。
-- triangles は全メッシュの三角形換算合計。tiny_faces はローカル面積が 1e-12 未満の面数。重なった別物体や未接続の境界は含まない。bounds の上下端、寸法、左右対称性と併読する。布の接合部は交差しても見えない場合がある。
+- triangles は検査対象の表示メッシュの三角形換算合計。tiny_faces はローカル面積が 1e-12 未満の面数。重なった別物体や未接続の境界は含まない。bounds の上下端、寸法、左右対称性と併読する。布の接合部は交差しても見えない場合がある。
 - 結果には「条件と視点／観察した差／変更した値／再検査の結果／残る制約」を残す。4サンプルの確認画像はノイズを含む。顔の好みや布の時代考証は数値だけで合格にしない。
 
 ## 動作確認
-`python .agents/skills/island-review/scripts/smoke.py` で一時ディレクトリに4種を作り、主要部品、指定ペア、GLB再読込、範囲外入力を検査する。BlenderがPATHにない場合は第一引数に実行ファイルを指定。
+`python .agents/skills/island-review/scripts/smoke.py` で一時ディレクトリに4種を作り、主要部品、指定ペア、.blend と GLB の再読込、原本のハッシュ、三面図の寸法、フレーム別出力、範囲外入力を検査する。BlenderがPATHにない場合は第一引数に実行ファイルを指定。
 [Blender コマンドライン](https://docs.blender.org/manual/en/4.3/advanced/command_line/arguments.html)・[BVHTree](https://docs.blender.org/api/4.3/mathutils.bvhtree.html)・[Godot 3Dシーン取込](https://docs.godotengine.org/en/stable/tutorials/assets_pipeline/importing_3d_scenes/index.html)
 
 ## 設定画・前回版と重ねる
-正投影、同じ姿勢、同じ衣装で比較する。先に輪郭と大きな陰影を見て、最後に色と小物を戻す。--clay は単色、--transparent は背景透過。どちらも --views と併用し、保存済みのモデルには適用されない。新規試作での例を示す。
+正投影、同じ姿勢、同じ衣装で比較する。先に輪郭と大きな陰影を見て、最後に色と小物を戻す。--clay は単色、--transparent は背景透過。どちらも --three-views または --views と併用し、保存済みのモデルには適用されない。新規試作での例を示す。
 
 ```sh
 blender -b --factory-startup --python-exit-code 1 -P .agents/skills/island-review/scripts/study.py -- --out build/form01 --views --clay --transparent
