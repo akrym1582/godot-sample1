@@ -212,9 +212,14 @@ def check_motion(path):
         for mod in obj.modifiers:
             mod.show_viewport = mod.type == "ARMATURE"
     graph = bpy.context.evaluated_depsgraph_get()
+    scene.frame_set(25)
+    portrait = {n: points(obs[n], graph) for n in (FACE, MOUTH, *EYES, *LINERS)}
     for frame, camera in ((61, "Portrait A"), (65, "Portrait B"), (69, "Portrait C")):
         scene.frame_set(frame)
         check(scene.camera and scene.camera.name == camera, f"Portrait camera at {frame}")
+        for name, neutral in portrait.items():
+            check(np.max(abs(points(obs[name], graph) - neutral)) < .001,
+                  f"Portrait pose changed on {name} at {frame}")
     for frame in POSES:
         scene.frame_set(frame)
         check_boots(obs, graph, frame)
@@ -275,6 +280,21 @@ def landmarks(objects, graph):
     widths = [abs(p[-1, 0] - p[0, 0]) for p in eyes]
     check(np.isclose(*widths, atol=.02), "Asymmetric eye widths")
     print("Eye width, mm", *[round(w, 3) for w in widths])
+    # Sample the midsagittal profile in the same local space as the shape
+    # controls. Use a forward/downward tangent for the turn beneath the chin.
+    x, front, up = points(objects[FACE], graph).T * np.array([[1.], [-1.], [1.]])
+    eye_z = np.mean([eye[40, 2] for eye in eyes])
+    lip_z = mouth[16, 2]
+    bridge = (abs(x) < 4) & (up > lip_z + 12) & (up < eye_z - 5)
+    jaw = (abs(x) < 9) & (front > 70) & (up > lip_z - 60) & (up < lip_z)
+    check(bridge.any() and jaw.any(), "Missing nose or jaw profile")
+    nose = np.argmax(np.where(bridge, front, -np.inf))
+    chin = np.argmax(np.where(jaw, .31 * front - .95 * up, -np.inf))
+    gap = -np.diff([eye_z, up[nose], lip_z, up[chin]])
+    depth = -np.diff([front[nose], -mouth[16, 1], front[chin]])
+    check((gap > 0).all() and (depth > 0).all(), "Inverted facial landmarks")
+    print("Vertical gaps, eyes / nose / lips / chin (mm)", gap.round(2).tolist())
+    print("Depth steps, nose / lips / chin (mm)", depth.round(2).tolist())
     tips = []
     for eye, liner in zip(eyes, LINERS):
         curve = points(objects[liner], graph)

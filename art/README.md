@@ -1,6 +1,6 @@
 # 旅人　白い着物とミニ行灯袴
 
-[Blender 原本](Traveler.blend) ・ [顔の三方向](previews/PortraitStudy.jpg) ・ [真正面](previews/Front.png) ・ [調整前との比較](previews/Likeness.jpg) ・ [作業記録](NEXT.md)
+[Blender 原本](Traveler.blend) ・ [顔の調整前後](previews/Likeness.jpg) ・ [正面の拡大](previews/Front.png) ・ [三面図](previews/ThreeViews.jpg) ・ [作業記録](NEXT.md)
 
 **顔は 61 → 65 → 69 フレームで比較できます。** Blender のタイムラインに番号を入力し、テンキーの `0` でカメラ表示、`F12` でレンダーします。3 枚とも表情、照明、撮影距離は共通です。
 
@@ -30,9 +30,19 @@
 | `Nose Depth` | 鼻先を引く | 鼻先を出す | 約 2.5 mm |
 | `Mouth Height` | 唇を顎側へ | 唇を鼻側へ | 約 2.4 mm |
 
-目元と髪型を変えずに調整できます。唇の合わせ目と口の中は一緒に上下します。元に戻すときは 3 項目を 0 にします。顔全体の奥行きと頬から顎下へ続く形は `Profile`（初期値 1）にも連動します。
+[各項目の両端と初期値](previews/Proportions.jpg)では上から順に顎先、鼻先、唇を動かしています。目元と髪型を変えずに調整できます。唇の合わせ目と口の中は一緒に上下します。元に戻すときは 3 項目を 0 にします。顔全体の奥行きと頬から顎下へ続く形は `Profile`（初期値 1）にも連動します。
+
+## 横顔とあおり
+
+[![正面、下から 34° と 54°。上段が現在、下段が前の原本](previews/Elevation.jpg)](previews/Elevation.jpg)
+
+上段が現在、下段が[前の原本](https://github.com/akrym1582/godot-sample1/tree/1defadd81acd40a2a745849daa219ca4c3cf3bc8/art)です。カメラ番号は左から 385・409・421。鼻と顎の間隔、口角の傾き、顎裏から首にかけての陰影を見比べられます。どの角度でも同じ形状を使っています。
+
+[9 方向の顔](previews/Angles.jpg) ・ [頭頂と顎下](previews/Pitch.jpg) ・ [斜め下の拡大](previews/Garnet.png)
 
 ## 動作を再生する
+
+[![高い跳躍と着地の前後を背面と斜め前から見た 9 枚](previews/Descent.jpg)](previews/Descent.jpg)
 
 **1513〜1800 フレーム、24 fps で 12 秒**の動きがあります。タイムラインにマウスを置いて `P` で再生範囲を絞り、スペースキーで再生します。範囲の解除は `Alt + P` です。各カットの境目でポーズとカメラが切り替わります。
 
@@ -49,15 +59,23 @@
 
 ## 全身と装備
 
+[![同じ倍率で腕を広げた正面、側面、背面](previews/ThreeViews.jpg)](previews/ThreeViews.jpg)
+
+[両腕を水平に広げたときの頭部](previews/HeadViews.jpg) ・ [膝の厚みと着地時の変化](previews/Knees.jpg)
+
+膝の比較は右脚を同じ倍率で切り出しています。上段と中段は同じ姿勢での新旧比較、下段は今回の高い跳躍から着地までの 3 枚です。
+
 - **1081・1093・1105** で腕を広げた正面・側面・背面を確認できます。正面では左右の手首と肘がそれぞれ同じ高さに来ます。
 - 髪の長さは `Trim` で調整します。初期値 1 で毛先が胸の高さに来ます。0 でロングになります。
 - `Bust` の初期値は 0.84 です。肌、身頃、衿、半衿が一緒に動きます。白い着物と夜藍のミニ行灯袴を維持し、羽織や手袋は付けていません。
 - 刀は **1321・1417** で全体、**1393・1489** で握りと鍔を確認できます。抜き身の刃長は約 86.4 cm、反りは約 1.25 cm。棟はひとつの平面内で一方向に反り、鍔は細い金縁の丸鍔です。
 - ポニーテール、たもと、袴を編集する際は、まず 1 フレームで `Basis` を選びます。番号付きの `Δ` は動作の補正用です。基準の `Δ  •  origin` はミュートしたまま残してください。膝の `Arc` は左右のボーンの角度、`Blink cue` は動作中のまばたきに使います。
 
+[丸鍔と切先、刀身の反り](previews/Blade.jpg)
+
 ## 原本の検査
 
-Blender 4.3.2 で作成しました。1 単位は 1 m です。画像は原本に内蔵し、モデルの表示や再生に外部スクリプトは不要です。詳しい操作は Blender のテキストエディターで `GUIDE • はじめに` を開くと確認できます。
+Blender 4.3.2 で作成しました。1 単位は 1 m です。テクスチャは原本に内蔵し、モデルの表示や再生に外部スクリプトは不要です。詳しい操作は Blender のテキストエディターで `GUIDE • はじめに` を開くと確認できます。
 
 リポジトリのルートから [検査スクリプト](check_traveler.py) を実行できます。ファイルには書き込みません。
 
@@ -66,20 +84,18 @@ blender -b --factory-startup --disable-autoexec --python-exit-code 1 -P art/chec
 blender -b --factory-startup --disable-autoexec --python-exit-code 1 -P art/check_traveler.py -- --contacts --motion
 ```
 
-通常は顔と身頃の四角面、目と口の輪、顔の編集用 UV、顔の 3 項目の両端と復元、14 姿勢の布と髪の切り替えを確認します。`--contacts` は静止 14 姿勢で肌と身頃・衿・半衿の交差を検査します。`--motion` は原本を開き直し、カメラ、三面図の腕の高さ、刀身の反り、ブーツと脚、接地、まばたき、下降と着地時の毛先・袖・裾の動きを調べます。
+通常は目の中央・鼻先・唇の合わせ目・顎先の高低差と奥行きを mm 単位で出力し、顔と身頃の四角面、目と口の輪、顔の編集用 UV、顔の 3 項目の両端と復元、14 姿勢の布と髪の切り替えを確認します。`--contacts` は静止 14 姿勢で肌と身頃・衿・半衿の交差を検査します。`--motion` は原本を開き直し、カメラの切り替え、61・65・69 の顔の同一性、三面図の腕の高さ、刀身の反り、ブーツと脚、接地、まばたき、下降と着地時の毛先・袖・裾の動きを調べます。
 
 このフォルダーは `.gdignore` で Godot の読み込み対象から外しています。ゲーム内のモデルは `avatar/traveler.gd` のままです。
 
-## 以前の造形と操作例
-
-以下は[以前の原本](https://github.com/akrym1582/godot-sample1/tree/1defadd81acd40a2a745849daa219ca4c3cf3bc8/art)の写真・動画と、その時点の操作方法です。今回撮影した顔の 3 方向と正面の画像はページ上部にまとめました。
-
 <details>
-<summary>以前の写真・操作例を開く</summary>
+<summary>以前の写真と操作例</summary>
+
+以下は[以前の原本](https://github.com/akrym1582/godot-sample1/tree/1defadd81acd40a2a745849daa219ca4c3cf3bc8/art)の写真と操作方法です。今回の顔や跳躍については上の画像と原本を参照してください。
 
 ## あおりと首元
 
-[![正面・下から34度・下から54度。上段が調整後、下段が調整前](previews/Elevation.jpg)](previews/Elevation.jpg)
+[![正面・下から34度・下から54度。上段が調整後、下段が調整前](https://github.com/akrym1582/godot-sample1/blob/1defadd81acd40a2a745849daa219ca4c3cf3bc8/art/previews/Elevation.jpg)](https://github.com/akrym1582/godot-sample1/blob/1defadd81acd40a2a745849daa219ca4c3cf3bc8/art/previews/Elevation.jpg)
 
 **上段が現在の原本、下段が[前の原本](https://github.com/akrym1582/godot-sample1/tree/bd676e8211ada106df54146ce9abd826ad6fb203/art)です。** 同じ姿勢、照明、画角で、顔の正面から撮影しました。目幅と目の間隔を保ち、目尻の高さと奥行きを抑えました。目尻に跳ねる黒い線も、正面で目頭の約 8.1 mm 上から約 6.2 mm 上まで下げています。下から見たときに口が強く「へ」の字に見えないよう、口角の奥行きと顎の丸みも調整しました。
 
@@ -129,7 +145,7 @@ blender -b --factory-startup --disable-autoexec --python-exit-code 1 -P art/chec
 
 ## 顔と前髪
 
-[斜め下からの目元を原寸で見る（2048 × 2304、PNG）](previews/Garnet.png)
+[斜め下からの目元を原寸で見る（2048 × 2304、PNG）](https://github.com/akrym1582/godot-sample1/blob/1defadd81acd40a2a745849daa219ca4c3cf3bc8/art/previews/Garnet.png)
 
 [![目幅だけを変えた比較。各段とも左が 1.00、右が 0.84](previews/Eyes.jpg)](previews/Eyes.jpg)
 
@@ -290,8 +306,8 @@ Blender では **1** で正面、**25** で胸元と帯、**169** で着座、**
 
 | 見たい部分 | レンダー |
 | --- | --- |
-| 鼻先、頬から顎への輪郭、結い目 | [正面を拡大](previews/Front.png) ・ [正面、横顔、あおり、俯瞰の 9 方向](previews/Angles.jpg) |
-| 上下からの見え方、目尻と口元 | [頭頂部・顎の下](previews/Pitch.jpg) ・ [真上付近と下からの寄り](previews/Details.jpg) |
+| 鼻先、頬から顎への輪郭、結い目 | [正面を拡大](https://github.com/akrym1582/godot-sample1/blob/1defadd81acd40a2a745849daa219ca4c3cf3bc8/art/previews/Front.png) ・ [正面、横顔、あおり、俯瞰の 9 方向](https://github.com/akrym1582/godot-sample1/blob/1defadd81acd40a2a745849daa219ca4c3cf3bc8/art/previews/Angles.jpg) |
+| 上下からの見え方、目尻と口元 | [頭頂部・顎の下](https://github.com/akrym1582/godot-sample1/blob/1defadd81acd40a2a745849daa219ca4c3cf3bc8/art/previews/Pitch.jpg) ・ [真上付近と下からの寄り](previews/Details.jpg) |
 | 光と影で見る顔の丸み | [単色で 9 方向](previews/Sculpt.jpg) |
 | まぶた、口角、眉と視線 | [表情の例](previews/Expressions.jpg) |
 
