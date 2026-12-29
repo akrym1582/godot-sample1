@@ -62,7 +62,7 @@ inv[:, 3, :3] = -pivots
 # One material per batch. Original painted point colors include the iris
 # highlights, hems, embroidery, lashes and individual hair streaks.
 groups = ['Silk', 'Locks', 'Skin', 'Blink']
-rough = [.68, .38, .72, .47]
+rough = [.68, .56, .72, .47]
 
 
 def batch(name):
@@ -114,8 +114,11 @@ def geometry(obj):
     if 'knife pleats' in obj.name:
         # In the studio, pose-specific drape shapes support the pleats.
         # For continuous gait let each half follow its thigh towards the hem.
-        hem = np.clip((1.02-xyz[:, 2])/.205, 0, 1)
-        left = np.clip(.5+(xyz[:, 0]+.012)*6, 0, 1)
+        # Match the thigh to pelvis falloff under the cloth. A rigid
+        # rear fold otherwise rolls into the hip during a long stride.
+        hem = np.clip((1.006-xyz[:, 2])/.25, 0, 1)
+        hem = hem*hem*(3-2*hem)
+        left = np.clip(.5+(xyz[:, 0]+.012)*10, 0, 1)
         joints[:, :3] = [names.index(k) for k in ('Pelvis', 'ThighL', 'ThighR')]
         weights[:, :3] = np.stack([1-hem, hem*left, hem*(1-left)], axis=1)
         weights[:, 3] = 0
@@ -186,14 +189,30 @@ for obj in parts:
         obj.data.attributes.new('LidTravel', 'FLOAT_VECTOR', 'POINT').data.foreach_set('vector', delta.ravel())
 bpy.context.view_layer.update()
 export('Traveler.glb', parts)
-# Simplify in posed space after cloth thickness. Keep full painted eye rows
-# for the blink. Remove only subpixel ornaments at normal phone distance.
+# Keep both faces of the kosode. Simplifying the 0.94 mm lining and shell
+# independently makes them cross. Simplify the shared pattern instead, then
+# let Solidify build a matching lining, cuffs and rim from the same edges.
 far = []
 for o in parts:
-    if any(k in o.name for k in ('flyaways','reflected silk','free tips','Nails','Lip dew')):
+    if any(k in o.name for k in ('flyaways','reflected silk','free tips','escaping locks','Nails','Lip dew')):
         continue
     far.append(o)
     mod = o.modifiers.new('Phone distance', 'DECIMATE')
-    mod.ratio = .093 if o.name in closed else .12 if o.name.startswith(('Face','Lips','Brows','Auricles','Sakura')) else .057
+    if 'folded shoulders' in o.name:
+        assert o.modifiers[-2].type == 'SOLIDIFY'
+        with bpy.context.temp_override(object=o, active_object=o):
+            bpy.ops.object.modifier_move_up(modifier=mod.name)
+        assert o.modifiers[-1].type == 'SOLIDIFY'
+        mod.ratio = .16
+    elif "knife pleats" in o.name:
+        mod.ratio = .14
+    elif o.name in closed:
+        mod.ratio = .093
+    elif o.name.startswith(('Face','Lips','Brows','Auricles','Sakura')):
+        mod.ratio = .12
+    elif o.name.startswith(('Coiffure','Ponytail')):
+        mod.ratio = .34 if 'cascading locks' in o.name else .21
+    else:
+        mod.ratio = .057
 bpy.context.view_layer.update()
 export('TravelFar.glb', far)

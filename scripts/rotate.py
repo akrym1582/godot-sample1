@@ -55,7 +55,7 @@ def frame(size, test=lambda s: True, label="", deadline=None):
                 if x<-.5 or y<-.5 or x+w>size[0]+1 or y+h>size[1]+1 or w*h<.65*size[0]*size[1]:
                     raise RuntimeError(f"Invalid HUD {state}")
                 if (state["parts"] != 4 or state["bones"] != 51 or
-                        state["hair_vertices"] != (32987 if state["near"] else 7180)):
+                        state["hair_vertices"] != (32987 if state["near"] else 7884)):
                     raise RuntimeError("Missing fixed hero geometry")
                 last = state["frame"]
                 print("PASS",label,state,flush=True)

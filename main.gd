@@ -11,6 +11,7 @@ var distance := 4.55
 var moving := false
 var camera := Camera3D.new()
 var boom := 4.55
+var arm_ready := false
 var ui := preload("res://safe_frame.gd").new()
 
 func _ready() -> void:
@@ -34,6 +35,7 @@ func _ready() -> void:
 	probe_shape.radius = .13
 	arm.shape = probe_shape
 	camera.fov = 54
+	camera.position.z = boom
 	arm.add_child(camera)
 	var layer := CanvasLayer.new()
 	add_child(layer)
@@ -87,9 +89,12 @@ func change_distance(delta: float) -> void:
 
 func update_zoom() -> void:
 	arm.spring_length = distance*(1.2 if controls.size.y > controls.size.x else 1.0)
-	model.update_detail(minf(arm.spring_length,arm.get_hit_length()))
+	model.update_detail(minf(arm.spring_length,boom))
 
 func _process(delta: float) -> void:
+	# Before the first physics tick the arm reports zero even in open space.
+	if not arm_ready:
+		return
 	# Pull in immediately on hit, then ease back as the obstruction clears.
 	var safe := minf(arm.spring_length,arm.get_hit_length())
 	boom = minf(safe,lerpf(boom,safe,1.-exp(-12.*delta)))
@@ -97,8 +102,9 @@ func _process(delta: float) -> void:
 	model.update_detail(boom)
 
 func _physics_process(delta: float) -> void:
+	arm_ready = true
 	var direction := Vector3(controls.stick.x,0,controls.stick.y).rotated(Vector3.UP,arm.rotation.y)
-	var speed := 8.0 if controls.dash_id >= 0 else 4.0
+	var speed := 8.0 if controls.dash_id >= 0 else 2.15
 	player.velocity.x = direction.x*speed
 	player.velocity.z = direction.z*speed
 	if controls.take_jump(delta,player.is_on_floor()):
@@ -119,7 +125,7 @@ func _physics_process(delta: float) -> void:
 		var facing := velocity if speed_xz>.45 else direction
 		model.rotation.y = lerp_angle(model.rotation.y,atan2(facing.x,facing.z),1.0-exp(-18.0*delta))
 	var floor_normal := model.global_basis.inverse()*player.get_floor_normal() if player.is_on_floor() else Vector3.UP
-	model.animate(delta,speed_xz,player.velocity.y,player.is_on_floor(),floor_normal,wrapf(model.rotation.y-previous_yaw,-PI,PI))
+	model.animate(delta,velocity.length() if player.is_on_floor() else speed_xz,player.velocity.y,player.is_on_floor(),floor_normal,wrapf(model.rotation.y-previous_yaw,-PI,PI))
 	var active := speed_xz > 0.2
 	if active != moving:
 		moving = active

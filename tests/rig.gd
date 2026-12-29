@@ -48,11 +48,73 @@ func triangle_count() -> int:
 		total += instance.mesh.surface_get_array_index_len(0)
 	return floori(total/3.)
 
+# Skin the actual boot vertices against the same terrain triangles as physics.
+var sole: Array[int] = []
+var points: PackedVector3Array
+var joints: PackedInt32Array
+var weights: PackedFloat32Array
+var bind: Skin
+var ids: Array[int] = []
+var previous := {}
+var drift: Array[float] = []
+
+func cache_boots() -> void:
+	ids.clear()
+	sole.clear()
+	previous.clear()
+	var part := actor.meshes[0]
+	var arrays := part.mesh.surface_get_arrays(0)
+	points = arrays[Mesh.ARRAY_VERTEX]
+	joints = arrays[Mesh.ARRAY_BONES]
+	weights = arrays[Mesh.ARRAY_WEIGHTS]
+	for i in points.size():
+		if points[i].y < .035:
+			sole.append(i)
+	bind = part.skin
+	for i in bind.get_bind_count():
+		ids.append(actor.rig.find_bone(bind.get_bind_name(i)))
+	check(sole.size()>50,"boot samples "+str(sole.size()))
+
+func heights(stable:=false) -> Vector2:
+	var pose: Array[Transform3D] = []
+	for i in ids.size():
+		pose.append(actor.global_transform*actor.rig.get_bone_global_pose(ids[i])*bind.get_bind_pose(i))
+	var y := Vector2(INF,INF)
+	var planted := {}
+	for i in sole:
+		var pt := Vector3.ZERO
+		for k in range(i*4,i*4+4):
+			pt += weights[k]*(pose[joints[k]]*points[i])
+		var dist: float = pt.y-current_scene.island.ground.sample(Vector2(pt.x,pt.z))
+		var side := int(points[i].x>0.)
+		y[side] = minf(y[side],dist)
+		if stable and absf(dist)<.004:
+			planted[i] = pt
+			if previous.has(i):
+				drift.append(pt.distance_to(previous[i]))
+	previous = planted
+	return y
+
+func contacts(label: String, count: int) -> void:
+	var bottom := INF
+	var top := -INF
+	for i in count:
+		await physics_frame
+		var h := heights()
+		bottom = minf(bottom,h[h.min_axis_index()])
+		top = maxf(top,h[h.min_axis_index()])
+	print(label," contact range m ",bottom," ",top)
+	check(bottom>-.006 and top<.009,label)
+
 func run() -> void:
 	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
 	await scene_changed
-	await frames(14)
 	actor = current_scene.model
+	var startup_far := not actor.close
+	for i in 14:
+		await physics_frame
+		startup_far = startup_far and not actor.close
+	check(startup_far,"startup at gameplay LOD")
 	capsule = current_scene.player.get_child(0)
 	var rig := actor.rig
 	check(rig.get_bone_count()==51 and rig.get_bone_parent(rig.find_bone("Ponytail"))==rig.find_bone("Head"),"Lite skeleton")
@@ -60,7 +122,7 @@ func run() -> void:
 	for near in [true,false]:
 		actor.update_detail(2.7 if near else 5.4)
 		check(actor.close==near and bindings_ok(),"normalized weights and inverse binds "+str(near))
-		check(triangle_count()==(242686 if near else 26655),"pose 1 and gameplay LOD count "+str(triangle_count()))
+		check(triangle_count()==(242686 if near else 34492),"pose 1 and gameplay LOD count "+str(triangle_count()))
 		for node in actor.meshes:
 			var box := node.mesh.get_aabb()
 			# The decorative sheath extends beyond the physical body.
@@ -69,6 +131,14 @@ func run() -> void:
 		actor.elapsed = 1.8
 		actor.animate(0.,0.,0.,true,Vector3.UP,0.)
 		check(actor.meshes[3].get_blend_shape_value(0)>.99 and actor.meshes[3].mesh.get_blend_shape_name(0)=="Blink","authored lid shape")
+	for entry in [[3.34,true],[3.50,true],[3.66,false],[3.50,false]]:
+		actor.update_detail(entry[0])
+		check(actor.close==entry[1] and
+			actor.meshes[3].get_blend_shape_value(0)>.99,"LOD preserves closed eyelids "+str(entry))
+	var hip: Vector3 = actor.motion.rest.ThighL
+	for v: Vector3 in [hip,hip+Vector3.BACK*3.]:
+		actor.motion.leg("L",Vector4(v.x,v.y,v.z,0.),Vector3.ZERO,Quaternion.IDENTITY)
+		check(rig.get_bone_global_pose(rig.find_bone("FootL")).is_finite(),"finite folded and extended IK")
 	actor.elapsed = 2.1
 	await frames(3)
 	check(actor.meshes[3].get_blend_shape_value(0)==0 and actor.motion.state=="Idle","animated idle")
@@ -78,13 +148,13 @@ func run() -> void:
 	var hud := current_scene.controls as Control
 	var stick: Vector2 = hud.center()
 	touch(stick+Vector2.RIGHT*65,true,1)
-	var grounded := true
+	cache_boots()
 	var min_knee := PI
 	var max_knee := 0.0
-	var contact := 0
-	var planted := {}
-	var drift := [[],[]]
-	var foot := rig.find_bone("FootR")
+	var flight := 0
+	var lifts := Vector2.ZERO
+	var bottom := INF
+	var top := -INF
 	var knee := rig.find_bone("KneeR")
 	var tail := rig.find_bone("Ponytail")
 	var train := rig.find_bone("DrapeR")
@@ -94,54 +164,77 @@ func run() -> void:
 		if t==60:
 			touch(hud.dash_center(),true,2)
 		await physics_frame
-		if t in [24,94]:
+		var h := heights(t%60>=18)
+		bottom = minf(bottom,minf(h.x,h.y))
+		top = maxf(top,minf(h.x,h.y))
+		if t%60>=18:
+			lifts = lifts.max(h)
+			if minf(h.x,h.y)>.009:
+				flight += 1
+		if t%60==59:
 			var state := "Walk" if t<60 else "Run"
-			check(actor.motion.state==StringName(state),state)
-			# Fixed 60 Hz, actual post-collision travel on the plaza. Catch
-			# a frozen skeleton even if the reported animation label changes.
-			var left := Vector3(.105,.1484,.3890) if t==24 else Vector3(.105,.3855,.4875)
-			var right := Vector3(-.105,.1685,-.3955) if t==24 else Vector3(-.105,.2381,-.5310)
-			check(rig.get_bone_global_pose(rig.find_bone("FootL")).origin.distance_to(left)<.012 and
-				rig.get_bone_global_pose(foot).origin.distance_to(right)<.012,state+" sampled ankle poses")
+			check(actor.motion.state==state,state)
+			print(state," flight frames ",flight," heights ",bottom," ",top," lifts ",lifts)
+			check(bottom>-.006 and (top<.009 if t<60 else flight>8),state+" support and flight")
+			check(minf(lifts.x,lifts.y)>(.05 if t<60 else .18),state+" alternating feet")
+			drift.sort()
+			print(state," vertex samples ",drift.size()," p95 mm ",drift[int(.95*drift.size())]*1000 if drift else INF)
+			check(drift.size()>50 and drift[int(.95*drift.size())]<.004 and drift.max()<.03,state+" planted mesh drift")
+			drift.clear()
+			lifts = Vector2.ZERO
+			bottom = INF
+			top = -INF
+			flight = 0
 		var flex := rig.get_bone_pose_rotation(knee).get_angle()
 		min_knee = minf(min_knee,flex)
 		max_knee = maxf(max_knee,flex)
-		for leg in [foot,rig.find_bone("FootL")]:
-			var pose := rig.get_bone_global_pose(leg)
-			var y := minf((pose*Vector3(0,-.098,-.045)).y,(pose*Vector3(0,-.098,.172)).y)
-			if y<-.004 or not pose.is_finite():
-				grounded = false
-			# Track the world-space sole during consecutive planted frames.
-			# Exclude only the startup and the explicit walk/run cross-fade.
-			if t%60>=18 and absf(y)<.015 and absf(pose.basis.z.y)<.06:
-				var sole := actor.global_transform*(pose*Vector3(0,-.098,0))
-				if planted.has(leg):
-					drift[0 if t<60 else 1].append(absf(sole.x-planted[leg]))
-				planted[leg] = sole.x
-			else:
-				planted.erase(leg)
-			if absf(y)<.015:
-				contact += 1
-	for samples: Array in drift:
-		var total := 0.
-		for sample: float in samples:
-			total += sample
-		print("Planted foot frames ",samples.size()," mean mm ",total*1000/maxi(1,samples.size())," max m ",samples.max())
-		check(samples.size()>=8 and total/samples.size()<.004 and samples.max()<.03,"foot drift during stable gait")
-	check(grounded and contact>36,"sole clearance through gait blends")
-	print("flex ",min_knee," ",max_knee," contacts ",contact)
 	check(max_knee-min_knee>1,"knee flexion")
 	check(rig.get_bone_pose_rotation(tail).get_angle()>idle_tail+.19 and rig.get_bone_pose_rotation(train).get_angle()>idle_train+.24,"hair and coat trail behind sprint")
-	check(current_scene.player.position.x>11.7 and actor.basis.z.dot(Vector3.RIGHT)>.99,"travel and facing")
+	check(current_scene.player.position.x>9.9 and actor.basis.z.dot(Vector3.RIGHT)>.99,"travel and facing")
 	touch(hud.jump_center(),true,3)
 	touch(hud.jump_center(),false,3)
 	await frames(16)
 	check(actor.motion.state=="Jump" and current_scene.player.position.y>1,"airborne pose")
 	touch(stick,false,1)
 	touch(stick,false,2)
-	await frames(31)
+	check(heights().x>1. and heights().y>1.,"boots clear ground")
+	var airborne_clear := true
+	for i in 31:
+		await physics_frame
+		var h := heights()
+		var low := minf(h.x,h.y)
+		airborne_clear = airborne_clear and low>-.006 and (not current_scene.player.is_on_floor() or low<.009)
+	check(airborne_clear,"first touchdown and descent")
 	check(actor.motion.state=="Land","landing compression")
-	await frames(17)
+	await contacts("landing and recovery",17)
 	check(actor.motion.state=="Idle" and current_scene.player.is_on_floor(),"grounded recovery")
 	check(capsule.position.is_equal_approx(Vector3(0,.95,0)) and capsule.shape.height==height,"physics shape independent of animation")
+	current_scene.home()
+	await frames(4)
+	touch(stick+Vector2.UP*37,true,1)
+	await contacts("partial stick",60)
+	drag(stick+Vector2.RIGHT*65,1)
+	await contacts("turn",36)
+	touch(stick,false,1)
+	await contacts("stop",20)
+	current_scene.home()
+	var y: float = current_scene.island.ground.sample(Vector2(0,-60))
+	current_scene.player.position = Vector3(0,y+.08,-60)
+	await frames(20)
+	touch(stick+Vector2.UP*65,true,1)
+	await contacts("uphill",90)
+	check(current_scene.player.position.y>y+.5,"nonflat incline")
+	drag(stick+Vector2.DOWN*65,1)
+	await contacts("reverse downhill",90)
+	touch(stick,false,1)
+	await contacts("slope stop",18)
+	current_scene.home()
+	current_scene.change_distance(-200)
+	await frames(10)
+	check(actor.close,"close after home and zoom")
+	cache_boots()
+	touch(stick+Vector2.UP*65,true,1)
+	await contacts("close walk",60)
+	touch(stick,false,1)
+	await contacts("close stop",20)
 	quit(1 if failed else 0)
