@@ -93,6 +93,36 @@ def same(a,b):
     check(math.dist(a["pos"],b["pos"])<.05 and idle(b),"stationary, no captured pointers")
 
 
+def orbit(initial):
+    # A rendered SurfaceView alone is not proof that Android routes touch
+    # to this window. One continuous pointer, one deadline, no re-injection.
+    deadline = time.monotonic()+45
+    try:
+        while time.monotonic()<deadline:
+            win = shell("dumpsys","window","displays")
+            focus = next((r for r in win.splitlines() if "mCurrentFocus=" in r), "")
+            if (pkg+"/" in focus and "no ScreenRotationAnimation" in win
+                    and "mRotation=0 mDeferredRotationPauseCount=0" in win):
+                break
+            time.sleep(.25)
+        else:
+            raise RuntimeError("Missing portrait input focus "+focus)
+        ready = frame(portrait,idle,"orbit ready",deadline)
+        same(initial,ready)
+        x,y = ready["view"]
+        print("Orbit start",focus,ready["safe"],x,y,flush=True)
+        shell("input","motionevent","DOWN",x,y)
+        frame(portrait,lambda v:v["pins"]==1,"orbit down",deadline)
+        shell("input","motionevent","MOVE",x+75,y+35)
+        frame(portrait,lambda v:v["pins"]==1 and abs(v["camera"][1])>.05,"orbit drag",deadline)
+        shell("input","motionevent","UP",x+75,y+35)
+        return frame(portrait,lambda v:idle(v) and abs(v["camera"][1])>.05,"orbit",deadline)
+    finally:
+        trace = adb("logcat","-d","--pid="+pid,"-v","raw").decode()
+        print("Orbit input", [line for line in trace.splitlines() if line.startswith(
+            ("IslandLife touch","IslandLife clear","IslandLife drag","IslandLife reset"))][-20:],flush=True)
+
+
 def walk_turn(s,target):
     shell("input","motionevent","DOWN",*s["walk"])
     moving = frame(s["size"],lambda v:v["moving"] and v["stick"]>=0 and v["pose"]=="Walk","moving during rotation")
@@ -250,12 +280,7 @@ def run():
     check(json.loads(old)["parts"]["Hair"]=="Bob","saved preference fixture")
     s = cold(portrait)
     capture("portrait",portrait)
-    x,y = s["view"]
-    print("Orbit start", s["safe"], x, y, [r for r in shell("dumpsys","window","windows").splitlines() if "mCurrentFocus" in r],flush=True)
-    shell("input","swipe",x,y,x+75,y+35,1000)
-    trace = adb("logcat","-d","--pid="+pid,"-v","raw").decode()
-    print("Orbit input", [line for line in trace.splitlines() if line.startswith(("IslandLife touch","IslandLife clear","IslandLife drag","IslandLife reset"))][-20:],flush=True)
-    s = frame(portrait,lambda v:idle(v) and abs(v["camera"][1])>.05,"orbit")
+    s = orbit(s)
     s = walk_turn(s,landscape)
     capture("landscape",landscape)
     s = walk_turn(s,portrait)

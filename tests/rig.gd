@@ -97,6 +97,12 @@ func run() -> void:
 		if t in [24,94]:
 			var state := "Walk" if t<60 else "Run"
 			check(actor.motion.state==StringName(state),state)
+			# Fixed 60 Hz, actual post-collision travel on the plaza. Catch
+			# a frozen skeleton even if the reported animation label changes.
+			var left := Vector3(.105,.1484,.3890) if t==24 else Vector3(.105,.3855,.4875)
+			var right := Vector3(-.105,.1685,-.3955) if t==24 else Vector3(-.105,.2381,-.5310)
+			check(rig.get_bone_global_pose(rig.find_bone("FootL")).origin.distance_to(left)<.012 and
+				rig.get_bone_global_pose(foot).origin.distance_to(right)<.012,state+" sampled ankle poses")
 		var flex := rig.get_bone_pose_rotation(knee).get_angle()
 		min_knee = minf(min_knee,flex)
 		max_knee = maxf(max_knee,flex)
