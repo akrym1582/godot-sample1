@@ -14,6 +14,11 @@ bin="$ANDROID_HOME/cmdline-tools/latest/bin"
 export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
 mkdir -p "$ANDROID_AVD_HOME"
 echo no | "$bin/avdmanager" create avd -n island -p "$ANDROID_AVD_HOME/island.avd" -k "$image" --device pixel_6
+# Boot at the test resolution. Changing the display twice while Launcher3
+# is starting on SwiftShader can leave its ANR dialog holding input focus.
+config="$ANDROID_AVD_HOME/island.avd/config.ini"
+sed -i -E '/^hw\.lcd\.(width|height|density)[[:space:]]*=/d' "$config"
+printf '\nhw.lcd.width=540\nhw.lcd.height=960\nhw.lcd.density=180\n' >> "$config"
 "$ANDROID_HOME/emulator/emulator" -avd island -no-window -no-audio -no-snapshot -no-boot-anim -gpu swangle -accel on -memory 3072 -cores 2 > "$RUNNER_TEMP/boot.log" 2>&1 &
 pid=$!
 trap 'kill "$pid" || true' EXIT
@@ -25,8 +30,8 @@ done
 test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1
 adb shell input keyevent 82
 adb shell wm dismiss-keyguard
-adb shell wm size 540x960
-adb shell wm density 180
+adb shell wm size
+adb shell wm density
 adb shell settings put system accelerometer_rotation 0
 adb shell settings put system user_rotation 0
 adb shell settings put secure immersive_mode_confirmations confirmed

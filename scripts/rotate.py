@@ -255,16 +255,19 @@ def run():
     while True:
         display = shell("dumpsys","window","displays")
         config = next((r for r in display.splitlines() if "overrideConfig=" in r), "")
+        focus = next((r for r in display.splitlines() if "mCurrentFocus=" in r), "")
+        if "Application Not Responding" in focus:
+            raise RuntimeError("AVD boot blocked by "+focus)
         if previous != config:
             print("AVD config",config,flush=True)
             previous = config
             stable_since = None
         if (re.search(r"[1-9]\d*mcc[1-9]\d*mnc",config) and "180dpi" in config
-                and "540, 960" in config and re.search(r"mCurrentFocus=.*com\.android\.launcher3",display,re.I)):
+                and "540, 960" in config and re.search(r"\bu0 com\.android\.launcher3/",focus)):
             if stable_since is None:
                 stable_since = time.monotonic()
             if time.monotonic()-stable_since>=12:
-                print("AVD ready",config)
+                print("AVD ready",config,focus,flush=True)
                 break
         else:
             stable_since = None
