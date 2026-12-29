@@ -1,8 +1,30 @@
 # 旅人　白い着物とミニ行灯袴
 
-[Blender 原本](Traveler.blend) ・ [カラーとメッシュ](previews/MatchedMesh.jpg) ・ [顔と首](previews/HeadMesh.jpg) ・ [全身のメッシュ](previews/BodyMesh.jpg) ・ [輪郭の調整前後](previews/Likeness.jpg) ・ [高い跳躍](previews/JumpMesh.jpg) ・ [作業記録](NEXT.md)
+[制作原本 Traveler.blend](Traveler.blend) ・ [高密度版](Traveler-High.blend) ・ [面数・レンダー比較・動作検査](LITE.md)
 
-[軽量版の Blender ファイル](Traveler-Lite.blend) ・ [原本とのレンダー比較、面数、動作検査](LITE.md)
+軽量版を制作原本に切り替えました。下の図は細分化や厚み付けの前のメッシュです。赤線は目と口を囲むエッジループです。顔から首にかけては四角面を維持し、髪や袖、袴には三角面を使っています。
+
+![顔と目元・口元の拡大](previews/LiteMeshFace.jpg)
+
+![両袖を広げた正面・側面・背面](previews/LiteMeshBody.jpg)
+
+[髪を隠した正面・横顔・あおり](previews/LiteMeshHead.jpg) ・ [帯刀した立ち姿](previews/LiteMeshStanding.jpg)
+
+制作原本の顔と全身を Blender で確認し、検査するコマンドです。
+
+```sh
+blender --disable-autoexec art/Traveler.blend -P art/view_mesh.py -- 65
+blender --disable-autoexec art/Traveler.blend -P art/view_mesh.py -- 1081
+blender -b --factory-startup --disable-autoexec --python-exit-code 1 -P art/check_lite.py
+```
+
+---
+
+## 高密度版の資料
+
+以下は切り替え前の記録です。ここでの「原本」は当時の高密度版を指します。
+
+[Blender 高密度版](Traveler-High.blend) ・ [カラーとメッシュ](previews/MatchedMesh.jpg) ・ [顔と首](previews/HeadMesh.jpg) ・ [全身のメッシュ](previews/BodyMesh.jpg) ・ [輪郭の調整前後](previews/Likeness.jpg) ・ [高い跳躍](previews/JumpMesh.jpg) ・ [作業記録](NEXT.md)
 
 ## メッシュ表示
 
@@ -39,16 +61,16 @@
 
 [Blender の表示例（65 フレーム）](previews/Viewport.png)では、前髪、瞼、唇などの別パーツにも辺を表示しています。原本を開いた直後はオーバーレイがオフです。
 
-1. [原本](Traveler.blend)を開き、顔は 65、帯刀した立ち姿は 1、両袖を広げた姿勢は 1081 フレームに合わせます。
+1. [原本](Traveler-High.blend)を開き、顔は 65、帯刀した立ち姿は 1、両袖を広げた姿勢は 1081 フレームに合わせます。
 2. 3D ビューで `Z` →「ソリッド」に切り替えます。右上の重なった丸のアイコンでオーバーレイをオンにし、隣のメニューで「ジオメトリ」の「ワイヤーフレーム」をオンにします。ボーンが重なるときは同じメニューの「ボーン」をオフにします。
 3. ポーズを保ったまま細分化前の辺を見るには、オブジェクトモードで表のパーツを選び、「モディファイアー」で細分化のモニターアイコンをオフにします。顔は `Surface polish`、身頃と両袖は `Silk  •  folded edge` です。アーマチュアは有効のままにします。
 
 リポジトリのルートから[メッシュ表示用スクリプト](view_mesh.py)を使うと、これらの設定で開けます。最後の数字はフレーム番号です。`--bare` を加えると、髪や目、唇の別パーツを隠して肌の面を確認できます。
 
 ```sh
-blender --disable-autoexec art/Traveler.blend -P art/view_mesh.py -- 65
-blender --disable-autoexec art/Traveler.blend -P art/view_mesh.py -- 409 --bare
-blender --disable-autoexec art/Traveler.blend -P art/view_mesh.py -- 1081
+blender --disable-autoexec art/Traveler-High.blend -P art/view_mesh.py -- 65
+blender --disable-autoexec art/Traveler-High.blend -P art/view_mesh.py -- 409 --bare
+blender --disable-autoexec art/Traveler-High.blend -P art/view_mesh.py -- 1081
 ```
 
 マウスホイールで拡大し、中ボタンをドラッグするとカメラから抜けて自由に回り込めます。テンキーの `0` でカメラ表示に戻れます。画像の色分けと赤い線は静止画用です。スクリプトは頂点や材質を編集せず、自動保存もしません。通常の表示に戻すには、確認用に開いたファイルを保存せずに閉じ、原本を開き直します。

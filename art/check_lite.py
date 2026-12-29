@@ -61,7 +61,7 @@ def load(path):
 
 def main():
     check(bpy.app.background, "Run in a separate background Blender process")
-    lite = ART / "Traveler-Lite.blend"
+    lite = ART / "Traveler.blend"
     scene = load(lite)
     objects = scene.objects
     layout = inventory(parts(scene))
@@ -90,7 +90,7 @@ def main():
     check_motion(lite)
 
     if "--compare" in sys.argv:
-        scene = load(ART / "Traveler.blend")
+        scene = load(ART / "Traveler-High.blend")
         check(layout == inventory(parts(scene)), "Part, weight group, shape key or UV names changed")
         print("Master")
         for frame, original in counts(scene).items():

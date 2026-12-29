@@ -1,6 +1,6 @@
 # 白い着物版の作業記録
 
-[原本](Traveler.blend) ・ [操作ガイド](README.md) ・ [前回の羽織ありの版](https://github.com/akrym1582/godot-sample1/tree/df2767fae5ca2e71b6e1dfefe4bbeb649e31411c/art)
+[現在の制作原本](Traveler.blend) ・ [記録当時の高密度版](Traveler-High.blend) ・ [操作ガイド](README.md) ・ [前回の羽織ありの版](https://github.com/akrym1582/godot-sample1/tree/df2767fae5ca2e71b6e1dfefe4bbeb649e31411c/art)
 
 ## 輪郭と動作の更新
 

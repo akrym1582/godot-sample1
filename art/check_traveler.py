@@ -1,4 +1,4 @@
-"""Inspect the Blender master in a fresh background session, without saving it.
+"""Inspect the high-density Blender source in a fresh background session, without saving it.
 
 blender -b --factory-startup --disable-autoexec --python-exit-code 1 -P art/check_traveler.py
 Optional arguments following -- are --contacts, --motion and the path of an alternate master.
@@ -322,7 +322,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--contacts", action="store_true", help="Check face and robe at the 14 held poses")
     parser.add_argument("--motion", action="store_true", help="Check T-pose, sword and 288 action frames")
-    parser.add_argument("path", type=Path, nargs="?", default=Path(__file__).with_name("Traveler.blend"))
+    parser.add_argument("path", type=Path, nargs="?", default=Path(__file__).with_name("Traveler-High.blend"))
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     check(bpy.app.background and "Traveler" not in bpy.data.objects, "Use -b --factory-startup")
     with bpy.data.libraries.load(str(args.path.resolve())) as (_, data):
