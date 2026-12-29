@@ -1,6 +1,6 @@
 # 旅人　白い着物とミニ行灯袴
 
-[Blender 原本](Traveler.blend) ・ [顔の調整前後](previews/Likeness.jpg) ・ [正面の拡大](previews/Front.png) ・ [三面図](previews/ThreeViews.jpg) ・ [作業記録](NEXT.md)
+[Blender 原本](Traveler.blend) ・ [顔の調整前後](previews/Likeness.jpg) ・ [正面の拡大](previews/Front.png) ・ [三面図](previews/ThreeViews.jpg) ・ [動作の動画](previews/Motion.mp4) ・ [作業記録](NEXT.md)
 
 **顔は 61 → 65 → 69 フレームで比較できます。** Blender のタイムラインに番号を入力し、テンキーの `0` でカメラ表示、`F12` でレンダーします。3 枚とも表情、照明、撮影距離は共通です。
 
@@ -42,6 +42,8 @@
 
 ## 動作を再生する
 
+[跳躍・前蹴り・袈裟斬り・着地の動画](previews/Motion.mp4) ・ [20 コマの一覧](previews/Motion.jpg)
+
 [![高い跳躍と着地の前後を背面と斜め前から見た 9 枚](previews/Descent.jpg)](previews/Descent.jpg)
 
 **1513〜1800 フレーム、24 fps で 12 秒**の動きがあります。タイムラインにマウスを置いて `P` で再生範囲を絞り、スペースキーで再生します。範囲の解除は `Alt + P` です。各カットの境目でポーズとカメラが切り替わります。
@@ -72,6 +74,8 @@
 - ポニーテール、たもと、袴を編集する際は、まず 1 フレームで `Basis` を選びます。番号付きの `Δ` は動作の補正用です。基準の `Δ  •  origin` はミュートしたまま残してください。膝の `Arc` は左右のボーンの角度、`Blink cue` は動作中のまばたきに使います。
 
 [丸鍔と切先、刀身の反り](previews/Blade.jpg)
+
+全身の周回は [16 方向の一覧](previews/Turntable.jpg) と [9 秒のコマ送り](previews/Turntable.mp4) にまとめました。原本の 865〜1080 フレームで間の角度も確認できます。動画はすべて無音です。GitHub で表示できない場合は、ダウンロードして再生してください。
 
 ## 原本の検査
 
@@ -315,11 +319,11 @@ Blender では **1** で正面、**25** で胸元と帯、**169** で着座、**
 
 ## Blender で角度を確認する
 
-[顔を上下から見る動画（13 秒）](previews/Face.mp4) ・ [全身 16 方向のコマ送り（9 秒）](previews/Turntable.mp4)
+[顔を上下から見る動画（13 秒）](previews/Face.mp4) ・ [全身 16 方向のコマ送り（9 秒）](https://github.com/akrym1582/godot-sample1/blob/1defadd81acd40a2a745849daa219ca4c3cf3bc8/art/previews/Turntable.mp4)
 
 顔の動画は **約 5.2 秒**（`677` フレーム）で、ほぼ真正面の下 37° から見上げます。上からの比較は **10.5 秒**（`805` フレーム、上 43°）です。横顔は約 2.7 秒と 7.7 秒で左右を確認できます。
 
-[全身 16 方向の一覧](previews/Turntable.jpg)の各カット左上に、原本のフレーム番号を記しました。全身の動画はこの 16 枚を約 0.56 秒ごとに切り替えます。間の角度は原本の 865〜1080 フレームで確認できます。
+[全身 16 方向の一覧](https://github.com/akrym1582/godot-sample1/blob/1defadd81acd40a2a745849daa219ca4c3cf3bc8/art/previews/Turntable.jpg)の各カット左上に、原本のフレーム番号を記しました。全身の動画はこの 16 枚を約 0.56 秒ごとに切り替えます。間の角度は原本の 865〜1080 フレームで確認できます。
 
 全身 16 方向の一覧と動画では、後ろから見たときに床に出る光の筋を避けるため、顎下を照らす `05  Bounce` の対象から背景と床を外しました。この 16 枚を撮影したときだけの設定で、原本の照明はそのままです。
 
