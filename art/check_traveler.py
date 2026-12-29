@@ -76,6 +76,23 @@ def check_chart(uv):
     print("Portrait chart", len(quads), "convex UV quads, no overlaps")
 
 
+def check_connected(vertices, label, *, ring=False):
+    """Walk real edges, so coincident but unwelded panels cannot pass."""
+    remaining = set(vertices)
+    check(remaining, label + " empty")
+    members = remaining.copy() if ring else None
+    todo = [remaining.pop()]
+    while todo:
+        v = todo.pop()
+        neighbors = {e.other_vert(v) for e in v.link_edges}
+        if ring:
+            check(len(neighbors & members) == 2, label + " branching")
+        for other in neighbors & remaining:
+            remaining.remove(other)
+            todo.append(other)
+    check(not remaining, f"{label} disconnected ({len(remaining)} vertices unreachable)")
+
+
 def cage(obj):
     mesh = obj.data
     bm = bmesh.new()
@@ -84,7 +101,8 @@ def cage(obj):
         check(all(e.is_manifold and e.is_contiguous for e in bm.edges), obj.name + " open edge")
         check(all(p.is_manifold for p in bm.verts), obj.name + " vertex link")
         check(all(len(f.verts) == 4 and f.calc_area() > 1e-15 for f in bm.faces), obj.name + " quad")
-        print(obj.name, len(bm.verts), "vertices,", len(bm.faces), "closed quads")
+        check_connected(bm.verts, obj.name)
+        print(obj.name, len(bm.verts), "vertices,", len(bm.faces), "closed quads, one component")
         if obj.name != FACE:
             return
         check(len(bm.verts) - len(bm.edges) + len(bm.faces) == 2, "Head to obi Euler number")
@@ -94,17 +112,7 @@ def cage(obj):
             for index in range(1, count + 1):
                 ring = {v for v in bm.verts if v[layer] == index}
                 check(len(ring) == length, f"{attr} ring {index} size")
-                todo = [next(iter(ring))]
-                seen = set()
-                while todo:
-                    v = todo.pop()
-                    if v in seen:
-                        continue
-                    seen.add(v)
-                    neighbors = {e.other_vert(v) for e in v.link_edges} & ring
-                    check(len(neighbors) == 2, f"{attr} ring {index} branching")
-                    todo.extend(neighbors - seen)
-                check(seen == ring, f"{attr} ring {index} disconnected")
+                check_connected(ring, f"{attr} ring {index}", ring=True)
             print(attr, count, "rings x", length, "vertices")
     finally:
         bm.free()
@@ -318,7 +326,7 @@ def main():
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     check(bpy.app.background and "Traveler" not in bpy.data.objects, "Use -b --factory-startup")
     with bpy.data.libraries.load(str(args.path.resolve())) as (_, data):
-        data.objects = ["Traveler", FACE, ROBE, COLLAR, TRIM, TAIL, MOUTH, *EYES, *LINERS]
+        data.objects = ["Traveler", FACE, ROBE, HAKAMA, COLLAR, TRIM, TAIL, MOUTH, *EYES, *LINERS]
     scene = bpy.context.scene
     check(all(o is not None for o in data.objects), "Missing one or more Traveler objects")
     obs = {o.name: o for o in data.objects}
@@ -327,7 +335,7 @@ def main():
         for mod in obj.modifiers:
             mod.show_viewport = False
     check(len(obs["Traveler"].data.bones) == 51, "Armature")
-    for name in (FACE, ROBE):
+    for name in (FACE, ROBE, HAKAMA):
         cage(obs[name])
     scene.frame_set(1)
     graph = bpy.context.evaluated_depsgraph_get()

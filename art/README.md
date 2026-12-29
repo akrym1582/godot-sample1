@@ -1,10 +1,42 @@
 # 旅人　白い着物とミニ行灯袴
 
-[Blender 原本](Traveler.blend) ・ [顔の調整前後](previews/Likeness.jpg) ・ [正面の拡大](previews/Front.png) ・ [三面図](previews/ThreeViews.jpg) ・ [動作の動画](previews/Motion.mp4) ・ [作業記録](NEXT.md)
+[Blender 原本](Traveler.blend) ・ [顔のメッシュ](previews/HeadMesh.jpg) ・ [全身のメッシュ](previews/BodyMesh.jpg) ・ [輪郭の調整前後](previews/Likeness.jpg) ・ [三面図](previews/ThreeViews.jpg) ・ [作業記録](NEXT.md)
+
+## メッシュ表示
+
+[![左から顔と髪、目と口を囲む辺の拡大、刀を帯びた立ち姿](previews/Wireframe.jpg)](previews/Wireframe.jpg)
+
+**画像を開くと、細分化前の辺を拡大して確認できます。** 髪、肌、着物、袴は色を分けました。中央の赤い線は、まぶたを片目ごとに 7 周、口を 6 周囲む辺です。
+
+[![正面、真横、下 34° から同じ倍率で見た顔と首の四角面](previews/HeadMesh.jpg)](previews/HeadMesh.jpg)
+
+**顎の下から首まで、肌はひと続きです。** 髪や目、唇の別パーツを隠しています。真ん中の横顔では鼻先、唇、顎先の前後関係を、右端では頬と顎裏から首へ続く面を確認できます。[髪だけを隠した新旧比較](previews/NeckDetail.jpg)にも同じ部分を載せました。
+
+[![両腕を広げたときの袖付け、袴の脇と背中のメッシュ](previews/BodyMesh.jpg)](previews/BodyMesh.jpg)
+
+**全身は 1081 フレームの姿勢を正面・側面・背面から同じ倍率で表示しました。** 腕を広げると、袖が肩から脇まで身頃に沿って付く様子と、両袖のたもとの落ち方が分かります。
+
+| 原本でのオブジェクト名 | 細分化前の四角面 | 表示範囲 |
+| --- | ---: | --- |
+| `Face  /  cheeks and jaw` | 15,452 | 頭・顔から首を通り、身頃に隠れる部分までの肌 |
+| `Kosode  /  folded shoulders` | 76,258 | 身頃、左右の袖と裏地 |
+| `Hakama  /  knife pleats` | 20,032 | 行灯袴のひだが入った本体。帯や脇の縁取りは別パーツ |
+
+### Blender で辺を表示する
+
+1. [原本](Traveler.blend)を開き、顔は 25、帯刀した立ち姿は 1、両袖を広げた姿勢は 1081 フレームに合わせます。
+2. 3D ビューのソリッド表示で、右上の「オーバーレイ」のメニューを開き、「ジオメトリ」の「ワイヤーフレーム」をオンにします。全体の辺を重ねて確認できます。
+3. 細分化前の面を詳しく見るには、オブジェクトモードでアウトライナーから表のオブジェクトを 1 つ選択します。3D ビューでテンキーの `/` を押して対象だけを表示し、`Tab` で編集モードに入ります。`Alt + A` で選択を解除すると辺を見分けやすくなります。確認後は `Tab`、テンキーの `/` の順に押して戻します。
+
+画像の色分けと赤い線は確認用です。原本の材質はそのままです。
+
+## 顔の見比べ方
 
 **顔は 61 → 65 → 69 フレームで比較できます。** Blender のタイムラインに番号を入力し、テンキーの `0` でカメラ表示、`F12` でレンダーします。3 枚とも表情、照明、撮影距離は共通です。
 
 [![斜め下・正面寄り・反対側の斜めから見た顔](previews/PortraitStudy.jpg)](previews/PortraitStudy.jpg)
+
+[正面の拡大](previews/Front.png)
 
 ## 輪郭と鼻と口のバランス
 
@@ -40,9 +72,9 @@
 
 [9 方向の顔](previews/Angles.jpg) ・ [頭頂と顎下](previews/Pitch.jpg) ・ [斜め下の拡大](previews/Garnet.png)
 
-## 動作を再生する
+## 跳躍・前蹴り・袈裟斬りの姿勢
 
-[跳躍・前蹴り・袈裟斬り・着地の動画](previews/Motion.mp4) ・ [20 コマの一覧](previews/Motion.jpg)
+[4 つの動作を 20 コマで見る](previews/Motion.jpg)
 
 [![高い跳躍と着地の前後を背面と斜め前から見た 9 枚](previews/Descent.jpg)](previews/Descent.jpg)
 
@@ -75,7 +107,14 @@
 
 [丸鍔と切先、刀身の反り](previews/Blade.jpg)
 
-全身の周回は [16 方向の一覧](previews/Turntable.jpg) と [9 秒のコマ送り](previews/Turntable.mp4) にまとめました。原本の 865〜1080 フレームで間の角度も確認できます。動画はすべて無音です。GitHub で表示できない場合は、ダウンロードして再生してください。
+[全身を 16 方向から見た一覧](previews/Turntable.jpg)では、原本の 865〜1080 フレームから角度を抜き出しています。
+
+<details>
+<summary>保存済みの動画</summary>
+
+[動作 4 カット](previews/Motion.mp4) ・ [全身 16 方向のコマ送り](previews/Turntable.mp4)
+
+</details>
 
 ## 原本の検査
 
@@ -88,7 +127,7 @@ blender -b --factory-startup --disable-autoexec --python-exit-code 1 -P art/chec
 blender -b --factory-startup --disable-autoexec --python-exit-code 1 -P art/check_traveler.py -- --contacts --motion
 ```
 
-通常は目の中央・鼻先・唇の合わせ目・顎先の高低差と奥行きを mm 単位で出力し、顔と身頃の四角面、目と口の輪、顔の編集用 UV、顔の 3 項目の両端と復元、14 姿勢の布と髪の切り替えを確認します。`--contacts` は静止 14 姿勢で肌と身頃・衿・半衿の交差を検査します。`--motion` は原本を開き直し、カメラの切り替え、61・65・69 の顔の同一性、三面図の腕の高さ、刀身の反り、ブーツと脚、接地、まばたき、下降と着地時の毛先・袖・裾の動きを調べます。
+通常は目の中央・鼻先・唇の合わせ目・顎先の高低差と奥行きを mm 単位で出力し、肌・身頃と袖・行灯袴の四角面と各パーツ内のつながり、目と口の輪、顔の編集用 UV、顔の 3 項目の両端と復元、14 姿勢の布と髪の切り替えを確認します。`--contacts` は静止 14 姿勢で肌と身頃・衿・半衿の交差を検査します。`--motion` は原本を開き直し、カメラの切り替え、61・65・69 の顔の同一性、三面図の腕の高さ、刀身の反り、ブーツと脚、接地、まばたき、下降と着地時の毛先・袖・裾の動きを調べます。
 
 このフォルダーは `.gdignore` で Godot の読み込み対象から外しています。ゲーム内のモデルは `avatar/traveler.gd` のままです。
 
@@ -116,7 +155,7 @@ blender -b --factory-startup --disable-autoexec --python-exit-code 1 -P art/chec
 
 [正面から上下に角度だけを変えた 9 枚](previews/Axis.jpg)では、上 24° から下 54° まで、目尻と口角の傾き、顎下の影、首と衿のつながりを追えます。25 フレームの姿勢で、透視投影のカメラを顔から同じ距離に保ち、焦点距離を固定して撮影しました。
 
-[![髪を非表示にして顎下、横顔、衿とのつながりを比較。上段が現在の原本](previews/NeckDetail.jpg)](previews/NeckDetail.jpg)
+[![髪を非表示にして顎下、横顔、衿とのつながりを比較。上段が現在の原本](https://github.com/akrym1582/godot-sample1/blob/1defadd81acd40a2a745849daa219ca4c3cf3bc8/art/previews/NeckDetail.jpg)](https://github.com/akrym1582/godot-sample1/blob/1defadd81acd40a2a745849daa219ca4c3cf3bc8/art/previews/NeckDetail.jpg)
 
 髪と刀を隠して、耳の下から首、鎖骨のあたりまでを確認しています。顎の下の四角い影を、顎の丸みに沿った陰影に変えました。首の付け根から肩へ緩やかに広げ、鎖骨の上に輪郭線が走らないようにしています。肌は着物の中で帯まで続き、肩の近くは明るい裏地、袖口には深紅の裏地を使っています。
 
