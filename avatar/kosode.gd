@@ -391,7 +391,7 @@ func split(part: MeshInstance3D) -> ArrayMesh:
 	silk.surface_set_material(0,mat)
 	if garment:
 		var fabric:=ShaderMaterial.new()
-		fabric.shader=preload("res://avatar/silk.gdshader")
+		fabric.shader=preload("res://silk.gdshader")
 		silk.surface_set_material(0,fabric)
 	skins.append(silk)
 	return model
