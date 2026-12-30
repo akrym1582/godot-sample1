@@ -1,0 +1,29 @@
+--- GLSurfaceView.java
++++ GLSurfaceView.java
+@@ -1544,3 +1544,5 @@
+ 						}
++						int creating = surfaceSequence;
+ 						if (mEglHelper.createSurface()) {
++							boundSequence = creating;
+ 							synchronized(sGLThreadManager) {
+@@ -1630,3 +1632,10 @@
+ 								synchronized (sGLThreadManager) {
+-									mSurfaceIsBad = true;
++									// A new holder may already be ready when the old swap fails.
++									if (swapError == EGL10.EGL_BAD_SURFACE && mHasSurface && mHaveEglSurface
++											&& boundSequence > 0 && boundSequence != surfaceSequence) {
++										stopEglSurfaceLocked();
++										mRequestRender = true;
++									} else {
++										mSurfaceIsBad = true;
++									}
+ 									sGLThreadManager.notifyAll();
+@@ -1736,2 +1745,3 @@
+ 				mHasSurface = true;
++				surfaceSequence++;
+ 				mFinishedCreatingEglSurface = false;
+@@ -1853,2 +1863,4 @@
+ 		private boolean mHasSurface;
++		private volatile int surfaceSequence;
++		private int boundSequence = -1;
+ 		private boolean mSurfaceIsBad;
