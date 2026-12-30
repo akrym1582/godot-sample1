@@ -81,3 +81,18 @@ blender -b --factory-startup -Y --python-exit-code 1 -P scripts/cloth_contacts.p
 
 3. 通常距離は TravelFar を指定。sleeve を表示して ExistingSleeveControl をウェイトペイント表示すると、身頃と袖を含む一体の部品のうち既存の補正骨が効く領域を調べられる。これは切断線ではない。次の独立化では肩・袖口の縫い線を別々の閉ループとして指定し、両面を共通の布座標へ投影し、肩と手首に固定する。現在は袖を切っていない。
 4. これはシミュレーション後の形を確認する派生コピー。Blenderのペイントを読み戻す仕組みはない。格子や帯位置は avatar/tube.gd、対応する座標式は scripts/cloth_contacts.py と tube_view.py で管理する。脚の影響だけを無効化した固定帯テストと、全域・従来範囲の両方の検査を行う。--whole を外すと従来範囲。
+
+### 独立した小袖も重ねて検査する
+
+`--tube` は袴だけ、`--kosode` は袴と左右の垂れ袖を独立させた派生版。通常の起動ではどちらも無効。Android CI の avd プリセットは後者を使う。上の範囲表を作ってから実行する。
+
+```sh
+godot --headless --fixed-fps 60 --script tests/kosode.gd -- --kosode
+godot --headless --fixed-fps 60 --script tests/pleats_reel.gd -- --poses 60 0 --kosode > build/pockets.log
+blender -b --factory-startup -Y --python-exit-code 1 -P .agents/skills/island-wafuku/scripts/tube_view.py -- build/pockets.log 34 Traveler "$PWD/build/pockets.blend"
+blender -b --factory-startup -Y --python-exit-code 1 -P scripts/cloth_contacts.py -- avatar --kosode --whole build/pockets.log
+```
+
+- Blenderで派生コピーを開き、Cloth.Pocket.L / R の SeamPin を選択。上段6点が袖の取り付け線、下の7段が自由点。sleeve は身頃も含む。GridShare をウェイトペイント表示すると、人体から独立した割合が見える。赤は格子100%、青は元の骨、途中は接続帯。
+- 実際の肩の縫い目でメッシュを切断していない。元の小袖の連結を保ち、手首開口部と肩は元の変形に残す。左右非対称の取り付け線と幅は avatar/kosode.gd の seam / span / coordinate が定義する。座標式を変更したら cloth_contacts.py と tube_view.py の対応式も更新し、両LODを確認する。派生コピーでのペイントはゲームに自動反映されない。
+- 同じ入力の撮影は `godot --disable-render-loop --disable-vsync --fixed-fps 60 --resolution 960x540 --script tests/kosode_reel.gd -- --kosode`。build/kosode の退避後に --tube に変えて比較する。肩からのねじれ、手の反転・急停止、鞘の裏、裾と袖の交差を別々に見る。

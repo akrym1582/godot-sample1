@@ -11,7 +11,7 @@ LABELS = {'folded shoulders': 'sleeve', 'knife pleats': 'skirt',
           'Arms': 'arm', 'Legs': 'leg', 'Aoi': 'weapon', 'Waist': 'hips'}
 
 
-def pieces(path, tube=False, whole=False):
+def pieces(path, tube=False, whole=False, coat=False):
     # Only the tightly packed buffers written by traveler_glb.py.
     raw = path.read_bytes()
     size = struct.unpack_from('<I', raw, 12)[0]
@@ -59,6 +59,31 @@ def pieces(path, tube=False, whole=False):
             l,r = row*24+col+80,row*24+(col+1)%24+80
             joints = np.stack([l,r,l+24,r+24],axis=1)
             weights = np.stack([(1-t)*(1-v),t*(1-v),(1-t)*v,t*v],axis=1)
+        if coat and kind=='sleeve':
+            def smooth(x):
+                x=np.clip(x,0,1)
+                return x*x*(3-2*x)
+            taper=smooth((.81-p[:,1])/.27)
+            left=p[:,0]>0
+            start=np.where(left,-.068+.12*taper,-.225+.073*taper)
+            span=np.where(left,.235-.171*taper,.232-.174*taper)
+            u=np.clip((p[:,2]-start)/span,0,1)
+            depth=1.022-.156*u-p[:,1]
+            v=7*np.clip(depth/(1.022-.156*u-.546),0,1)
+            opening=np.where(left,.017*u,.029*smooth((u-.57)/.33))
+            free=smooth((depth-.01-opening)/(.126-opening*.29))*smooth((np.abs(p[:,0])-.135)/.052)
+            u*=5
+            row=np.minimum(v.astype(int),6)
+            col=np.minimum(u.astype(int),4)
+            l=296+48*(~left)+row*6+col
+            x,y=u-col,v-row
+            joints=np.hstack([joints,np.stack([l,l+1,l+6,l+7],axis=1)])
+            weights=np.hstack([weights*(1-free[:,None]),free[:,None]*np.stack([(1-x)*(1-y),x*(1-y),(1-x)*y,x*y],axis=1)])
+            order=np.argsort(-weights,axis=1,kind="stable")[:,:8]
+            joints=np.take_along_axis(joints,order,axis=1)
+            weights=np.take_along_axis(weights,order,axis=1)
+            weights/=weights.sum(1,keepdims=True)
+            assert np.allclose(weights.sum(1),1,atol=1e-4)
         side = name[-1] if kind in ('arm','leg') else ''
         yield kind, side, p, indices.reshape(-1,3).tolist(), weights, joints
 
@@ -84,13 +109,15 @@ def measure(parts, matrices, label, frame):
 
 if __name__ == '__main__':
     folder, *logs = sys.argv[sys.argv.index('--')+1:]
+    coat = "--kosode" in logs
+    if coat: logs.remove("--kosode")
     tube = "--tube" in logs
     whole = "--whole" in logs
     if whole: logs.remove("--whole")
     if tube: logs.remove("--tube")
     assert logs
     for name in ('TravelFar.glb','Traveler.glb'):
-        parts = list(pieces(Path(folder)/name, tube, whole))
+        parts = list(pieces(Path(folder)/name, tube or coat, whole, coat))
         for log in logs:
             frames = 0
             for line in Path(log).read_text().splitlines():
@@ -98,7 +125,7 @@ if __name__ == '__main__':
                     continue
                 _, frame, values = line.split(' ', 2)
                 matrices = np.asarray(json.loads(values))
-                assert matrices.shape==(296 if tube else 80,4,3) and np.isfinite(matrices).all()
+                assert matrices.shape==(392 if coat else 296 if tube else 80,4,3) and np.isfinite(matrices).all()
                 assert int(frame)==frames
                 measure(parts, matrices, name+'@'+Path(log).name, frame)
                 frames += 1

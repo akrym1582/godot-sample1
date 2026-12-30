@@ -296,6 +296,7 @@ def run():
     s = cold(portrait)
     log = adb("logcat","-d","--pid="+pid,"-v","raw","-s","godot:I").decode()
     check(("TUBE 1007 2014" in log and "TUBE 7199 14398" in log), "independent garment both LODs")
+    check("KOSODE 3816 7648" in log and "KOSODE 23060 46136" in log, "independent sleeve grids both LODs")
     capture("portrait",portrait)
     s = orbit(s)
     s = walk_turn(s,landscape)
