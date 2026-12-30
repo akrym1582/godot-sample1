@@ -12,7 +12,7 @@ from cloth_contacts import ROOT, pieces, AUDIT
 def poses(path, n):
     with gzip.open(path, 'rt') as f:
         m = np.array([json.loads(s.split(' ', 2)[2]) for s in f if s.startswith('POSE ')])
-    assert m.shape == (210, n, 4, 3) and np.isfinite(m).all()
+    assert m.shape[1] in n and m.shape == (210, m.shape[1], 4, 3) and np.isfinite(m).all()
     return m
 
 

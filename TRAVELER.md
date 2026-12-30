@@ -520,7 +520,7 @@ godot --headless --fixed-fps 60 --script tests/lift.gd -- --wafuku --wrist --pos
 blender -b -Y --python-exit-code 1 -P scripts/cloth_contacts.py -- avatar --wafuku --whole --ring /tmp/ring.gz
 ```
 
-比較元は a7abde9 の別作業ツリーで新しい tests/lift.gd のみを絶対パス指定して同じ入力を採取。
+比較元は a7abde9 の別作業ツリーで、新しい tests/lift.gd のコピー内の current_scene.model.coat.Cuff.AUDIT を [4,22,23,52] に置換し、絶対パス指定して同じ入力を採取。
 旧ログは --ring の代わりに --bag を使う。新旧の体の80変換と両LODの頂点順を照合するには
 `blender -b -Y --python-exit-code 1 -P scripts/cuff_compare.py -- /tmp/old.gz /tmp/ring.gz`。
 --poses と --headless を外すと比較用画像を保存。--far で通常距離モデル。
