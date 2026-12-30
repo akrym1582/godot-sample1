@@ -724,7 +724,13 @@ func sleeves(side: String, sign_x: float, pitch: float, drag: float, guard: floa
 		var palm_point: Vector3 = elbow.affine_inverse()*(ridge_pose*(knuckle-rest.FoldR))+rest.ElbowR
 		var over := maxf(0.,palm_point.z-knuckle.z-.009)
 		var engage := smoothstep(0.,.065,over)
-		var shift := elbow.basis*Vector3(-.102,0.,minf(over*.3,.06))*engage
+		# In a right pivot the inside route closes. Slide behind the
+		# fingers instead of letting the hanging edge enter the torso.
+		var center: Vector3 = rig.get_bone_global_pose(ids.Spine).affine_inverse()*(ridge_pose*(knuckle-rest.FoldR))
+		var blocked := maxf(smoothstep(-.294,-.248,center.x),smoothstep(0.,.12,-sway))
+		var inside := Vector3(-.102,0.,minf(over*.3,.06))*engage
+		var behind := Vector3(0.,0.,minf(over*1.22,.215))*smoothstep(0.,.02,over)
+		var shift := elbow.basis*inside.lerp(behind,blocked)
 		rig.set_bone_pose_position(ids.FoldR,rig.get_bone_pose_position(ids.FoldR)-drape.basis.transposed()*shift)
 		rig.set_bone_pose_position(ids.CuffR,rig.get_bone_pose_position(ids.CuffR)+ridge_pose.basis.transposed()*(shift-elbow.basis.z*.012*engage))
 
