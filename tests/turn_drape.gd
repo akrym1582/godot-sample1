@@ -59,6 +59,9 @@ func measure_turn(rate: int, near: bool) -> void:
 	var gravity := Vector2.ZERO
 	var peak := Vector2.ZERO
 	var skirt := Vector2.ONE
+	var knee_gap := INF
+	var motion := Vector2.ZERO
+	var at_rest := 0.
 	for i in 110:
 		match i:
 			2: touch(stick+Vector2.UP*65,true,1)
@@ -86,14 +89,35 @@ func measure_turn(rate: int, near: bool) -> void:
 		for side in ["L","R"]:
 			guide[actor.rig.find_bone("Rib"+side)] = bone("Fold"+side)
 			guide[actor.rig.find_bone("Leaf"+side)] = bone("Cuff"+side)
-		var pelvis := bone("Pelvis").affine_inverse()
+		var waist := bone("Pelvis")
+		var unforced := poses.duplicate()
+		for slot in 2:
+			var side := "L" if slot==0 else "R"
+			var key := "Hem"+side
+			var id := actor.rig.find_bone(key)
+			var spring: Vector3 = actor.motion.springs[key][0]
+			var bind := actor.rig.get_bone_rest(id)
+			bind.basis = Basis.from_euler(Vector3(spring.x,0.,spring.z))
+			unforced[id] = bone("Thigh"+side)*bind
+			var panel = actor.motion.skirts[slot]
+			var pin: Vector3 = actor.rig.global_transform*waist*(panel.pattern[2]-actor.motion.rest.Pelvis)
+			safe = safe and panel.points[2].distance_to(pin)<.0001
+			for node in panel.points: safe = safe and node.is_finite()
+		var pelvis := waist.affine_inverse()
 		var chest := bone("Spine").affine_inverse()
 		for row: Array in rows:
 			if not row[0].begins_with("Hem"): continue
 			var pt := Vector3.ZERO
+			var without := Vector3.ZERO
 			for k in range(1,row.size()):
 				var b: Array = row[k]
 				pt += (poses[b[0]]*b[1])*b[2]
+				without += (unforced[b[0]]*b[1])*b[2]
+			var d := pt.distance_to(without)
+			var slot := 0 if row[0]=="HemL" else 1
+			motion[slot] = maxf(motion[slot],d)
+			if i>=105: at_rest = maxf(at_rest,d)
+			knee_gap = minf(knee_gap,pt.distance_to(bone("Knee"+row[0].right(1)).origin))
 			var local: Vector3 = pelvis*pt+actor.motion.rest.Pelvis
 			var blade := Geometry3D.get_closest_point_to_segment(local,Vector3(.243,.9,-.014),Vector3(.517,.46,-.407))
 			var thigh := bone("Thigh"+row[0].right(1)).affine_inverse()*pt
@@ -134,6 +158,9 @@ func measure_turn(rate: int, near: bool) -> void:
 	slip.sort()
 	check(slip[int(.95*slip.size())]<120.,"three-sample world contact through reversal")
 	print("Turn ",rate," near ",near," samples ",slip.size()," p95/max mm ",[slip[int(.95*slip.size())],slip[-1]]," arm/blade/trunk mm ",gaps*1000.," rest degrees ",gravity)
+	print("Pleat peak L/R, settled and knee mm ",motion*1000.," ",at_rest*1000.," ",knee_gap*1000.)
+	check(minf(motion.x,motion.y)>.005 and motion.length()<.055,"two free hems displace actual skin without overextension")
+	check(at_rest<.001 and knee_gap>.068,"pleats settle and clear knee")
 	print("Hem leg/blade mm ",skirt*1000.," peak walk tilt ",peak)
 	check(skirt.x>.044 and skirt.y>.026,"hem clears thigh and blade cores")
 	check(safe,"turning sleeve, hair and pleat clearance")

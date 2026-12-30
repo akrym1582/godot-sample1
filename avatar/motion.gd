@@ -294,6 +294,10 @@ func update(dt: float, speed: float, vertical: float, grounded: bool, normal: Ve
 		var hem := follow("Hem"+side,Vector3(.031*swing+.065*push-.045*lift,0.,sign_x*(.025*drive+.041*air)-.082*sway),21.,.57,dt)
 		rotate("Hem"+side,hem.x,0.,hem.z)
 		leg(side,left if side=="L" else right,shift,floor_rot)
+	# Both knees must be posed before solving either side.
+	pleat_drive = move_toward(pleat_drive, maxf(amount,air), dt*(7. if amount>pleat_drive else 1.65))
+	for side in ["L","R"]:
+		pleats(side,dt)
 
 # Normalized swing after toe-off. Fore-aft travel, clearance (m),
 # ankle pitch (rad). The trailing heel folds before the knee passes.
@@ -672,3 +676,43 @@ func sleeves(side: String, sign_x: float, pitch: float, drag: float, guard: floa
 func escape(point: Vector3, start: Vector3, end: Vector3) -> float:
 	var gap := point.distance_to(Geometry3D.get_closest_point_to_segment(point,start,end))
 	return .043*(1.-smoothstep(.032,.112,gap))
+
+var pleat_drive := 0.
+var skirts := [Sheet.new("L"),Sheet.new("R")]
+
+func pleats(side: String, dt: float) -> void:
+	var left := side=="L"
+	var other := "R" if left else "L"
+	var sheet: Sheet = skirts[0 if left else 1]
+	var frame := rig.global_transform
+	var pelvis := frame*rig.get_bone_global_pose(ids.Pelvis)
+	var thigh := frame*rig.get_bone_global_pose(ids["Thigh"+side])
+	var knee := frame*rig.get_bone_global_pose(ids["Knee"+side])
+	var foot := frame*rig.get_bone_global_pose(ids["Foot"+side])
+	var guide := PackedVector3Array()
+	for p in sheet.pattern:
+		var top: Vector3 = pelvis*(p-rest.Pelvis)
+		var lower: Vector3 = thigh*(p-rest["Thigh"+side])
+		guide.append(top.lerp(lower,1.-smoothstep(.756,1.006,p.y)))
+	var blade: Vector3 = pelvis*(Vector3(.243,.9,-.014)-rest.Pelvis)
+	var end: Vector3 = pelvis*(Vector3(.517,.46,-.407)-rest.Pelvis)
+	sheet.solve(frame,guide,thigh.origin,knee.origin,foot.origin,blade,end,left,dt,
+		frame*rig.get_bone_global_pose(ids["Thigh"+other]).origin,
+		frame*rig.get_bone_global_pose(ids["Knee"+other]).origin)
+	# Project bottom-row swing and front/back shear onto the existing
+	# graduated hem weights. Never move the waist or rotate the legs.
+	var inv := thigh.basis.inverse()
+	var drift := Vector3.ZERO
+	for i in range(20,25):
+		drift += (sheet.points[i]-guide[i])*.2
+	drift = inv*drift
+	var shear := inv*(sheet.points[20]-guide[20]-sheet.points[24]+guide[24])
+	var outward := 1. if left else -1.
+	var pitch := clampf(-drift.z*1.4,-.094,.094)
+	var twist := clampf(shear.x*.53,-.048,.048)
+	var flare := outward*clampf(.028+drift.x*outward*1.45,.0,.105)
+	var id: int = ids["Hem"+side]
+	# During a crossover the inner pleat is weighted to both legs.
+	# Reduce the extra flare as the base pose takes up its clearance.
+	var freedom := pleat_drive*(1.-smoothstep(.035,.22,absf(sway)))
+	rig.set_bone_pose_rotation(id,rig.get_bone_pose_rotation(id)*Quaternion.from_euler(Vector3(pitch,twist,flare)*freedom))
