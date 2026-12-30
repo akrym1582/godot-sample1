@@ -11,7 +11,7 @@ LABELS = {'folded shoulders': 'sleeve', 'knife pleats': 'skirt',
           'Arms': 'arm', 'Legs': 'leg', 'Aoi': 'weapon', 'Waist': 'hips'}
 
 
-def pieces(path, tube=False, whole=False, coat=False):
+def pieces(path, tube=False, whole=False, coat=False, wrap=False):
     # Only the tightly packed buffers written by traveler_glb.py.
     raw = path.read_bytes()
     size = struct.unpack_from('<I', raw, 12)[0]
@@ -84,6 +84,33 @@ def pieces(path, tube=False, whole=False, coat=False):
             weights=np.take_along_axis(weights,order,axis=1)
             weights/=weights.sum(1,keepdims=True)
             assert np.allclose(weights.sum(1),1,atol=1e-4)
+        if wrap and kind in ('sleeve','collar','under'):
+            def ramp(x,lo,hi):
+                f=np.clip((x-lo)/(hi-lo),0,1)
+                return f*f*(3-2*f)
+            v=np.clip((p[:,1]-1.152)/.296,0,1)
+            edge=-.88+1.32*v
+            a=np.arctan2((p[:,0]+.012)/.14,(p[:,2]-.004)/.10)
+            a+=2*np.pi*((a<np.minimum(0,edge)) | ((kind=='under') & (a<np.maximum(0,-edge))))
+            u=np.clip((a-edge)/(2*np.pi-2*edge),0,1)*20
+            v*=6
+            free=(1-ramp(abs(p[:,0]+.012),.086,.158))*ramp(p[:,1],1.13,1.20)*(1-ramp(p[:,1],1.375,1.46))
+            row=np.minimum(v.astype(int),5)
+            col=np.minimum(u.astype(int),19)
+            l=392+row*21+col
+            x,y=u-col,v-row
+            joints=np.hstack([joints,np.stack([l,l+1,l+21,l+22],axis=1)])
+            weights=np.hstack([weights*(1-free[:,None]),free[:,None]*np.stack([(1-x)*(1-y),x*(1-y),(1-x)*y,x*y],axis=1)])
+            order=np.argsort(-weights,axis=1,kind="stable")[:,:8]
+            joints=np.take_along_axis(joints,order,axis=1)
+            weights=np.take_along_axis(weights,order,axis=1)
+            weights/=weights.sum(1,keepdims=True)
+        if wrap and kind in ('tieL','tieR'):
+            u=np.clip((1.147-p[:,1])/(.393 if kind=='tieL' else .299),0,1)*6
+            j=np.minimum(u.astype(int),5)
+            l=539+7*(kind=='tieR')+j
+            joints=np.stack([l,l+1],axis=1)
+            weights=np.stack([1-(u-j),u-j],axis=1)
         side = name[-1] if kind in ('arm','leg') else ''
         yield kind, side, p, indices.reshape(-1,3).tolist(), weights, joints
 
@@ -94,7 +121,11 @@ def measure(parts, matrices, label, frame):
         xyz = np.einsum('ni,nijk,nj->nk', w, matrices[j], p)
         tree = BVHTree.FromPolygons(xyz.tolist(), triangles, all_triangles=True)
         trees.setdefault(key, []).append((tree, side, triangles, p))
-    for cloth, targets in [('sleeve', ('arm','weapon','hips','skirt')), ('skirt', ('leg','weapon'))]:
+    checks=[('sleeve', ('arm','weapon','hips','skirt')), ('skirt', ('leg','weapon'))]
+    if 'collar' in trees:
+        checks.extend([('sleeve',('collar','under','obi')),('collar',('under',)),
+                       ('tieL',('skirt','leg','sleeve','weapon')),('tieR',('skirt','leg','sleeve','weapon'))])
+    for cloth, targets in checks:
         (fabric, _, triangles, p), = trees[cloth]
         for target in targets:
             for collider, side, _, _ in trees[target]:
@@ -109,6 +140,12 @@ def measure(parts, matrices, label, frame):
 
 if __name__ == '__main__':
     folder, *logs = sys.argv[sys.argv.index('--')+1:]
+    wrap = "--wafuku" in logs
+    if wrap: logs.remove("--wafuku")
+    if "--layers" in logs:
+        logs.remove("--layers")
+        LABELS.update({'crossed collar':'collar','undercollar':'under','indigo sash':'obi',
+                       'sash ends L':'tieL','sash ends R':'tieR'})
     coat = "--kosode" in logs
     if coat: logs.remove("--kosode")
     tube = "--tube" in logs
@@ -117,7 +154,7 @@ if __name__ == '__main__':
     if tube: logs.remove("--tube")
     assert logs
     for name in ('TravelFar.glb','Traveler.glb'):
-        parts = list(pieces(Path(folder)/name, tube or coat, whole, coat))
+        parts = list(pieces(Path(folder)/name, tube or coat or wrap, whole, coat or wrap, wrap))
         for log in logs:
             frames = 0
             for line in Path(log).read_text().splitlines():
@@ -125,7 +162,7 @@ if __name__ == '__main__':
                     continue
                 _, frame, values = line.split(' ', 2)
                 matrices = np.asarray(json.loads(values))
-                assert matrices.shape==(392 if coat else 296 if tube else 80,4,3) and np.isfinite(matrices).all()
+                assert matrices.shape==(553 if wrap else 392 if coat else 296 if tube else 80,4,3) and np.isfinite(matrices).all()
                 assert int(frame)==frames
                 measure(parts, matrices, name+'@'+Path(log).name, frame)
                 frames += 1

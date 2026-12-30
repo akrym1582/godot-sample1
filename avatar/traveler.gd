@@ -31,10 +31,11 @@ func _ready() -> void:
 	detailed.free()
 	motion = Motion.new(rig)
 	# Available in the synthetic AVD build and by explicit desktop opt-in.
-	if OS.has_feature("avd") or "--kosode" in OS.get_cmdline_user_args():
+	var full := OS.has_feature("avd") or "--wafuku" in OS.get_cmdline_user_args()
+	if full or "--kosode" in OS.get_cmdline_user_args():
 		coat=Kosode.new()
 		add_child(coat)
-		coat.init()
+		coat.init(full)
 	if not coat and "--tube" not in OS.get_cmdline_user_args():
 		return
 	tube = Tube.new()

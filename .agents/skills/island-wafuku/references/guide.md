@@ -96,3 +96,28 @@ blender -b --factory-startup -Y --python-exit-code 1 -P scripts/cloth_contacts.p
 - Blenderで派生コピーを開き、Cloth.Pocket.L / R の SeamPin を選択。上段6点が袖の取り付け線、下の7段が自由点。sleeve は身頃も含む。GridShare をウェイトペイント表示すると、人体から独立した割合が見える。赤は格子100%、青は元の骨、途中は接続帯。
 - 実際の肩の縫い目でメッシュを切断していない。元の小袖の連結を保ち、手首開口部と肩は元の変形に残す。左右非対称の取り付け線と幅は avatar/kosode.gd の seam / span / coordinate が定義する。座標式を変更したら cloth_contacts.py と tube_view.py の対応式も更新し、両LODを確認する。派生コピーでのペイントはゲームに自動反映されない。
 - 同じ入力の撮影は `godot --disable-render-loop --disable-vsync --fixed-fps 60 --resolution 960x540 --script tests/kosode_reel.gd -- --kosode`。build/kosode の退避後に --tube に変えて比較する。肩からのねじれ、手の反転・急停止、鞘の裏、裾と袖の交差を別々に見る。
+
+### 一体の原型を残して着装を分ける（--wafuku）
+
+最初に原本の三面図と袖付け、脇の開き、衿の交点を確認する。着る人の左を外側にし、背中心から両脇へ布が続くようにする。脇から見える部分まで小袖の下層で覆う。行灯袴は股を分けず、ひだを左右の脚に割り当てない。
+
+1. リポジトリ直下で下の手順を実行する。作業用の出力先は未使用の名前にする。原本や配布用 GLB は書き換えない。
+2. Blender の Outliner で Kosode.BodyAndSleeves と skirt、collar、under、Obi、tieL/R、Kosode.FittedLining を個別に表示する。hips のワイヤは下層と同じ位置。実行時は下層だけを描画する。arm、leg、weapon は交差検証用の実形状で、物理計算は近似接触面を使う。
+3. Cloth.Migoro を編集モードにし、頂点グループの ObiPin、ShoulderPin、OkumiOuter、OkumiInner、BackCentre を順に選択。Cloth.Pocket の SeamPin は袖付け全体ではなく、手首に連なる垂れ袖上辺。Cloth.Tube の WaistPin は左右を一周する。WrapShare、PocketShare、PleatShare は表示用メッシュに作用する割合で、固定の強さとは逆。
+4. 形を調整する場合は rest 版の Cloth.Migoro と Cloth.Himo.L/R の自由点だけを 15 mm 未満動かす。並び・点数・固定点は維持し、オブジェクトモードで別名保存する。export_wrap.py はその .blend の隣に wrap_edit.json を新規作成する。内容を点検して scripts/wrap_edit.json として採用し、wrap_pattern.py を再実行する。意図した差だけか確認し、両 LOD の再撮影、接触試験まで行う。ガイドはメートル単位。固定列と拘束はコードで定義し、グループの塗り直しや Blender の Cloth 設定は読み戻さない。袖と袴の格子編集は kosode.gd と tube.gd および検査側の対応式を併せて変更する。
+
+```sh
+mkdir -p build
+blender -b --factory-startup -Y --python-exit-code 1 -P scripts/traveler_glb.py -- --contact-map
+python3 scripts/wrap_pattern.py
+tools=.agents/skills/island-wafuku/scripts
+blender -b --factory-startup -Y --python-exit-code 1 -P "$tools/tube_view.py" -- rest 0 Traveler build/rest.blend
+blender -b -Y build/rest.blend --python-exit-code 1 -P "$tools/export_wrap.py"
+godot --headless --fixed-fps 60 --script tests/pleats_reel.gd -- --poses 60 0 --wafuku > build/poses.log
+blender -b --factory-startup -Y --python-exit-code 1 -P "$tools/tube_view.py" -- build/poses.log 110 TravelFar build/landing.blend
+blender -b --factory-startup -Y --python-exit-code 1 -P scripts/cloth_contacts.py -- avatar --wafuku --layers --whole build/poses.log
+```
+
+検査用 Blender コピーは可動範囲と接触の点検用。頭髪、顔、撮影用スタジオや原本の材質は複製しない。姿勢の比較には Godot で tests/wafuku_reel.gd を 960×540、--fixed-fps 60 --disable-render-loop で実行する。末尾の -- --kosode と -- --wafuku を切り替え、build/wafuku を都度別名にして保存する。
+
+参考にした構造は [Victoria and Albert Museum](https://www.vam.ac.uk/articles/kimono) の左右の重なりと帯、[着物の部分名称](https://www.kimonoculture.com/elearning/104_bubunmeisho/) の衽・袖付・袖口、[精選版 日本国語大辞典ほか「行灯袴」](https://kotobank.jp/word/%E8%A1%8C%E7%81%AF%E8%A2%B4-429624) の股仕切りのない形。寸法・型紙・画像・コードは転載していない。

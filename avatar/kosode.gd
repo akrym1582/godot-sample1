@@ -17,10 +17,15 @@ var old_h := 0.
 var contact := true
 var bind_ids := PackedInt32Array()
 
-func init() -> void:
-	for i in FIT+COUNT*2:
+const Wrap = preload("res://avatar/wrap.gd")
+var garment: Wrap
+
+func init(full := false) -> void:
+	if full: garment=Wrap.new()
+	var size := FIT+COUNT*2+(Wrap.COUNT if full else 0)
+	for i in size:
 		add_bone("Cloth%d"%i)
-	frames.resize(FIT+COUNT*2)
+	frames.resize(size)
 	for side in 2:
 		for r in H:
 			for c in W:
@@ -73,22 +78,26 @@ func split(part: MeshInstance3D) -> ArrayMesh:
 	var tri: PackedInt32Array = a[12]
 	var flags := PackedByteArray()
 	flags.resize(p.size())
-	var use := PackedByteArray()
-	for k in part.skin.get_bind_count():
-		var key := String(part.skin.get_bind_name(k))
-		use.append(int(key.begins_with("Leaf") or key.begins_with("Tuck")))
-	for i in p.size():
-		if p[i].y>.86: continue
-		for k in range(8*i,8*i+8):
-			if use[j[k]] and w[k]>.0: flags[i]=1
-	var changes := true
-	while changes:
-		changes = false
-		for i in range(0,tri.size(),3):
-			var v := flags[tri[i]]+flags[tri[i+1]]+flags[tri[i+2]]
-			if v!=0 and v!=3:
-				for k in 3: flags[tri[i+k]]=1
-				changes = true
+	if garment:
+		for band in (Wrap.P.NEAR if p.size()==58832 else Wrap.P.FAR):
+			for i in range(band[0],band[1]): flags[i]=band[2]
+	else:
+		var use := PackedByteArray()
+		for k in part.skin.get_bind_count():
+			var key := String(part.skin.get_bind_name(k))
+			use.append(int(key.begins_with("Leaf") or key.begins_with("Tuck")))
+		for i in p.size():
+			if p[i].y>.86: continue
+			for k in range(8*i,8*i+8):
+				if use[j[k]] and w[k]>.0: flags[i]=1
+		var changes := true
+		while changes:
+			changes = false
+			for i in range(0,tri.size(),3):
+				var v := flags[tri[i]]+flags[tri[i+1]]+flags[tri[i+2]]
+				if v!=0 and v!=3:
+					for k in 3: flags[tri[i+k]]=1
+					changes = true
 	var remap := PackedInt32Array()
 	remap.resize(p.size())
 	var b := []
@@ -106,23 +115,30 @@ func split(part: MeshInstance3D) -> ArrayMesh:
 		if flags[i]==0: continue
 		remap[i] = verts.size()
 		verts.append(p[i])
-		cols.append(color[i])
+		# Use a fitted ivory underlayer behind the hakama side vents.
+		# The original hips stay available for offline contact checks.
+		cols.append(Color(.745,.716,.659) if flags[i]==Wrap.P.LINING else color[i])
 		norm.append(normal[i])
-		var uv := coordinate(p[i])
+		var uv := coordinate(p[i]) if flags[i]==1 else Vector4.ZERO
+		var panel := garment!=null and uv.z<=0.
+		if panel: uv=garment.coordinate(p[i],flags[i])
 		var k := 8*i
 		if uv.z<=0.:
 			bones.append_array(j.slice(k,k+8))
 			weights.append_array(w.slice(k,k+8))
 			continue
-		var col := mini(int(uv.x),W-2)
-		var row := mini(int(uv.y),H-2)
-		var n := FIT+int(uv.w)+row*W+col
+		var cord := panel and uv.w>=Wrap.N
+		var width := (Wrap.P.T if cord else Wrap.W) if panel else W
+		var stride := 0 if cord else width
+		var col := mini(int(uv.x),width-2)
+		var row := mini(int(uv.y),(Wrap.P.H if panel else H)-2)
+		var n := (Wrap.FIRST if panel else FIT)+int(uv.w)+row*width+col
 		var x := uv.x-col
 		var y := uv.y-row
 		# Blend all eight existing seam influences, including the local
 		# crease controls, then retain the eight largest contributions.
 		var source := j.slice(k,k+8)
-		source.append_array(PackedInt32Array([n,n+1,n+W,n+W+1]))
+		source.append_array(PackedInt32Array([n,n+1,n+stride,n+stride+1]))
 		var mix := w.slice(k,k+8)
 		for t in 8: mix[t]*=1.-uv.z
 		mix.append_array(PackedFloat32Array([(1.-x)*(1.-y)*uv.z,x*(1.-y)*uv.z,(1.-x)*y*uv.z,x*y*uv.z]))
@@ -139,7 +155,7 @@ func split(part: MeshInstance3D) -> ArrayMesh:
 	for t in tri:
 		if flags[t]: idx.append(remap[t])
 		else: keep.append(t)
-	print("KOSODE ",verts.size()," ",idx.size()/3)
+	print("WAFUKU " if garment else "KOSODE ",verts.size()," ",idx.size()/3)
 	b[0]=verts
 	b[1]=norm
 	b[3]=cols
@@ -286,6 +302,7 @@ func solve(tube,dt:float,belt:Transform3D,move:Transform3D,reset:bool,hands:Arra
 		old_h=h
 	for i in rest.size():
 		frames[FIT+i]=Transform3D(belt.basis,pos[i]-belt.basis*rest[i])
+	if garment: garment.step(tube,dt,move,reset,frames)
 	for k in frames.size():
 		set_bone_pose_position(k,frames[k].origin)
 		set_bone_pose_rotation(k,frames[k].basis.get_rotation_quaternion())

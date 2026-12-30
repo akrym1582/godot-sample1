@@ -4,6 +4,7 @@ extends "res://tests/movement.gd"
 func run() -> void:
 	var args := OS.get_cmdline_user_args()
 	if args.has("--tube"): args.remove_at(args.find("--tube"))
+	if args.has("--wafuku"): args.remove_at(args.find("--wafuku"))
 	if args.has("--kosode"): args.remove_at(args.find("--kosode"))
 	var record := args.size()==3 and args[0]=="--poses"
 	var rate := int(args[1]) if record else 60
