@@ -18,6 +18,59 @@ func check(ok: bool, label: String) -> void:
 	else:
 		print("PASS ",label)
 
+func cancel_touch(p: Vector2, id: int) -> void:
+	var e := InputEventScreenTouch.new()
+	e.position = p
+	e.index = id
+	e.canceled = true
+	root.push_input(e,true)
+
+func jump_sequences(hud: Control) -> void:
+	var p: Vector2 = hud.jump_center()
+	for buffered in [false,true]:
+		for owner_cancel in [false,true]:
+			touch(p,true,4)
+			if buffered:
+				hud.take_jump(.016,false)
+			touch(p,true,5)
+			cancel_touch(p,4 if owner_cancel else 5)
+			touch(p,false,5 if owner_cancel else 4)
+			check(hud.take_jump(.016,true)!=owner_cancel,"jump owner cancel=%s buffered=%s" % [owner_cancel,buffered])
+			check(not hud.take_jump(.016,true),"no duplicate action")
+	touch(p,true,4)
+	check(hud.take_jump(.016,true),"initial jump")
+	touch(p,true,5)
+	check(not hud.take_jump(.016,true),"second finger cannot retrigger held jump")
+	touch(p,false,4)
+	touch(p,false,5)
+	touch(p,true,4)
+	touch(p,false,4)
+	hud.take_jump(.016,false)
+	touch(p,true,4)
+	cancel_touch(p,4)
+	check(hud.take_jump(.016,true),"completed tap survives canceled second contact")
+	touch(p,true,4)
+	hud.take_jump(.1,false)
+	touch(p,true,5)
+	touch(p,false,4)
+	touch(p,false,5)
+	hud.take_jump(.025,false)
+	check(not hud.take_jump(.016,true),"second finger and release do not extend buffer")
+	touch(p,true,4)
+	touch(p,true,5)
+	hud.notification(NOTIFICATION_APPLICATION_PAUSED)
+	check(hud.jump_id==-1 and not hud.take_jump(.016,true),"pause clears jump owner and pending action")
+	touch(hud.center()+Vector2.RIGHT*60,true,1)
+	touch(hud.dash_center(),true,2)
+	touch(hud.size*Vector2(.68,.4),true,3)
+	touch(p,true,4)
+	touch(p,true,5)
+	hud.take_jump(.016,false)
+	cancel_touch(p,4)
+	cancel_touch(p,5)
+	check(not hud.take_jump(.016,true) and hud.stick_id==1 and hud.dash_id==2 and hud.fingers.keys()==[3],"cancel preserves movement and orbit")
+	hud.clear()
+
 func run() -> void:
 	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
 	await scene_changed
@@ -25,6 +78,14 @@ func run() -> void:
 	var hud := current_scene.controls as Control
 	var body := current_scene.player as CharacterBody3D
 	var arm := current_scene.arm as SpringArm3D
+	jump_sequences(hud)
+	# A canceled Android pointer must not fire a queued jump on landing.
+	for buffered in [false,true]:
+		touch(hud.jump_center(),true,4)
+		if buffered:
+			hud.take_jump(.016,false)
+		cancel_touch(hud.jump_center(),4)
+		check(not hud.take_jump(.016,true),"cancel jump buffered=%s" % buffered)
 	var stick: Vector2 = hud.center()
 	var view := hud.size*Vector2(0.68,0.4)
 	var home := Vector2(hud.size.x-100,50)
