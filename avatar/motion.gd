@@ -27,6 +27,12 @@ var stop_steps := {}
 var support_side := "L"
 var restart := {}
 var handover := 1.
+var balance := Vector3.ZERO
+var loaded := ""
+var residual := Vector3.ZERO
+var bearing := 0.
+var pivot_leg := 0.
+var spin := false
 var pivot_load := 0.
 var brake := 0.
 var coast := 0.
@@ -145,6 +151,13 @@ func update(dt: float, speed: float, vertical: float, grounded: bool, normal: Ve
 	# Anticipate the weight transfer under the chest while keeping the
 	# physics body's immediate response to releasing or reversing the stick.
 	var yaw_rate := absf(turn)/maxf(.001,dt)
+	if grounded and yaw_rate>7. and last_steps.size()==2 and (pivot_load<.05 or bearing*turn<=0.):
+		# Select the low foot, or the forward brake during double support.
+		var l: Vector4 = last_steps.L
+		var r: Vector4 = last_steps.R
+		pivot_leg = signf(l.z-r.z) if absf(l.y-r.y)<.008 else signf(r.y-l.y)
+		spin = pivot_leg*turn>0.
+	bearing = lerpf(bearing,clampf(turn/maxf(.001,dt*14.),-1.,1.),1.-exp(-22.*dt))
 	pivot_load = move_toward(pivot_load,smoothstep(4.,14.,yaw_rate),dt*8.)
 	brake = lerpf(brake,clampf((previous_speed-speed)*.28,0.,1.),1.-exp(-19.*dt))
 	var frame := rig.global_transform
@@ -152,6 +165,14 @@ func update(dt: float, speed: float, vertical: float, grounded: bool, normal: Ve
 	pivot_clearance = .027*smoothstep(7.,14.,yaw_rate)
 	relative = frame.affine_inverse()*last_frame
 	last_frame = frame
+	# Carry visual weight in the new local basis. Ease it back in flight
+	# during a dash, keeping the capsule and camera on the true path.
+	balance = relative.basis*balance
+	var contact := last_steps.size()==2 and minf(last_steps.L.y,last_steps.R.y)<.16
+	var recover := .58*(1.-smoothstep(0.,.4,run)) if contact else .58
+	var unwind := balance.move_toward(Vector3.ZERO,dt*recover)
+	relative.origin += balance-unwind
+	residual = Vector3.ZERO
 	if previous_speed<.02 and speed>.02 and grounded and handover==1.:
 		phase = .265
 	var accel := (speed-previous_speed)/maxf(dt,.001)
@@ -166,6 +187,8 @@ func update(dt: float, speed: float, vertical: float, grounded: bool, normal: Ve
 	var cadence := speed/(stride*maxf(amount,.15))
 	if run>0. or speed>1.6:
 		cadence = minf(cadence,lerpf(2.15/1.30,8./3.25,run))
+	var transfer := absf(bearing)*(1.-run)*amount
+
 	phase = fposmod(phase+cadence*dt*(1.-air),1.)
 	state = "Jump" if airborne else ("Land" if landing>0. else ("Idle" if amount<.04 else ("Run" if run>.5 else "Walk")))
 	var angle := TAU*phase
@@ -190,7 +213,8 @@ func update(dt: float, speed: float, vertical: float, grounded: bool, normal: Ve
 		lateral += (.022 if support_side=="L" else -.022)*settle
 	crouch += .032*pivot_load+.044*brake
 	var shift := Vector3(lerpf(lateral,.019*support,run)*drive+.006*(1.-amount)*breath+.029*sway,-crouch,0.)
-	hip_rotation = Quaternion.from_euler(Vector3(0,-(.078+.027*run)*beat*drive,-.038*support*drive))
+	shift.x += .024*pivot_leg*transfer
+	hip_rotation = Quaternion.from_euler(Vector3(0,-.063*bearing-(.078+.027*run)*beat*drive,-.038*support*drive))
 	rig.set_bone_pose_rotation(ids.Pelvis,hip_rotation)
 	# The body origin sits above steep ground because the capsule has
 	# a rounded base. Use the same tangent plane for both shoes.
@@ -199,9 +223,21 @@ func update(dt: float, speed: float, vertical: float, grounded: bool, normal: Ve
 	shift.y -= sole_drop
 	var left := step_target("L",phase,stride,floor_rot,sole_drop)
 	var right := step_target("R",fposmod(phase+.5,1.),stride,floor_rot,sole_drop)
+	balance = balance.move_toward((unwind+residual).limit_length(.11),dt*lerpf(.48,1.72,smoothstep(0.,.38,handover)))
+	# A shared correction for the overloaded leg would drag the other
+	# planted sole. Give it an equal and opposite reach in double support.
+	if plants.L.held and plants.R.held and residual.length_squared()>0.:
+		var opposite := "R" if loaded=="L" else "L"
+		var adjust := (unwind-balance).limit_length(dt*1.24)
+		plants[opposite].offset += adjust
+		last_steps[opposite] += Vector4(adjust.x,0.,adjust.z,0.)
+		adjust = floor_rot*adjust
+		var delta := Vector4(adjust.x,adjust.y,adjust.z,0.)
+		if opposite=="L": left += delta
+		else: right += delta
 	# Sink only as far as needed to reach the downhill ankle.
 	shift.y = minf(shift.y,minf(reach("L",left,shift),reach("R",right,shift)))
-	rig.set_bone_pose_position(ids.Pelvis,rest.Pelvis+shift)
+	rig.set_bone_pose_position(ids.Pelvis,rest.Pelvis+shift+floor_rot*balance)
 	# Positive X pitch brings the shoulders forward (+Z).
 	coast = lerpf(coast,drive*(.073+.253*run),1.-exp(-17.*dt))
 	var impact := sink*.17+.082*takeoff
@@ -209,7 +245,7 @@ func update(dt: float, speed: float, vertical: float, grounded: bool, normal: Ve
 	var lean := coast+.10*air+shoulder_lag+.12*push-.051*brake
 	lean += drive*lerpf(.016*bounce,load_pose.y-.034,run)
 	var roll := -.035*support*drive-.38*sway
-	counter = lerpf(counter,(.201+.071*run)*left_pose.w*drive+.34*sway,1.-exp(-42.*dt))
+	counter = lerpf(counter,(.201+.071*run)*left_pose.w*drive+.34*sway+.123*bearing,1.-exp(-42.*dt))
 	rotate("Spine",lean+.011*breath,counter,roll)
 	# Hold gaze near the travel heading while shoulders travel underneath.
 	var gaze := Vector3(.026+.022*run+.01*sin(clock*1.7),.024*sin(clock*1.17)+sway*.54,-.12*sway)
@@ -286,6 +322,10 @@ func step_target(side: String, cycle: float, stride: float, floor_rot: Quaternio
 	var target: Vector3 = rest["Foot"+side]
 	target.x = lerpf(target.x,side_sign*.105,amount)
 	target.z = lerpf(target.z,z,amount*(1.-.42*pivot_load))
+	if pivot_leg*side_sign<0. and handover>=1.:
+		var opening := (smoothstep(.12,.75,t) if cycle>stance else 1.)*absf(bearing)*amount
+		target.x += side_sign*opening*(.03 if spin else .09)
+		target.z += opening*(.056 if spin else .091)
 	# Heel -> flat -> toe. Roll about the boot's contact patch, not
 	# the ankle centre. Use less roll at sprint cadence.
 	var heel := .16*smoothstep(.62,.85,t)*(1.-smoothstep(.89,1.,t))
@@ -339,21 +379,35 @@ func plant_foot(side: String, side_sign: float, target: Vector3, stance: bool, t
 	# translation and yaw. Release progressively as the leg lifts.
 	var plant: Plant = plants[side]
 	if not airborne and previous_speed>.02 and relative.origin.length_squared()<.09:
-		if stance:
+		# Let the sole complete its roll across the stance boundary.
+		if stance or (plant.held and t<.018 and run<.05 and pivot_load>.15):
 			if plant.held:
 				var last: Vector4 = last_steps[side]
 				var fixed := relative*Vector3(last.x,last.y,last.z)
 				var yaw := relative.basis.get_euler().y
 				var toe_yaw := plant.twist+yaw
 				plant.twist = clampf(toe_yaw,-1.,1.)
-				# Pivot about the ball of the boot once the ankle can no
+				# Use a shorter pivot radius for a spin once the ankle can no
 				# longer turn with the floor.
-				var ball := Vector3(0.,0.,.065)
-				fixed += ball.rotated(Vector3.UP,toe_yaw)-ball.rotated(Vector3.UP,plant.twist)
-				fixed.x = side_sign*clampf(side_sign*fixed.x,.036,.27)
-				fixed.z = clampf(fixed.z,-.365,.365)
+				var pivot := Vector3(0.,0.,.012 if spin else .026)
+				fixed += pivot.rotated(Vector3.UP,toe_yaw)-pivot.rotated(Vector3.UP,plant.twist)
+				var wanted := fixed
+				fixed.x = side_sign*clampf(side_sign*fixed.x,lerpf(.036,-.035,pivot_load),.27+.08*pivot_load)
+				var extent := .365+.046*pivot_load+.019*run*(1.-pivot_load)
+				# A straight walking leg can trail farther. Reserve extension
+				# for lateral reach, recent hip travel and the transition to a run.
+				var trail := extent+maxf(0.,.446-extent-absf(balance.z))*(1.-smoothstep(.02,.11,absf(fixed.x-side_sign*.105)))
+				trail = lerpf(trail,extent,smoothstep(0.,.22,run))
+				fixed.z = clampf(fixed.z,-trail,extent)
 				fixed.y = target.y
 				plant.offset = target.lerp(fixed,smoothstep(0.,.23,handover))-target
+				if absf(plant.twist)>.02 or pivot_load>0.:
+					var miss := wanted-target-plant.offset
+					miss.y = 0.
+					miss *= smoothstep(0.,.33,handover)
+					if miss.length_squared()>residual.length_squared():
+						residual = miss
+						loaded = side
 			else:
 				plant.offset = Vector3.ZERO
 				plant.twist = 0.
