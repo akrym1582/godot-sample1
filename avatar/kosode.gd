@@ -1,0 +1,590 @@
+extends Skeleton3D
+const Aoi = preload("res://avatar/aoi.gd")
+# Body skinned only on the fitted side of the sewing line. Each hanging
+# pocket is a separate single-layer grid, shared by the two rendered faces.
+const W := 6
+const H := 8
+const COUNT := W*H
+const FIT := 80
+var mesh := MeshInstance3D.new()
+var skins: Array[ArrayMesh] = []
+var support := PackedFloat32Array()
+var rest := PackedVector3Array()
+var pos := PackedVector3Array()
+var last := PackedVector3Array()
+var links := PackedVector4Array()
+var frames: Array[Transform3D] = []
+var prev := Transform3D.IDENTITY
+var old_h := 0.
+var contact := true
+var bind_ids := PackedInt32Array()
+
+const Wrap = preload("res://avatar/wrap.gd")
+var garment: Wrap
+
+# Inside face of the kosode. Two sewn boundaries, a sliding arm support,
+# free bottom selvage. World gravity is evaluated in skeleton space.
+const Shell=preload("res://avatar/sode.gd")
+var shell: Shell
+const Cuff = preload("res://avatar/cuff.gd")
+var cuff_ring: Cuff
+const GUSSET := 337
+const SUPPORT := [23,24,41,4,5,22]
+const C := 9
+const ROWS := 5
+const PANEL := C*ROWS
+var net := PackedVector3Array()
+var memory := PackedVector3Array()
+var rail := PackedVector3Array()
+var contact_line := PackedVector3Array()
+var dt_last:=0.
+
+func underarm(p:Vector3) -> Vector3:
+	var x:=absf(p.x)
+	var ax:=.15+.235*(1.413-p.y)+.165*maxf(1.19-p.y,0.)
+	if p.x>0.: ax-=.010
+	var v:=clampf((ax+.031-x)/.10,0.,1.)
+	var rim:=smoothstep(.219,.26,x)*(1.-smoothstep(.994,1.08,p.y))
+	var free:=(1.-rim)*smoothstep(.18,.96,v)*smoothstep(.125,.158,x)*smoothstep(.795,.977,p.y)*(1.-smoothstep(1.355,1.398,p.y))
+	return Vector3(clampf((1.345-p.y)/.415,0.,1.)*(C-1),v*(ROWS-1),free)
+
+func make_bag():
+	for side in 2:
+		for c in C:
+			var u:=float(c)/(C-1)
+			var y:=1.345-.415*u
+			var x:=.15+.235*(1.413-y)+.165*maxf(1.19-y,0.)
+			rail.append(Vector3(x-.01 if side==0 else -x,y,lerpf(.02,.14,u) if side==0 else -.03))
+	net.resize(PANEL*2)
+	memory.resize(net.size())
+	contact_line.resize(rail.size())
+
+func limit(a:int,b:int,length:float,ratio:float) -> void:
+	var d:=net[b]-net[a]
+	var magnitude:=d.length()
+	if magnitude<=length: return
+	var excess:=d*((magnitude-length)*ratio/magnitude)
+	if a%PANEL<C: net[b]-=excess
+	else:
+		net[a]+=excess*.5
+		net[b]-=excess*.5
+
+func hang(dt:float,down:Vector3,reset:bool,move:Transform3D) -> void:
+	var steps:=clampi(ceili(dt*90.),1,9)
+	var h:=clampf(dt/steps,.001,.012)
+	var inv:=frames[0].affine_inverse()
+	for side in 2:
+		var first:=side*PANEL
+		var sign_x:=1. if side==0 else -1.
+		var upper:=frames[23 if side==0 else 4]
+		var lower:=frames[24 if side==0 else 5]
+		var shoulder:=upper*rail[side*C]
+		var elbow:=upper*rail[side*C+3]
+		var cuff:=lower*rail[side*C+C-1]
+		var span:=absf(cuff.x-shoulder.x)
+		var open:=smoothstep(.138,.405,span)
+		var along_arm:=(cuff-shoulder).normalized()
+		var inward:=Vector3.LEFT*sign_x
+		var start:=side*C
+		for c in C:
+			var u:=float(c)/(C-1)
+			var point:=rail[start+c]
+			contact_line[start+c]=(upper*point).lerp(lower*point,smoothstep(.25,.52,u))
+			var crown:=side*Shell.COUNT+c*Shell.H+Shell.MID
+			contact_line[start+c]+=(shell.x[crown]-shell.guide[crown])*open*shell.load_ratio[side]
+			if reset:
+				for row in ROWS:
+					var i:=first+row*C+c
+					net[i]=contact_line[start+c]+down*.045*row
+					memory[i]=net[i]
+		if not reset:
+			for i in range(first+C,first+PANEL):
+				var travel:=((move*net[i]-net[i])*.18).limit_length(.03)
+				net[i]+=travel
+				memory[i]+=travel
+		# Capsule projection on the entire wrist sheet as well as
+		# the underarm sheet. Pinned rows retain seam support.
+		for i in range(side*COUNT+W,(side+1)*COUNT):
+			var a:=Geometry3D.get_closest_point_to_segment(pos[i],shoulder,elbow)
+			var b:=Geometry3D.get_closest_point_to_segment(pos[i],elbow,cuff)
+			var near:=a if a.distance_squared_to(pos[i])<b.distance_squared_to(pos[i]) else b
+			var gap:=pos[i]-near
+			if gap.length()<.059:
+				var push:=gap.normalized()*(.059-gap.length())*open
+				pos[i]+=push
+				last[i]+=push*.84
+		for tick in steps:
+			for c in C:
+				var id:=first+c
+				# Support over the arm. Underneath, only the two ends
+				# are sewn: the material can bow away from the elbow.
+				net[id]=contact_line[start+c]
+			for i in range(first+C,first+PANEL):
+				var dv:=(net[i]-memory[i])*(h/maxf(h*.25,dt_last))
+				memory[i]=net[i]
+				# Compression against the flank damps the sheet as
+				# the hand comes back down, before it can invert.
+				if open<.5:
+					var row:=(i-first)/C
+					var tucked:=net[first+i%C]+down*.083*row
+					dv+=(tucked-net[i])*185.*(.5-open)*h*h
+				net[i]+=dv.limit_length(4.*h)*exp(-(11.+13.*(1.-open))*h)+down*9.81*h*h
+			for repeat in 4:
+				for r in range(1,ROWS):
+					for c in C:
+						var u:=float(c)/(C-1)
+						var i:=first+r*C+c
+						var drop:=.403+.007*smoothstep(0.,.77,u)
+						limit(i-C,i,drop/(ROWS-1),.95)
+						if c: limit(i-1,i,.068,.88)
+						if c>1: limit(i-2,i,.121,.34)
+						if c: limit(i-C-1,i,.127,.43)
+						if c+1<C: limit(i-C+1,i,.127,.43)
+						if r>1: limit(i-2*C,i,drop*.495,.40)
+						if c==0:
+							# Short armhole seam, not a clamped lower edge.
+							limit(first,i,.38*r/(ROWS-1),.5)
+							net[i]=net[i].lerp(net[first]+down*.38*r/(ROWS-1),.055)
+						if c==C-1:
+							# Share edge tension with the hanging wrist pocket.
+							# The opening itself remains supported by the lip.
+							var edge:=side*COUNT+roundi(float(r)*(H-1)/(ROWS-1))*W
+							var join:=pos[edge]-net[i]
+							var excess:=join-join.limit_length(.036)
+							var pull:=excess.limit_length(.02)*open
+							net[i]+=pull*.35
+							pos[edge]-=pull*.13
+							last[edge]-=pull*.116
+						var joint:=Geometry3D.get_closest_point_to_segment(net[i],shoulder,elbow)
+						var other:=Geometry3D.get_closest_point_to_segment(net[i],elbow,cuff)
+						if net[i].distance_squared_to(other)<net[i].distance_squared_to(joint): joint=other
+						var delta:=net[i]-joint
+						if delta.length()<.066: net[i]=joint+delta.normalized()*.066
+						var local:=inv*net[i]
+						local.x=sign_x*maxf(.167,local.x*sign_x)
+						if side == 0:
+							var offset := Aoi.push(local)
+							local += offset
+							memory[i] += frames[0].basis*offset*.8
+						net[i]=frames[0]*local
+		# Transfer three transverse samples of the shared sheet per
+		# column. Duplicate the source frames to preserve exact bind
+		# detail when the cloth compresses against the torso.
+		for c in C:
+			var u:=float(c)/(C-1)
+			var point:=rail[start+c]
+			var fitted:=upper.interpolate_with(lower,smoothstep(.25,.52,u))
+			for band in 3:
+				var v:=float(band+1)/3.
+				var r:=v*(ROWS-1)
+				var i:=first+c+mini(int(r),ROWS-2)*C
+				var q:=net[i].lerp(net[i+C],r-mini(int(r),ROWS-2))
+				q+=along_arm*.085*v*smoothstep(.22,.86,u)*open
+				var delta:=(q-fitted*(point+inward*(.10*v-.031))).limit_length(.387)
+				for channel in 3:
+					var index:=side*3+channel
+					var anchor:=frames[SUPPORT[index]]
+					# The free section cannot pass through the arm to
+					# the outside face when the elbow flexes.
+					var local:=anchor.basis.inverse()*delta
+					local.z=clampf(local.z,-.005,.005)
+					local.x=-sign_x*maxf(-sign_x*local.x,.20*delta.length())
+					var offset:=anchor.basis*local*open
+					var ease:=shell.load_ratio[side]*v*smoothstep(.0,.27,u)*(1.-smoothstep(.46,.82,u))
+					offset+=down*.077*ease*open+inward*.091*ease*open*open*open
+					# Let the facing turn with the crease while slack is
+					# released. Keep the top edge and mouth flat.
+					var slack:=smoothstep(.24,.40,span)*v
+					var pleat:float=[0.,-.18,.16,-.28,.08,.24,-.23,.18,0.][c]
+					var ridge:float=[0.,.003,.015,-.008,-.006,.011,.004,-.017,0.][c]
+					var ref:=point+inward*(.10*v-.031)
+					var center:=anchor*ref
+					anchor.basis=anchor.basis*Basis(Vector3.RIGHT,pleat*slack*2.1)
+					anchor.origin=center+offset+anchor.basis.z*ridge*slack*1.25-anchor.basis*ref
+					frames[GUSSET+(index*3+band)*C+c]=anchor
+	dt_last=h
+
+func init(full := false) -> void:
+	if full:
+		garment=Wrap.new()
+		cuff_ring=Cuff.new()
+		shell=Shell.new()
+		make_bag()
+	var size := FIT+COUNT*2+(Wrap.COUNT+SUPPORT.size()*3*C+Cuff.N*2+4*Cuff.BANDS+Shell.EXTRA if full else 0)
+	for i in size:
+		add_bone("Cloth%d"%i)
+	frames.resize(size)
+	for side in 2:
+		for r in H:
+			for c in W:
+				var u := float(c)/(W-1)
+				var v := float(r)/(H-1)
+				var y := lerpf(seam(u),.546,v)
+				var rail := span(y,side)
+				var x := lerpf(.286+.046*u,.359,v) if side==0 else -lerpf(.222+.098*u,.353,v)
+				var i := rest.size()
+				var edit:Vector4=(Wrap.P.LEFT if side==0 else Wrap.P.RIGHT).get(i%COUNT,Vector4.ZERO)
+				support.append(edit.w)
+				rest.append(Vector3(x,y,rail.x+u*rail.y)+Vector3(edit.x,edit.y,edit.z))
+				if r==0: continue
+				link(i,i-W,.91)
+				if c>0:
+					link(i,i-1,.73)
+					link(i,i-W-1,.41)
+					link(i-1,i-W,.41)
+				if c>1: link(i,i-2,.32)
+				if r>1: link(i,i-2*W,.42)
+	add_child(mesh)
+	mesh.skeleton=NodePath("..")
+	mesh.skin=create_skin_from_rest_transforms()
+	mesh.extra_cull_margin=1.
+
+func link(i:int,j:int,k:float) -> void:
+	links.append(Vector4(i,j,rest[i].distance_to(rest[j]),k))
+
+# Elliptic wrist openings have different taper and offset in bind space.
+func seam(u:float) -> float:
+	return 1.022-.156*u
+
+func span(y:float,side:int) -> Vector2:
+	var taper := smoothstep(.0,.27,.81-y)
+	return Vector2(-.068+.12*taper,.235-.171*taper) if side==0 else Vector2(-.225+.073*taper,.232-.174*taper)
+
+func coordinate(p:Vector3) -> Vector4:
+	var side := int(p.x<0.)
+	var rail := span(p.y,side)
+	var u := clampf((p.z-rail.x)/rail.y,0.,1.)
+	var depth := seam(u)-p.y
+	var v := clampf(depth/(seam(u)-.546),0.,1.)
+	var opening := .029*smoothstep(.57,.9,u) if side==1 else .017*u
+	var free := smoothstep(.01+opening,.136+opening*.71,depth)*smoothstep(.135,.187,absf(p.x))
+	return Vector4(u*(W-1),v*(H-1),free,side*COUNT)
+
+func split(part: MeshInstance3D) -> ArrayMesh:
+	var a := part.mesh.surface_get_arrays(0)
+	var p: PackedVector3Array = a[0]
+	var j: PackedInt32Array = a[10].duplicate()
+	var w: PackedFloat32Array = a[11].duplicate()
+	var tri: PackedInt32Array = a[12]
+	var flags := PackedByteArray()
+	flags.resize(p.size())
+	if garment:
+		for band in (Wrap.P.NEAR if p.size()==58832 else Wrap.P.FAR):
+			for i in range(band[0],band[1]): flags[i]=band[2]
+	else:
+		var use := PackedByteArray()
+		for k in part.skin.get_bind_count():
+			var key := String(part.skin.get_bind_name(k))
+			use.append(int(key.begins_with("Leaf") or key.begins_with("Tuck")))
+		for i in p.size():
+			if p[i].y>.86: continue
+			for k in range(8*i,8*i+8):
+				if use[j[k]] and w[k]>.0: flags[i]=1
+		var changes := true
+		while changes:
+			changes = false
+			for i in range(0,tri.size(),3):
+				var v := flags[tri[i]]+flags[tri[i+1]]+flags[tri[i+2]]
+				if v!=0 and v!=3:
+					for k in 3: flags[tri[i+k]]=1
+					changes = true
+	var remap := PackedInt32Array()
+	remap.resize(p.size())
+	var b := []
+	b.resize(Mesh.ARRAY_MAX)
+	var idx := PackedInt32Array()
+	var keep := PackedInt32Array()
+	var cols := PackedColorArray()
+	var verts := PackedVector3Array()
+	var norm := PackedVector3Array()
+	var bones := PackedInt32Array()
+	var weights := PackedFloat32Array()
+	var color: PackedColorArray = a[3]
+	var normal: PackedVector3Array = a[1]
+	for i in p.size():
+		if flags[i]==0: continue
+		remap[i] = verts.size()
+		verts.append(p[i])
+		# Use a fitted ivory underlayer behind the hakama side vents.
+		# The original hips stay available for offline contact checks.
+		cols.append(Color(.745,.716,.659) if flags[i]==Wrap.P.LINING else color[i])
+		if garment: cols[-1].a=1. if flags[i]==1 and absf(p[i].x)>.166 else 0.
+		norm.append(normal[i])
+		var uv := coordinate(p[i]) if flags[i]==1 else Vector4.ZERO
+		if garment and flags[i]==1:
+			var bag:=underarm(p[i])
+			var loose:=bag.z
+			if loose>0.:
+				# The proxy samples are shared by both LODs. Preserve the
+				# original bind transforms when gravity has no lever arm.
+				var ids:=j.slice(8*i,8*i+8)
+				var ws:=w.slice(8*i,8*i+8)
+				for slot in 8:
+					var g:=SUPPORT.find(ids[slot])
+					if g<0 or ws[slot]<=0.: continue
+					var x:=mini(C-2,int(bag.x))
+					var y:=maxf(0.,bag.y*.75-1.)
+					var r:=mini(1,int(y))
+					var n:=GUSSET+(g*3+r)*C+x
+					var weight:=ws[slot]*loose
+					var f:=bag.x-x
+					var t:=y-r
+					ids.append_array(PackedInt32Array([n,n+1,n+C,n+C+1]))
+					ws.append_array(PackedFloat32Array([weight*(1.-f)*(1.-t),weight*f*(1.-t),weight*(1.-f)*t,weight*f*t]))
+					ws[slot]*=1.-loose
+				var sum_w:=0.
+				for slot in 8:
+					var best:=0
+					for h in range(1,ws.size()):
+						if ws[h]>ws[best]: best=h
+					j[i*8+slot]=ids[best]
+					w[i*8+slot]=ws[best]
+					sum_w+=ws[best]
+					ws[best]=-1.
+				for slot in 8: w[i*8+slot]/=sum_w
+			cuff_ring.bind_vertex(p[i],j,w,8*i)
+			if uv.z<=0.: shell.bind_section(p[i],j,w,8*i)
+		var panel := garment!=null and uv.z<=0.
+		if panel: uv=garment.coordinate(p[i],flags[i])
+		var k := 8*i
+		if uv.z<=0.:
+			bones.append_array(j.slice(k,k+8))
+			weights.append_array(w.slice(k,k+8))
+			continue
+		var cord := panel and uv.w>=Wrap.N
+		var width := (Wrap.P.T if cord else Wrap.W) if panel else W
+		var stride := 0 if cord else width
+		var col := mini(int(uv.x),width-2)
+		var row := mini(int(uv.y),(Wrap.P.H if panel else H)-2)
+		var n := (Wrap.FIRST if panel else FIT)+int(uv.w)+row*width+col
+		var x := uv.x-col
+		var y := uv.y-row
+		# Blend all eight existing seam influences, including the local
+		# crease controls, then retain the eight largest contributions.
+		var source := j.slice(k,k+8)
+		source.append_array(PackedInt32Array([n,n+1,n+stride,n+stride+1]))
+		var mix := w.slice(k,k+8)
+		for t in 8: mix[t]*=1.-uv.z
+		mix.append_array(PackedFloat32Array([(1.-x)*(1.-y)*uv.z,x*(1.-y)*uv.z,(1.-x)*y*uv.z,x*y*uv.z]))
+		var total := 0.
+		for t in 8:
+			var best := 0
+			for z in range(1,12):
+				if mix[z]>mix[best]: best=z
+			total+=mix[best]
+			bones.append(source[best])
+			weights.append(mix[best])
+			mix[best]=-1.
+		for t in range(weights.size()-8,weights.size()): weights[t]/=total
+	for t in tri:
+		if flags[t]: idx.append(remap[t])
+		else: keep.append(t)
+	print("WAFUKU " if garment else "KOSODE ",verts.size()," ",idx.size()/3)
+	b[0]=verts
+	b[1]=norm
+	b[3]=cols
+	b[10]=bones
+	b[11]=weights
+	b[12]=idx
+	a[12]=keep
+	var model := ArrayMesh.new()
+	var silk := ArrayMesh.new()
+	var mat := part.mesh.surface_get_material(0)
+	model.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,a,[],{},Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS)
+	model.surface_set_material(0,mat)
+	silk.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,b,[],{},Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS)
+	silk.surface_set_material(0,mat)
+	if garment:
+		var fabric:=ShaderMaterial.new()
+		fabric.shader=preload("res://silk.gdshader")
+		silk.surface_set_material(0,fabric)
+	skins.append(silk)
+	return model
+
+var pins := PackedVector3Array()
+var wake := Vector2.ZERO
+var previous_pins := PackedVector3Array()
+
+func step(m,tube,skin: Skin,dt:float) -> void:
+	# The GLB bind table and Skeleton3D use different index orders.
+	if bind_ids.is_empty():
+		for k in FIT: bind_ids.append(m.rig.find_bone(skin.get_bind_name(k)))
+	for k in FIT:
+		frames[k]=m.rig.get_bone_global_pose(bind_ids[k])*skin.get_bind_pose(k)
+	var world: Transform3D = m.rig.global_transform
+	var belt := frames[0]
+	var move := world.affine_inverse()*prev
+	prev=world
+	var reset := pos.is_empty() or dt<=0. or dt>.09 or move.origin.length()>.44
+	if reset:
+		pos.resize(rest.size())
+		last.resize(rest.size())
+		pins.resize(2*W)
+		old_h=0.
+	previous_pins=pins.duplicate()
+	if garment: cuff_ring.transport(frames)
+	var hands: Array[Transform3D]=[]
+	for side in 2:
+		var tag := "L" if side==0 else "R"
+		var fore: Transform3D = m.rig.get_bone_global_pose(m.ids["Elbow"+tag])*Transform3D(Basis.IDENTITY,-m.rest["Elbow"+tag])
+		var drape: Transform3D = m.rig.get_bone_global_pose(m.ids["Drape"+tag])*Transform3D(Basis.IDENTITY,-m.rest["Drape"+tag])
+		var palm_pose:Transform3D=m.rig.get_bone_global_pose(m.ids["Hand"+tag])
+		if garment:
+			palm_pose.basis=cuff_ring.mitten[side].basis
+			fore=cuff_ring.sleeve[side]
+			drape=frames[41 if side==0 else 22]
+		hands.append(palm_pose)
+
+		for c in W:
+			var q := rest[side*COUNT+c]
+			var u := float(c)/(W-1)
+			pins[side*W+c]=(fore*q).lerp(drape*q,.91-.39*u)
+	solve(tube,dt,belt,move,reset,hands)
+
+# The pins carry the sewn edge. No arm transform is applied to free rows.
+# For the fixed-seam test, the colliders can be swept independently.
+func solve(tube,dt:float,belt:Transform3D,move:Transform3D,reset:bool,hands:Array[Transform3D]) -> void:
+	var inv := belt.affine_inverse()
+	for i in rest.size():
+		var k := (i/COUNT)*W+i%W
+		if reset:
+			pos[i]=pins[k]+belt.basis*(rest[i]-rest[(i/COUNT)*COUNT+i%W])
+			last[i]=pos[i]
+		else:
+			var delta := ((move*pos[i]-pos[i])*.12).limit_length(.045)
+			pos[i]+=delta
+			last[i]+=delta
+	if reset:
+		previous_pins=pins.duplicate()
+		wake=Vector2.ZERO
+	if garment:
+		# Directional loading from the actual sewn edge, in waist space.
+		for side in 2:
+			var travel := Vector3.ZERO
+			for k in range(side*W,side*W+W): travel+=pins[k]-previous_pins[k]
+			var flow := clampf(travel.dot(belt.basis.z)/(W*maxf(.004,dt)*1.45),-1.,1.)
+			wake[side]=lerpf(wake[side],flow,1.-exp(-dt*15.))
+	var sub := clampi(ceili(90.*dt),1,9)
+	var h := clampf(dt/sub,.001,.012)
+	for iteration in sub:
+		for i in rest.size():
+			var k := (i/COUNT)*W+i%W
+			var top := (i/COUNT)*COUNT+i%W
+			if i%COUNT<W:
+				pos[i]=previous_pins[k].lerp(pins[k],float(iteration+1)/sub)
+				continue
+			var v := (pos[i]-last[i])*(h/maxf(h*.25,old_h))
+			last[i]=pos[i]
+			var base := COUNT*(i/COUNT)
+			var center := (pos[base]+pos[base+W-1])*.5
+			var mid := (rest[base]+rest[base+W-1])*.5
+			var shape := center+belt.basis*(rest[i]-mid)
+			var f := float((i%COUNT)/W)/(H-1)
+			var delta_p := pos[top]-center-belt.basis*(rest[top]-mid)
+			shape+=delta_p*(1.-f)
+			var drift := inv.basis*(center-belt*mid)
+			var carry := .24 if i<COUNT else .66
+			shape+=belt.basis.z*clampf(drift.z*carry,-.012,.175)*f
+			var force := Vector3.DOWN*9.81+(shape-pos[i])*(245.+support[i]*1250.)
+			var pin_v := (pins[k]-previous_pins[k])/maxf(.004,dt)
+			force.z+=clampf(pin_v.z,-2.2,2.2)*10.
+			pos[i]+=v.limit_length(6.*h)*exp(-17.*h)+force*h*h
+		for iteration2 in 3:
+			for e in links:
+				var i := int(e.x)
+				var j := int(e.y)
+				var d := pos[j]-pos[i]
+				d *= (1.-e.z/maxf(.00001,d.length()))*e.w
+				if j%COUNT<W: pos[i]+=d
+				else:
+					pos[i]+=d*.5
+					pos[j]-=d*.5
+			for i in rest.size():
+				if i%COUNT<W: continue
+				var side := i/COUNT
+				var s := 1. if side==0 else -1.
+				var top := side*COUNT+i%W
+				var row := float((i%COUNT)/W)/(H-1)
+				var line := pos[top].lerp(pos[top+COUNT-W],row)
+				if garment:
+					# Allow a bowed cross section between the two edges;
+					# the centre trails at reversal. Zero at rim and hem.
+					var across := float(i%W)/(W-1)
+					var arch := 4.*across*(1.-across)
+					var lag := wake[side]
+					line+=belt.basis*Vector3(s*arch*(.004+.010*absf(lag)),0.,-(.002+.007*arch)*lag)*(4.*row*(1.-row))*(1.-smoothstep(.05,1.,tube.draft))
+				var bend := (line-pos[i])*.32
+				pos[i]+=bend
+				last[i]+=bend*.85
+				# Maintain pocket width without welding the two free edges.
+				var first := i-i%W
+				var u := float(i%W)/(W-1)
+				var chord := span(rest[i].y,side).y
+				var mid := (pos[first]+pos[first+W-1])*.5
+				var stretch := (pos[i]-mid).dot(belt.basis.z)
+				var unfold := belt.basis.z*((u-.5)*chord-stretch)*.48
+				pos[i]+=unfold
+				last[i]+=unfold*.90
+				var p := inv*pos[i]
+				# Conservative trunk, live skirt side rail and scabbard limits.
+				var width := .282*(1.-smoothstep(.13,.38,absf(p.z)))*smoothstep(.48,.71,p.y)*(1.-smoothstep(.95,1.21,p.y))
+				if p.y>.6 and p.y<1.05 and absf(p.z)<.4:
+					var row_id := clampi(roundi((1.006-p.y)/.0375),0,tube.H-1)
+					var outer: Vector3 = tube.pos[row_id*tube.W+(tube.W/4 if side==0 else 3*tube.W/4)]
+					var clearance := 1.-smoothstep(.104,.273,absf(outer.z-p.z))
+					width=maxf(width,(s*outer.x+.124)*clearance*smoothstep(.60,.7,p.y))
+				if side==1: width+=.036*smoothstep(.68,.81,p.y)*(1.-smoothstep(.04,.28,absf(p.z)))
+				p.x=s*maxf(p.x*s,width)
+				if side == 0:
+					p += Aoi.push(p)
+				var correction := belt*p-pos[i]
+				pos[i]+=correction
+				last[i]+=correction*.8
+				# Unilateral palm-side plane with a finite finger capsule.
+				if contact:
+					var hand := hands[side]
+					var end := hand.origin-hand.basis.y*.168
+					var distance := pos[i].distance_to(Geometry3D.get_closest_point_to_segment(pos[i],hand.origin,end))
+					if distance<.238:
+						var n := -hand.basis.z
+						var push := maxf(0.,(.081 if side==0 else .108)-(pos[i]-hand.origin).dot(n))*(1.-smoothstep(.108,.211,distance))
+						pos[i]+=n*push
+						last[i]+=n*push*.89
+		old_h=h
+	if garment:
+		garment.step(tube,dt,move,reset,frames,wake)
+		shell.step(frames,dt,reset,move,prev.basis.inverse()*Vector3.DOWN)
+		hang(dt,prev.basis.inverse()*Vector3.DOWN,reset,move)
+		if contact: palm(belt)
+		cuff_ring.solve(frames,dt,reset,move,prev.basis.inverse()*Vector3.DOWN)
+	for i in rest.size():
+		frames[FIT+i]=Transform3D(belt.basis,pos[i]-belt.basis*rest[i])
+	if garment and contact:
+		cuff_ring.facing(frames)
+		cuff_ring.left_facing(frames)
+		cuff_ring.hanging_edge(frames,dt,reset,move,prev.basis.inverse()*Vector3.DOWN)
+	for k in frames.size():
+		set_bone_pose_position(k,frames[k].origin)
+		set_bone_pose_rotation(k,frames[k].basis.get_rotation_quaternion())
+
+# The inner edge mixes fitted and simulated influences. A node alone
+# can clear the hand even though the interpolated material cuts into it.
+# Rest probe from the exported right pocket, against the palm on bind 6.
+func palm(belt:Transform3D) -> void:
+	const EDGE:=Vector3(-.3425681,.8400772,-.0650806)
+	const PALM:=Vector3(-.2935,.883,-.023)
+	const NORMAL:=Vector3(.97113,-.20538,-.1199)
+	const GRID:=[57,58,63,64]
+	const MIX:=[.140785,.113587,.099154,.079998]
+	var sample:Vector3=(frames[52]*EDGE)*.370038+(frames[22]*EDGE)*.07658+(frames[76]*EDGE)*.061378+(frames[53]*EDGE)*.05848
+	for i in 4:
+		var j:int=GRID[i]
+		sample+=(pos[j]+belt.basis*(EDGE-rest[j]))*MIX[i]
+	var delta:=cuff_ring.mitten[1].affine_inverse()*sample-PALM
+	var d:=delta.dot(NORMAL)
+	if d>=.006 or d<-.018: return
+	var edge:=1.-smoothstep(.009,.025,(delta-NORMAL*d).length())
+	var push:=cuff_ring.mitten[1].basis*NORMAL*(.006-d)*edge/.433524
+	for j in GRID:
+		pos[j]+=push
+		last[j]+=push*.94

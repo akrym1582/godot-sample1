@@ -23,7 +23,7 @@ func run() -> void:
 	var camera := current_scene.arm as SpringArm3D
 	var notices := ui.get_node("Notices") as Control
 	var initial := current_scene.model as Node3D
-	check(initial.meshes.size()==4 and initial.rig.get_bone_count()==56,"fixed hero")
+	check(initial.meshes.size()==4 and initial.rig.get_bone_count()==80,"fixed hero")
 	for shown in [true,false]:
 		var meter := at(hud.STATS.get_center())
 		touch(meter,true,5)
