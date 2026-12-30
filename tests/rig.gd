@@ -6,9 +6,9 @@ var capsule: CollisionShape3D
 func bindings_ok() -> bool:
 	var mixed := 0
 	for part in actor.meshes:
-		if part.skin.get_bind_count()!=56 or part.get_node(part.skeleton)!=actor.rig:
+		if part.skin.get_bind_count()!=58 or part.get_node(part.skeleton)!=actor.rig:
 			return false
-		for bind in 56:
+		for bind in 58:
 			var idx := actor.rig.find_bone(part.skin.get_bind_name(bind))
 			if idx<0 or not part.skin.get_bind_pose(bind).is_equal_approx(actor.rig.get_bone_global_rest(idx).affine_inverse()):
 				return false
@@ -29,7 +29,7 @@ func bindings_ok() -> bool:
 			var influences := 0
 			for j in 4:
 				var k := 4*i+j
-				if bones[k]<0 or bones[k]>=56:
+				if bones[k]<0 or bones[k]>=58:
 					return false
 				total += weights[k]
 				if weights[k]>.001:
@@ -117,7 +117,7 @@ func run() -> void:
 	check(startup_far,"startup at gameplay LOD")
 	capsule = current_scene.player.get_child(0)
 	var rig := actor.rig
-	check(rig.get_bone_count()==56 and rig.get_bone_parent(rig.find_bone("Ponytail"))==rig.find_bone("Head"),"Lite skeleton")
+	check(rig.get_bone_count()==58 and rig.get_bone_parent(rig.find_bone("Ponytail"))==rig.find_bone("Head"),"Lite skeleton")
 	var height := (capsule.shape as CapsuleShape3D).height
 	for near in [true,false]:
 		actor.update_detail(2.7 if near else 5.4)

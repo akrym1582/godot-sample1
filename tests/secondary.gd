@@ -1,6 +1,6 @@
 extends "res://tests/rig.gd"
 
-const TIPS := {"CuffL":"DrapeL","CuffR":"DrapeR","HemL":"ThighL","HemR":"ThighR","TailTip":"Ponytail"}
+const TIPS := {"FoldL":"DrapeL","FoldR":"DrapeR","CuffL":"FoldL","CuffR":"FoldR","HemL":"ThighL","HemR":"ThighR","TailTip":"Ponytail"}
 
 # Cache actual distal cloth vertices and their skin weights at each LOD.
 func edges() -> Array:
@@ -47,7 +47,7 @@ func clearance(rows: Array) -> bool:
 			return false
 		# Conservative inner volumes. These catch deep penetration, not
 		# every surface intersection between folds.
-		if row[0]=="CuffL":
+		if row[0] in ["CuffL","FoldL"]:
 			# Centreline sampled from Katana-weighted geometry in rest space.
 			var local: Vector3 = pelvis*pt + actor.motion.rest.Pelvis
 			var blade := Geometry3D.get_closest_point_to_segment(local,Vector3(.243,.9,-.014),Vector3(.517,.46,-.407))
@@ -56,7 +56,10 @@ func clearance(rows: Array) -> bool:
 				return false
 		if row[0]=="TailTip" and (head*pt).z>-.04 and (head*pt).y>-.06:
 			return false
-		if row[0].begins_with("Cuff") and absf((spine*pt).x)<.10 and absf((spine*pt).z)<.066:
+		if row[0].begins_with("Fold") and pt.distance_to(poses[sk.find_bone("Hand"+row[0].right(1))].origin)<.024:
+			print("hand ",pt," ",actor.motion.clock)
+			return false
+		if (row[0].begins_with("Cuff") or row[0].begins_with("Fold")) and absf((spine*pt).x)<.10 and absf((spine*pt).z)<.066:
 			return false
 		if row[0].begins_with("Hem"):
 			var hip := poses[sk.find_bone("Thigh"+row[0].right(1))].affine_inverse()*pt
@@ -70,7 +73,7 @@ func exercise(pattern: Array, near: bool) -> void:
 	var active := {}
 	for row in rows:
 		active[row[0]] = 0.
-	check(active.size()==5,"both sleeves, pleats and tail weighted")
+	check(active.size()==7,"both folds, cuffs, pleats and tail weighted")
 	# Measure relative to relaxed elbows, where the hanging sleeve already
 	# has a small bend. Rest is not the identity transform.
 	for n in 100:

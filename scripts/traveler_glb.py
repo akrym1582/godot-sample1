@@ -57,11 +57,12 @@ for i, b in enumerate(bones):
     if b.children:
         node['children'] = [names.index(c.name) for c in b.children]
     nodes.append(node)
-# Append leaf joints only in the game export. Keep all authored joint
+# Append helper joints only in the game export. Keep all authored joint
 # names, pivots and parents, including unused attachment points.
 tips = {'Ponytail': ('TailTip', [0, -.194, -.092])}
 for side, sign in [('R', -1), ('L', 1)]:
-    tips['Drape'+side] = ('Cuff'+side, [.038*sign, -.245, -.014])
+    tips['Drape'+side] = ('Fold'+side, [.020*sign, -.112, -.007])
+    tips['Fold'+side] = ('Cuff'+side, [.018*sign, -.133, -.007])
     tips['Thigh'+side] = ('Hem'+side, [0, -.171, 0])
 for parent, (name, offset) in tips.items():
     base = names.index(parent)
@@ -141,7 +142,22 @@ def geometry(obj):
     elif batch(obj.name) == 1:
         drivers = [('Ponytail', 1.57, 1.39)]
     elif 'folded shoulders' in obj.name:
-        drivers = [('DrapeL', .91, .66), ('DrapeR', .91, .66)]
+        # Keep the wrist opening fitted. Blend out rigid forearm weights
+        # below it. Use the evaluated pattern coordinates for both faces.
+        drivers = []
+        for side in ('L', 'R'):
+            drape = names.index('Drape'+side)
+            elbow = names.index('Elbow'+side)
+            # Liberate the rear pleat sooner than the lip against the hand.
+            fall = np.clip((1.045-xyz[:, 2]-.52*np.maximum(-xyz[:, 1]-.045, 0))/.22, 0, 1)
+            fall *= fall*(3-2*fall)
+            fabric = (weights*(joints == drape)).sum(axis=1)
+            release = np.where(joints == elbow, weights*fall[:, None], 0)
+            weights -= release
+            weights[joints == drape] = 0
+            weights = np.column_stack([weights, fabric+release.sum(axis=1)])
+            joints = np.column_stack([joints, np.full(len(xyz), drape, np.uint8)])
+            drivers.extend([('Drape'+side, .995, .805), ('Fold'+side, .841, .656)])
     else:
         drivers = []
     for parent, start, end in drivers:

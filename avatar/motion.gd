@@ -212,9 +212,9 @@ func update(dt: float, speed: float, vertical: float, grounded: bool, normal: Ve
 		crouch += .022*settle
 		lateral += (.022 if support_side=="L" else -.022)*settle
 	crouch += .032*pivot_load+.044*brake
-	var shift := Vector3(lerpf(lateral,.019*support,run)*drive+.006*(1.-amount)*breath+.029*sway,-crouch,0.)
+	var shift := Vector3(lerpf(.59*lateral,.019*support,run)*drive+.006*(1.-amount)*breath+.029*sway,-crouch,0.)
 	shift.x += .024*pivot_leg*transfer
-	hip_rotation = Quaternion.from_euler(Vector3(0,-.063*bearing-(.078+.027*run)*beat*drive,-.038*support*drive))
+	hip_rotation = Quaternion.from_euler(Vector3(0,-.063*bearing-(.078+.027*run)*beat*drive,-lerpf(.020,.038,run)*support*drive))
 	rig.set_bone_pose_rotation(ids.Pelvis,hip_rotation)
 	# The body origin sits above steep ground because the capsule has
 	# a rounded base. Use the same tangent plane for both shoes.
@@ -244,7 +244,7 @@ func update(dt: float, speed: float, vertical: float, grounded: bool, normal: Ve
 	shoulder_lag = lerpf(shoulder_lag,impact,1.-exp(-22.*dt))
 	var lean := coast+.10*air+shoulder_lag+.12*push-.051*brake
 	lean += drive*lerpf(.016*bounce,load_pose.y-.034,run)
-	var roll := -.035*support*drive-.38*sway
+	var roll := lerpf(.052,-.035,run)*support*drive-.38*sway
 	counter = lerpf(counter,(.201+.071*run)*left_pose.w*drive+.34*sway+.123*bearing,1.-exp(-42.*dt))
 	rotate("Spine",lean+.011*breath,counter,roll)
 	# Hold gaze near the travel heading while shoulders travel underneath.
@@ -281,10 +281,7 @@ func update(dt: float, speed: float, vertical: float, grounded: bool, normal: Ve
 		rotate("Hand"+side,.085*swing+.038*push+.12*(smooth.y-flex),.068*sign_x*drive,-sign_x*.055*run)
 		for finger in ["Index","Middle","Ring","Little"]:
 			rotate(finger+".02."+side,0.,0.,-sign_x*(.16+.15*drive+.32*run))
-		var sleeve := follow("Drape"+side,Vector3(.84*drag-.45*(arm+elbow),0.,-.13*sign_x*air-.29*sway),24.,.65,dt)
-		rotate("Drape"+side,clampf(sleeve.x,-.32,1.06),0.,sleeve.z+.26*guard)
-		var cuff := follow("Cuff"+side,Vector3(.35*sleeve.x-.16*swing+.16*push,0.,-.34*sway),16.,.63,dt)
-		rotate("Cuff"+side,clampf(cuff.x,-.34,.54),0.,clampf(cuff.z,-.14,.14)+.11*guard)
+		sleeves(side,sign_x,smooth.x+elbow,drag,guard,dt)
 		var hem := follow("Hem"+side,Vector3(.031*swing+.065*push-.045*lift,0.,sign_x*(.025*drive+.041*air)-.082*sway),21.,.57,dt)
 		rotate("Hem"+side,hem.x,0.,hem.z)
 		leg(side,left if side=="L" else right,shift,floor_rot)
@@ -453,3 +450,22 @@ func leg(side: String, goal: Vector4, shift: Vector3, floor_rot: Quaternion) -> 
 	rig.set_bone_pose_rotation(ids[thigh],hip_rotation.inverse()*a)
 	rig.set_bone_pose_rotation(ids[knee],a.inverse()*b)
 	rig.set_bone_pose_rotation(ids[foot],b.inverse()*floor_rot*Quaternion(Vector3.UP,plants[side].twist)*Quaternion(Vector3.RIGHT,goal.w))
+
+# Integrate forearm pitch in gravity space before converting to joint angles.
+# The cloth near the hand follows first. Let the hanging fold and tip trail
+# the forearm's reversal rather than inheriting its entire rotation.
+func sleeves(side: String, sign_x: float, pitch: float, drag: float, guard: float, dt: float) -> void:
+	var load := Vector3(pitch,drag,-.13*sign_x*air-.29*sway)
+	var upper := follow("Drape"+side,load,27.,.77,dt)
+	var lower := follow("Fold"+side,upper,21.,.73,dt)
+	var edge := follow("Cuff"+side,lower,17.,.72,dt)
+	var fast := smoothstep(0.,1.,run)
+	# At speed the draft carries the loose fabric behind the elbow.
+	var hang := .77*upper.y+lerpf(.31,.58,air)*upper.x-pitch
+	var stream := 1.12*upper.y-.39*upper.x
+	var root_angle := clampf(lerpf(hang,stream,fast),-.44,1.08)
+	var bend := clampf(lerpf(.64,.27,fast)*(lower.x-pitch)+.19*lower.y,-.32,.36)
+	var curl := clampf(lerpf(.52,.25,fast)*(edge.x-upper.x)+.14*edge.y,-.38,.45)
+	rotate("Drape"+side,root_angle,0.,upper.z+.26*guard)
+	rotate("Fold"+side,bend,0.,lower.z*.29+.055*guard)
+	rotate("Cuff"+side,curl,0.,edge.z*.48+.055*guard)
