@@ -60,6 +60,14 @@ def pieces(path, tube=False, whole=False, coat=False, wrap=False, gusset=False):
             l,r = row*24+col+80,row*24+(col+1)%24+80
             joints = np.stack([l,r,l+24,r+24],axis=1)
             weights = np.stack([(1-t)*(1-v),t*(1-v),(1-t)*v,t*v],axis=1)
+        if whole and kind=='sleeve' and gusset==5:
+            # silk.gdshader relies on a real inner facing on this material.
+            edges = np.vstack([tri[:, [i, (i+1)%3]] for i in range(3)])
+            _, mapping, counts = np.unique(np.sort(edges, axis=1), axis=0,
+                                          return_inverse=True, return_counts=True)
+            assert np.all(counts==2), 'open or non-manifold kosode'
+            assert not np.any(np.bincount(mapping.ravel(), weights=np.sign(
+                edges[:, 0]-edges[:, 1]))), 'inconsistent kosode winding'
         if coat and kind=='sleeve':
             def smooth(x):
                 x=np.clip(x,0,1)
