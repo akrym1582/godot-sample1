@@ -497,3 +497,32 @@ blender -b --factory-startup -Y --python-exit-code 1 -P scripts/drape_compare.py
 上記の再現手順は比較元 c90ed6e の557行と現在の719行を使用。旧版の衝突検査は
 --bag を外す。中間試作の563行は --gusset で検査できる。tests/wafuku.gd では
 30/60/90Hz で肩上げ、保持、下ろし、点への外乱、縫い付け、裾の浮上と回復を試す。
+
+### 袖口の輪（#31 試験、a7abde9との比較）
+
+`--wafuku` と avd が対象。腕から独立した左右各12点の閉ループを追加。
+Lite の左右の肘・手首のバインド位置で断面を取り、前腕軸の周りを30°ずつ
+測った半径を avatar/cuff.gd に保持。内外の布は同じ輪の隣接点に割り当て、
+袖袋・脇下への移行域は従来の重みと合成。元のGLB、顔、手、縫い目は変更しない。
+袖口の頂点と手の頂点は共有していない。右と左で開口部の高さと前後位置が異なるため、
+水平な帯での過去の測定に加え、各手首から前腕方向±31mm・半径78mm以内も比較する。
+
+輪の全点を重力・慣性で積分し、隣と一つ飛ばしの長さで伸びと曲げを制限する。
+前腕と手のカプセルは押す方向だけ。上部も腕に固定しない。
+布が手を抜けないよう袖丈と横方向のずれを前腕基準で制限し、断面の向きにも前腕を使う。
+完全自由な回転や自己衝突は解いていない。親指・手のひらに近い右側に限り、布と指の
+標本から描画直前に補正する。この補正は布側のみで、次の速度や体の骨には戻さない。
+前腕と補助骨の合計重みが減っても、腕から独立な運動の割合を示すものではない。
+
+```sh
+godot --headless --fixed-fps 60 --script tests/wafuku.gd -- --wafuku
+godot --headless --fixed-fps 60 --script tests/lift.gd -- --wafuku --wrist --poses --rate 60 | gzip > /tmp/ring.gz
+blender -b -Y --python-exit-code 1 -P scripts/cloth_contacts.py -- avatar --wafuku --whole --ring /tmp/ring.gz
+```
+
+比較元は a7abde9 の別作業ツリーで新しい tests/lift.gd のみを絶対パス指定して同じ入力を採取。
+旧ログは --ring の代わりに --bag を使う。新旧の体の80変換と両LODの頂点順を照合するには
+`blender -b -Y --python-exit-code 1 -P scripts/cuff_compare.py -- /tmp/old.gz /tmp/ring.gz`。
+--poses と --headless を外すと比較用画像を保存。--far で通常距離モデル。
+--wrist は45°・90°付近で手首を±0.54 rad曲げて戻す。全袖対腕の検査には
+縫い目付近の接触も含む。右の袖下カウントは高さ0.84 m未満に限定し、指全体の判定には使えない。

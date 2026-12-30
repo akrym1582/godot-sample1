@@ -14,6 +14,7 @@ func run() -> void:
 	coat.pos.clear()
 	actor.tube.pos.clear()
 	var args:=OS.get_cmdline_user_args()
+	var wrist:=args.has("--wrist")
 	var record:=args.has("--poses")
 	var far:=args.has("--far")
 	actor.update_detail(4.55 if far else 2.5)
@@ -26,7 +27,12 @@ func run() -> void:
 	eye.position=center+Vector3(.48,.06,-1.68)
 	eye.look_at(center)
 	eye.force_update_transform()
-	var folder:="res://build/raise"+("far" if far else "near")
+	if wrist:
+		var focus:=center+Vector3(.51,.085,0)
+		eye.position=focus+Vector3(.23,.04,-.92)
+		eye.look_at(focus)
+		eye.force_update_transform()
+	var folder:=("res://build/wrist" if wrist else "res://build/raise")+("far" if far else "near")
 	if not record: DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(folder))
 	for joint in ["ArmR","ElbowR","HandR","ArmL","ElbowL","HandL"]:
 		print("BIND ",joint," ",actor.motion.rest[joint])
@@ -41,6 +47,10 @@ func run() -> void:
 			lift*=1.-smoothstep(138.,163.,f)
 			var swing:=.7*(smoothstep(163.,174.,f)-2.*smoothstep(174.,193.,f)+smoothstep(193.,209.,f))
 			rig.set_bone_pose_rotation(arm,Quaternion(Vector3.RIGHT,swing)*Quaternion(Vector3.FORWARD,lift))
+			if wrist:
+				var bend:=.54*(smoothstep(24.,32.,f)-2.*smoothstep(35.,45.,f)+smoothstep(46.,52.,f))
+				bend+=.54*(smoothstep(78.,89.,f)-2.*smoothstep(91.,108.,f)+smoothstep(110.,120.,f))
+				rig.set_bone_pose_rotation(rig.find_bone("HandR"),Quaternion(Vector3.RIGHT,bend))
 			actor.tube.step(actor.motion,1./hz)
 			coat.step(actor.motion,actor.tube,actor.meshes[0].skin,1./hz)
 			t+=1
@@ -65,7 +75,7 @@ func run() -> void:
 				var extra:Array=current_scene.model.coat.frames.slice(80)
 				if current_scene.model.coat.garment:
 					# Garment-only supports must not move the arm in the audit.
-					for joint in [4,22,23,52]: extra.append(current_scene.model.coat.frames[joint])
+					for joint in [55,4,22,23,52]: extra.append(current_scene.model.coat.frames[joint])
 				for a: Transform3D in extra:
 					var rows := []
 					for v in [a.basis.x,a.basis.y,a.basis.z,a.origin]:

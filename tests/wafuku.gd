@@ -114,6 +114,7 @@ func run() -> void:
 	for hz in [30,60,90]:
 		check_air(actor,hz)
 		check_bag(actor,hz)
+		check_cuff(actor,hz)
 	quit(1 if failed else 0)
 
 # Replay identical static bones, so a raised foot cannot masquerade as lift.
@@ -178,3 +179,39 @@ func check_bag(actor,hz:int) -> void:
 	coat.step(actor.motion,actor.tube,actor.meshes[0].skin,1./hz)
 	var diff:float=start.distance_to(coat.net[tracked])
 	check(diff>.0001 and diff<.08,"free underarm reacts to a local impulse")
+
+func check_cuff(actor,hz:int) -> void:
+	var coat=actor.coat
+	var ring=coat.cuff_ring
+	var rig:Skeleton3D=actor.rig
+	rig.reset_bone_poses()
+	var arm:=rig.find_bone("ArmR")
+	var hand:=rig.find_bone("HandR")
+	coat.pos.clear()
+	var valid:=true
+	var supported:=false
+	var loose:=false
+	var drop:=0.
+	var settle:=0.
+	var prior:PackedVector3Array
+	for i in hz*2:
+		var time:=float(i)/hz
+		rig.set_bone_pose_rotation(arm,Quaternion(Vector3.FORWARD,1.26*smoothstep(0.,.4,time)))
+		var bend:=.54*(smoothstep(.45,.7,time)-2.*smoothstep(.7,1.,time)+smoothstep(1.,1.25,time))
+		rig.set_bone_pose_rotation(hand,Quaternion(Vector3.RIGHT,bend))
+		actor.tube.step(actor.motion,1./hz)
+		coat.step(actor.motion,actor.tube,actor.meshes[0].skin,1./hz)
+		var mean:=0.
+		for k in range(ring.N,2*ring.N):
+			var p:Vector3=ring.points[k]
+			var shift:Vector3=p-coat.frames[5]*ring.base[k]
+			valid=valid and p.is_finite() and shift.length()<.06
+			mean-=shift.y/ring.N
+			if time>1.85:
+				supported=supported or ring.hit[k]>0
+				loose=loose or ring.hit[k]==0
+				settle=maxf(settle,p.distance_to(prior[k]))
+		prior=ring.points.duplicate()
+		drop=mean
+	print("RIM ",hz," drop ",drop," settle ",settle," contact ",supported," slack ",loose)
+	check(valid and supported and loose and drop>.003 and settle<.001,"rim rests on arm with free lower arc")

@@ -1,5 +1,6 @@
 """Offline Blender BVH check of the two GLBs. See TRAVELER.md for arguments."""
 import json
+import gzip
 from pathlib import Path
 import struct
 import sys
@@ -63,7 +64,7 @@ def pieces(path, tube=False, whole=False, coat=False, wrap=False, gusset=False):
             def smooth(x):
                 x=np.clip(x,0,1)
                 return x*x*(3-2*x)
-            if wrap and gusset==2:
+            if wrap and gusset in (2,3):
                 axis=.15+.235*(1.413-p[:,1])+.165*np.maximum(1.19-p[:,1],0.)-.01*(p[:,0]>0)
                 v=np.clip((axis+.031-abs(p[:,0]))/.10,0,1)
                 loose=smooth((v-.18)/.78)*smooth((abs(p[:,0])-.125)/.033)
@@ -100,6 +101,27 @@ def pieces(path, tube=False, whole=False, coat=False, wrap=False, gusset=False):
                 order=np.argsort(-weights,axis=1,kind='stable')[:,:8]
                 weights=np.take_along_axis(weights,order,axis=1)
                 joints=np.take_along_axis(joints,order,axis=1)
+                weights/=weights.sum(1,keepdims=True)
+            if gusset==3:
+                # Same bind-plane polar interpolation as cuff.gd.
+                left=p[:,0]>0
+                wrist=np.where(left[:,None],[.284681,.96218,.147732],[-.299848,.94814,-.004055])
+                y=np.where(left[:,None],[.193199,1.188759,.047627],[-.202554,1.191456,-.036595])-wrist
+                y/=np.linalg.norm(y,axis=1)[:,None]
+                x=np.cross(y,[0,0,1])
+                x/=np.linalg.norm(x,axis=1)[:,None]
+                d=p[:,:3]-wrist
+                along=(d*y).sum(1)
+                r=np.linalg.norm(d-y*along[:,None],axis=1)
+                share=(1-smooth((abs(along)-.031)/.068))*(1-smooth((r-.078)/.038))
+                u=(np.arctan2((d*np.cross(x,y)).sum(1),(d*x).sum(1))*12/(2*np.pi)-.5)%12
+                col=u.astype(int)
+                weights*=1-share[:,None]
+                for k in range(2):
+                    idx=np.arange(len(p)),weights.argmin(1)
+                    w=share*((u-col) if k else (1-u+col))
+                    joints[idx]=np.where(w>weights[idx],715+(~left)*12+(col+k)%12,joints[idx])
+                    weights[idx]=np.maximum(weights[idx],w)
                 weights/=weights.sum(1,keepdims=True)
             taper=smooth((.81-p[:,1])/.27)
             left=p[:,0]>0
@@ -156,9 +178,10 @@ def pieces(path, tube=False, whole=False, coat=False, wrap=False, gusset=False):
 def measure(parts, matrices, label, frame):
     trees = {}
     cloth = matrices
-    if len(matrices) in (557,563,719):
+    if len(matrices) in (557,563,719,744):
         cloth = matrices.copy()
         cloth[[4,22,23,52]]=matrices[-4:]
+        if len(matrices)==744: cloth[55]=matrices[-5]
     for key, side, p, triangles, w, j in parts:
         xyz = np.einsum('ni,nijk,nj->nk', w, (cloth if key=="sleeve" else matrices)[j], p)
         tree = BVHTree.FromPolygons(xyz.tolist(), triangles, all_triangles=True)
@@ -194,20 +217,22 @@ if __name__ == '__main__':
     whole = "--whole" in logs
     if whole: logs.remove("--whole")
     if tube: logs.remove("--tube")
+    if "--ring" in logs: logs.remove("--ring")
     if "--bag" in logs: logs.remove("--bag")
     if "--gusset" in logs: logs.remove("--gusset")
     assert logs
     for name in ('TravelFar.glb','Traveler.glb'):
-        gusset = 2 if "--bag" in sys.argv else "--gusset" in sys.argv
+        gusset = 3 if "--ring" in sys.argv else 2 if "--bag" in sys.argv else "--gusset" in sys.argv
         parts = list(pieces(Path(folder)/name, tube or coat or wrap, whole, coat or wrap, wrap, gusset))
         for log in logs:
             frames = 0
-            for line in Path(log).read_text().splitlines():
+            reader = gzip.open if log.endswith('.gz') else open
+            for line in reader(log, 'rt'):
                 if not line.startswith('POSE '):
                     continue
                 _, frame, values = line.split(' ', 2)
                 matrices = np.asarray(json.loads(values))
-                expected = ((719,) if gusset==2 else (563,) if gusset else (553,557)) if wrap else (392 if coat else 296 if tube else 80,)
+                expected = ((744,) if gusset==3 else (719,) if gusset==2 else (563,) if gusset else (553,557)) if wrap else (392 if coat else 296 if tube else 80,)
                 assert len(matrices) in expected and matrices.shape[1:]==(4,3) and np.isfinite(matrices).all()
                 assert int(frame)==frames
                 measure(parts, matrices, name+'@'+Path(log).name, frame)

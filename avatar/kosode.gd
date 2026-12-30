@@ -23,6 +23,8 @@ var garment: Wrap
 
 # Inside face of the kosode. Two sewn boundaries, a sliding arm support,
 # free bottom selvage. World gravity is evaluated in skeleton space.
+const Cuff = preload("res://avatar/cuff.gd")
+var cuff_ring: Cuff
 const GUSSET := 337
 const SUPPORT := [23,24,41,4,5,22]
 const C := 9
@@ -194,8 +196,9 @@ func hang(dt:float,down:Vector3,reset:bool,move:Transform3D) -> void:
 func init(full := false) -> void:
 	if full:
 		garment=Wrap.new()
+		cuff_ring=Cuff.new()
 		make_bag()
-	var size := FIT+COUNT*2+(Wrap.COUNT+SUPPORT.size()*3*C if full else 0)
+	var size := FIT+COUNT*2+(Wrap.COUNT+SUPPORT.size()*3*C+Cuff.N*2 if full else 0)
 	for i in size:
 		add_bone("Cloth%d"%i)
 	frames.resize(size)
@@ -326,6 +329,7 @@ func split(part: MeshInstance3D) -> ArrayMesh:
 					sum_w+=ws[best]
 					ws[best]=-1.
 				for slot in 8: w[i*8+slot]/=sum_w
+			cuff_ring.bind_vertex(p[i],j,w,8*i)
 		var panel := garment!=null and uv.z<=0.
 		if panel: uv=garment.coordinate(p[i],flags[i])
 		var k := 8*i
@@ -527,8 +531,12 @@ func solve(tube,dt:float,belt:Transform3D,move:Transform3D,reset:bool,hands:Arra
 		garment.step(tube,dt,move,reset,frames,wake)
 		hang(dt,prev.basis.inverse()*Vector3.DOWN,reset,move)
 		if contact: palm(belt)
+		cuff_ring.solve(frames,dt,reset,move,prev.basis.inverse()*Vector3.DOWN)
 	for i in rest.size():
 		frames[FIT+i]=Transform3D(belt.basis,pos[i]-belt.basis*rest[i])
+	if garment and contact:
+		cuff_ring.facing(frames)
+		cuff_ring.left_facing(frames)
 	for k in frames.size():
 		set_bone_pose_position(k,frames[k].origin)
 		set_bone_pose_rotation(k,frames[k].basis.get_rotation_quaternion())

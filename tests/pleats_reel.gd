@@ -51,7 +51,7 @@ func run() -> void:
 				var extra:Array=current_scene.model.coat.frames.slice(80)
 				if current_scene.model.coat.garment:
 					# Garment-only supports must not move the arm in the audit.
-					for joint in [4,22,23,52]: extra.append(current_scene.model.coat.frames[joint])
+					for joint in [55,4,22,23,52]: extra.append(current_scene.model.coat.frames[joint])
 				for a: Transform3D in extra:
 					var rows := []
 					for v in [a.basis.x,a.basis.y,a.basis.z,a.origin]:

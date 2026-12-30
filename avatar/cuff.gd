@@ -1,0 +1,164 @@
+extends RefCounted
+# Closed draw-free sleeve edges in anatomical order L/R. Coordinates
+# from the Lite bind pose and radial sections of the kosode at the wrist.
+const N:=12
+const START:=499
+const WRIST:=[Vector3(.284681,.96218,.147732),Vector3(-.299848,.94814,-.004055)]
+const ELBOW:=[Vector3(.193199,1.188759,.047627),Vector3(-.202554,1.191456,-.036595)]
+const RADII:=[[86,70,55,51,48,46,55,69,86,89,81,78],[43,46,51,53,66,83,84,75,82,93,69,49]]
+var base:=PackedVector3Array()
+var points:=PackedVector3Array()
+var last:=PackedVector3Array()
+var hit:=PackedByteArray()
+var step_time:=0.
+
+func _init():
+	for s in 2:
+		var y:Vector3=(ELBOW[s]-WRIST[s]).normalized()
+		var x:=y.cross(Vector3.BACK).normalized()
+		for c in N:
+			var theta:=TAU*(c+.5)/N
+			base.append(WRIST[s]+(x*cos(theta)+x.cross(y)*sin(theta))*(RADII[s][c]*.001))
+	points=base.duplicate()
+	last=base.duplicate()
+	hit.resize(2*N)
+
+func bind_vertex(p:Vector3,ids:PackedInt32Array,weights:PackedFloat32Array,k:int):
+	var s:=int(p.x<0.)
+	var d:Vector3=p-WRIST[s]
+	var y:Vector3=(ELBOW[s]-WRIST[s]).normalized()
+	var x:=y.cross(Vector3.BACK).normalized()
+	var length:=d.dot(y)
+	var r:=d.slide(y).length()
+	var share:=(1.-smoothstep(.031,.099,absf(length)))*(1.-smoothstep(.078,.116,r))
+	if share<=0.: return
+	var u:=fposmod(atan2(d.dot(x.cross(y)),d.dot(x))*N/TAU-.5,N)
+	var c:=int(u)%N
+	var sum:=0.
+	for j in 8: weights[k+j]*=1.-share
+	for j in 2:
+		var low:=k
+		for l in range(k+1,k+8):
+			if weights[l]<weights[low]: low=l
+		var w:=(u-floorf(u) if j else 1.-u+floorf(u))*share
+		if w>weights[low]:
+			ids[low]=START+s*N+(c+j)%N
+			weights[low]=w
+	for j in 8: sum+=weights[k+j]
+	for j in 8: weights[k+j]/=sum
+
+func edge(a:int,b:int,strength:float):
+	var d:=points[b]-points[a]
+	var corr:=d*(.5*strength*(1.-base[a].distance_to(base[b])/maxf(.00001,d.length())))
+	points[a]+=corr
+	points[b]-=corr
+
+func solve(frames:Array[Transform3D],dt:float,reset:bool,move:Transform3D,down:Vector3):
+	var count:=clampi(ceili(dt*120.),1,12)
+	var h:=clampf(dt/count,.001,.01)
+	hit.fill(0)
+	for s in 2:
+		var fore:=frames[24 if s==0 else 5]
+		var hand:=frames[25 if s==0 else 6]
+		var wrist:Vector3=fore*WRIST[s]
+		var elbow:Vector3=fore*ELBOW[s]
+		var palm:Vector3=hand*(WRIST[s]+(WRIST[s]-ELBOW[s]).normalized()*.079)
+		var axis:=(elbow-wrist).normalized()
+		var start:=N*s
+		var reach:=smoothstep(.65,.98,axis.slide(down).length())
+		for i in range(start,start+N):
+			if reset:
+				points[i]=fore*base[i]
+				last[i]=points[i]
+			else:
+				points[i]=move*points[i]
+				last[i]=move*last[i]
+		for step in count:
+			for i in range(start,start+N):
+				var v:=(points[i]-last[i])*(h/maxf(.001,step_time if step==0 else h))*exp(-28.*h)
+				last[i]=points[i]
+				points[i]+=v.limit_length(h*2.2)+down*9.81*h*h
+			for iteration in 3:
+				for c in N:
+					edge(start+c,start+(c+1)%N,.86)
+					edge(start+c,start+(c+2)%N,.28)
+				for i in range(start,start+N):
+					# Tailoring tension limits slip along the sleeve and keeps
+					# each arc on the correct side, without pinning its position.
+					var anchor:Vector3=fore*base[i]
+					var d:=points[i]-anchor
+					var axial:=d.dot(axis)
+					var slack:=d.slide(axis)
+					points[i]=anchor+axis*clampf(axial,-.010,.023)+slack.limit_length(.021+.030*reach)
+					points[i]-=(slack*(310.-210.*reach)+axis*axial*420.)*h*h/3.
+					for end in [palm,elbow]:
+						var q:=Geometry3D.get_closest_point_to_segment(points[i],wrist,end)
+						var sep:=points[i]-q
+						var size:=.039+.009*smoothstep(.0,.052,q.distance_to(wrist))
+						if sep.length()<size:
+							hit[i]=1
+							points[i]=q+sep.normalized()*size
+							last[i]=last[i].lerp(points[i],.16)
+		for i in range(start,start+N):
+			frames[START+i]=Transform3D(fore.basis,points[i]-fore.basis*base[i])
+	step_time=h
+
+# Right opening sits beside the thumb. Protect the raised thumb pad
+# and the opposite inner facing when the fingers flex into the pocket.
+func facing(frames:Array[Transform3D]):
+	var hand:=frames[6]
+	var thumb:=hand*Vector3(-.289,.916,.035)
+	for c in [1,2,3]:
+		var i:int=N+c
+		var normal:=hand.basis.z
+		var projected:=(points[i]-thumb).dot(normal)
+		var delta:=normal*clampf(.016-projected,0.,.014)
+		# Local facing allowance does not feed back into Verlet velocity.
+		frames[START+i].origin+=delta
+	for c in [10,11,0,1]:
+		var i:int=N+c
+		var delta:=points[i]-(hand*WRIST[1])
+		var side:=hand.basis.x
+		var radius:=.043 if c==0 or c==11 else .026
+		var press:=clampf(radius-delta.dot(side),0.,.026)*(1.-smoothstep(.048,.079,absf(delta.dot(hand.basis.z))))
+		frames[START+i].origin+=side*press
+	var tip:=hand*Vector3(-.298,.831,-.022)
+	var lip:=frames[52]*Vector3(-.303,.842,-.050)
+	var normal:=-hand.basis.z
+	var flex:=maxf(0.,(frames[5].basis.y-hand.basis.y).dot(normal))
+	var depth:=clampf(.045-(lip-tip).dot(normal),0.,.080)
+	frames[52].origin+=normal*depth*smoothstep(.0,.12,flex)
+	# Palm side spans two arcs beside the middle fingers. Correct the
+	# actual material offset, not the distance to the forearm axis.
+	var edge:=Vector3(-.344,.920,-.063)
+	var pad:=hand*Vector3(-.300,.881,-.031)
+	var v:Vector3=((frames[START+N+7]*edge).lerp(frames[START+N+8]*edge,.55))-pad
+	var push:=normal*clampf(.016-v.dot(normal),0.,.026)*(1.-smoothstep(.027,.053,v.slide(normal).length()))
+	for c in [7,8]:
+		frames[START+N+c].origin+=push
+	var corner:=Vector3(-.294,.856,-.028)
+	var sample:Vector3=(frames[52]*corner)*.64+(frames[22]*corner)*.14+(frames[START+N+10]*corner)*.22
+	var gap:=sample-hand*Vector3(-.299,.855,-.026)
+	var allowance:=clampf(.019-gap.dot(normal),0.,.021)*(1.-smoothstep(.018,.046,gap.slide(normal).length()))
+	frames[52].origin+=normal*allowance
+	for c in [10,11]:
+		frames[START+N+c].origin+=normal*allowance
+
+func left_facing(frames:Array[Transform3D]):
+	# The left hand sits forward of the facing. Keep the inner lip
+	# outside the fingers without changing the body's bind transform.
+	var hand:=frames[25]
+	var q:=Vector3(.299,.845,.122)
+	var sample:Vector3=(frames[55]*q)*.32+(frames[24]*q)*.22+(frames[41]*q)*.19+(frames[START+7]*q)*.08+(frames[90]*q)*.11+(frames[START+8]*q)*.08
+	var gap:=sample-hand*Vector3(.294,.874,.153)
+	var n:=-hand.basis.z
+	var shift:=clampf(.033-gap.dot(n),0.,.030)*(1.-smoothstep(.022,.060,gap.slide(n).length()))
+	frames[55].origin+=n*shift/.32
+	var fore:=frames[24]
+	var axis:Vector3=fore*Vector3(.260,1.02,.13)
+	for j in [3,4,5]:
+		var p:=Vector3(.246,.997,.182)
+		var inner:Vector3=frames[START+j]*p-axis
+		var dir:Vector3=-fore.basis.x
+		var fix:=clampf(.040-inner.dot(dir),0.,.022)*(1.-smoothstep(.032,.077,inner.slide(dir).length()))
+		frames[START+j].origin+=dir*fix
