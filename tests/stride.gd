@@ -68,4 +68,10 @@ func run() -> void:
 	check(stride.air_used and hud.jump_id == -1,"resize clears touch without restoring air jump")
 	current_scene.home()
 	check(not stride.air_used and body.velocity == Vector3.ZERO,"respawn resets movement")
+	await frames(4)
+	for i in 2:
+		touch(jump,true,2)
+		touch(jump,false,2)
+	await frames(3)
+	check(stride.air_used and not hud.jump,"two complete taps in one input batch")
 	quit(int(failed))

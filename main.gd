@@ -122,7 +122,7 @@ func _physics_process(delta: float) -> void:
 		player.velocity.x = planar.x
 		player.velocity.z = planar.y
 		# Consume every edge, including rejected third taps. Never queue one across landing.
-		launch = stride.jump(controls.take_jump(delta,true),grounded)
+		launch = stride.jump(controls.take_jump(delta,grounded),grounded)
 	else:
 		var speed := 8.0 if controls.dash_id >= 0 else 2.15
 		player.velocity.x = direction.x*speed

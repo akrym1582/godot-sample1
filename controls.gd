@@ -39,8 +39,9 @@ func _process(_delta: float) -> void:
 var stick := Vector2.ZERO
 var jump_id := -1
 var released_time := 0.
+var completed_taps := 0
 var jump: bool:
-	get: return maxf(jump_time,released_time)>0.
+	get: return completed_taps > 0 or maxf(jump_time,released_time)>0.
 var jump_time := 0.
 var orbiting := false
 
@@ -50,6 +51,17 @@ var fingers: Dictionary[int,Vector2] = {}
 
 # One tap may lead a landing by a few physics ticks. Never auto-repeat.
 func take_jump(delta: float, grounded: bool) -> bool:
+	# On slow displays two completed taps may arrive before one physics tick.
+	# Consume separately, leaving a still-held contact cancellable.
+	if automatic:
+		if grounded and completed_taps > 0:
+			completed_taps -= 1
+			return true
+		# Only one edge can be used in air. Discard extras before landing.
+		var pressed := jump
+		completed_taps = 0
+		jump_time = 0.
+		return pressed
 	if grounded and jump:
 		jump_time = 0.
 		released_time = 0.
@@ -73,6 +85,7 @@ func clear() -> void:
 	dash_id = -1
 	stick = Vector2.ZERO
 	jump_id = -1
+	completed_taps = 0
 	released_time = 0.
 	jump_time = 0.
 	orbiting = false
@@ -110,7 +123,9 @@ func _input(event: InputEvent) -> void:
 				jump_id = -1
 				# Commit the unexpired part of a tap. A canceled later
 				# contact cannot revoke an earlier completed tap.
-				if not event.canceled:
+				if automatic and not event.canceled and jump_time > 0.:
+					completed_taps = mini(2,completed_taps+1)
+				elif not automatic and not event.canceled:
 					released_time = maxf(released_time,jump_time)
 				jump_time = 0.
 			elif fingers.has(id):
