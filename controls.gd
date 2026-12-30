@@ -34,6 +34,7 @@ func _process(_delta: float) -> void:
 
 
 var stick := Vector2.ZERO
+var jump_id := -1
 var jump := false
 var jump_time := 0.
 var orbiting := false
@@ -67,6 +68,7 @@ func clear() -> void:
 	stick_id = -1
 	dash_id = -1
 	stick = Vector2.ZERO
+	jump_id = -1
 	jump = false
 	jump_time = 0.
 	orbiting = false
@@ -99,6 +101,12 @@ func _input(event: InputEvent) -> void:
 				stick = Vector2.ZERO
 			elif id == dash_id:
 				dash_id = -1
+			elif id == jump_id:
+				jump_id = -1
+				# Preserve short taps, but revoke the pending action on cancellation.
+				if event.canceled:
+					jump = false
+					jump_time = 0.
 			elif fingers.has(id):
 				fingers.erase(id)
 				orbiting = false
@@ -108,6 +116,7 @@ func _input(event: InputEvent) -> void:
 			stick_id = id
 			move_stick(p)
 		elif p.distance_to(jump_center()) <= 58:
+			jump_id = id
 			jump = true
 		elif p.distance_to(dash_center()) <= 52 and dash_id < 0:
 			dash_id = id

@@ -25,6 +25,11 @@ var stop_time := 0.
 var last_steps := {}
 var stop_steps := {}
 var support_side := "L"
+var restart := {}
+var handover := 1.
+var pivot_load := 0.
+var brake := 0.
+var coast := 0.
 var state := "Idle"
 
 # Local angular displacements. Semi-implicit integration with a short
@@ -73,9 +78,25 @@ func update(dt: float, speed: float, vertical: float, grounded: bool, normal: Ve
 		stop_time = 0.
 		stop_steps = last_steps.duplicate()
 		support_side = "L" if stop_steps.L.y<=stop_steps.R.y else "R"
+	# Interrupt a recovery step from the current boot positions. Choose
+	# the supporting half-cycle instead of returning to the old dash phase.
+	if gathering and speed>.02 and grounded:
+		restart = last_steps.duplicate()
+		var left_support: bool = restart.L.y<=restart.R.y
+		var anchor: Vector4 = restart.L if left_support else restart.R
+		phase = clampf(.265-anchor.z/1.3,.025,.39)+(0. if left_support else .5)
+		handover = 0.
+	if airborne or speed<.02:
+		handover = 1.
+	handover = minf(1.,handover+dt*6.8)
 	if speed>.02 or airborne or stop_time>.32:
 		gathering = false
 	stop_time += dt
+	# Anticipate the weight transfer under the chest while keeping the
+	# physics body's immediate response to releasing or reversing the stick.
+	var yaw_rate := absf(turn)/maxf(.001,dt)
+	pivot_load = move_toward(pivot_load,smoothstep(4.,14.,yaw_rate),dt*8.)
+	brake = lerpf(brake,clampf((previous_speed-speed)*.28,0.,1.),1.-exp(-19.*dt))
 	var accel := (speed-previous_speed)/maxf(dt,.001)
 	previous_speed = speed
 	push = lerpf(push,clampf(accel/36.,-1.,1.),1.-exp(-16.*dt))
@@ -83,7 +104,12 @@ func update(dt: float, speed: float, vertical: float, grounded: bool, normal: Ve
 	amount = move_toward(amount,clampf(speed/1.6,0.,1.),dt*(7.5 if speed>0. else 4.2))
 	run = move_toward(run,smoothstep(2.6,7.6,speed),dt*6.)
 	var stride := lerpf(1.30,3.25,run)
-	phase = fposmod(phase+speed*dt*(1.-air)/(stride*maxf(amount,.15)),1.)
+	# Bound cadence as stride length catches up with a dash. Advancing
+	# a walk-length step at 8 m/s swept a boot 26 cm in a single tick.
+	var cadence := speed/(stride*maxf(amount,.15))
+	if run>0. or speed>1.6:
+		cadence = minf(cadence,lerpf(2.15/1.30,8./3.25,run))
+	phase = fposmod(phase+cadence*dt*(1.-air),1.)
 	state = "Jump" if airborne else ("Land" if landing>0. else ("Idle" if amount<.04 else ("Run" if run>.5 else "Walk")))
 	var angle := TAU*phase
 	var beat := cos(angle-.16)
@@ -93,7 +119,8 @@ func update(dt: float, speed: float, vertical: float, grounded: bool, normal: Ve
 	# Lower after heel strike, rise as the body passes over the planted foot.
 	var bounce := cos(2.*angle-.69)
 	var crouch := .094*sink+.046*takeoff+.018*air+drive*lerpf(.039+.027*bounce,.054+.036*bounce,run)
-	var shift := Vector3(.026*drive*support+.006*(1.-amount)*breath,-crouch,0.)
+	crouch += .032*pivot_load+.044*brake
+	var shift := Vector3(.026*drive*support+.006*(1.-amount)*breath+.029*sway,-crouch,0.)
 	hip_rotation = Quaternion.from_euler(Vector3(0,-.081*beat*drive,-.038*support*drive))
 	rig.set_bone_pose_rotation(ids.Pelvis,hip_rotation)
 	# The body origin sits above steep ground because the capsule has
@@ -107,15 +134,16 @@ func update(dt: float, speed: float, vertical: float, grounded: bool, normal: Ve
 	shift.y = minf(shift.y,minf(reach("L",left,shift),reach("R",right,shift)))
 	rig.set_bone_pose_position(ids.Pelvis,rest.Pelvis+shift)
 	# Positive X pitch brings the shoulders forward (+Z).
-	var lean := drive*(.073+.18*run)+.1*air+.15*sink+.14*push
-	rotate("Spine",lean+.011*breath,.19*beat*drive+.31*sway,-.032*support*drive-.31*sway)
-	rotate("Head",-lean*.68+.01*sin(clock*1.7),-.088*beat*drive+.024*sin(clock*1.17)+sway*.42)
+	coast = lerpf(coast,drive*(.073+.18*run),1.-exp(-17.*dt))
+	var lean := coast+.1*air+.15*sink+.12*push-.051*brake
+	rotate("Spine",lean+.011*breath,.19*beat*drive+.31*sway,-.032*support*drive-.38*sway)
+	rotate("Head",-lean*.68+.01*sin(clock*1.7),-.088*beat*drive+.024*sin(clock*1.17)+sway*.46)
 	# Drag follows velocity. The exposed ends respond later to acceleration,
 	# shoulder reversal, angular velocity and impact, then settle independently.
 	var drag := .14*drive+.22*run+.20*push-.19*lift+.26*sink
 	var hair := follow("Ponytail",Vector3(drag+.063*bounce*drive,-sway,.09*support*drive+sway),20.,.64,dt)
 	rotate("Ponytail",clampf(hair.x,-.065,.69),hair.y,hair.z)
-	var tip := follow("TailTip",Vector3(hair.x*.67-.24*lift+.14*push,0.,hair.z*.76),15.,.45,dt)
+	var tip := follow("TailTip",Vector3(hair.x*.67-.24*lift+.14*push,0.,hair.z*.74),15.,.59,dt)
 	rotate("TailTip",clampf(tip.x,-.12,.56),0.,clampf(tip.z,-.42,.42))
 	for side in ["L","R"]:
 		var sign_x := 1. if side=="L" else -1.
@@ -124,7 +152,7 @@ func update(dt: float, speed: float, vertical: float, grounded: bool, normal: Ve
 		var elbow := -.085-.23*drive-.50*run-.25*air+.105*swing
 		# The scabbard crosses behind the left hip. Let the elbow open
 		# before the backswing, keeping the hanging edge outside its path.
-		var guard := smoothstep(-.72,.23,swing)*drive*(1.+1.52*maxf(sway,0.)) if side=="L" else 0.
+		var guard := smoothstep(-.72,.23,swing)*drive*(1.+1.85*maxf(sway,0.)) if side=="L" else 0.
 		rotate("Arm"+side,arm,0.,.106*guard+sign_x*(.052*drive+(.43-.18*lift)*air+.013*breath))
 		rotate("Elbow"+side,elbow)
 		rotate("Hand"+side,.055*swing,.068*sign_x*drive)
@@ -132,7 +160,7 @@ func update(dt: float, speed: float, vertical: float, grounded: bool, normal: Ve
 			rotate(finger+".02."+side,0.,0.,-sign_x*(.16+.15*drive+.32*run))
 		var sleeve := follow("Drape"+side,Vector3(.84*drag-.45*(arm+elbow),0.,-.13*sign_x*air-.29*sway),24.,.65,dt)
 		rotate("Drape"+side,clampf(sleeve.x,-.32,1.06),0.,sleeve.z+.24*guard)
-		var cuff := follow("Cuff"+side,Vector3(.35*sleeve.x-.16*swing+.16*push,0.,-.37*sway),16.,.56,dt)
+		var cuff := follow("Cuff"+side,Vector3(.35*sleeve.x-.16*swing+.16*push,0.,-.34*sway),16.,.63,dt)
 		rotate("Cuff"+side,clampf(cuff.x,-.34,.54),0.,clampf(cuff.z,-.14,.14)+.11*guard)
 		var hem := follow("Hem"+side,Vector3(.031*swing+.065*push-.045*lift,0.,sign_x*(.025*drive+.041*air)-.082*sway),21.,.57,dt)
 		rotate("Hem"+side,hem.x,0.,hem.z)
@@ -145,10 +173,11 @@ func step_target(side: String, cycle: float, stride: float, floor_rot: Quaternio
 	var stance := lerpf(.53,.176,run)
 	var t := clampf((cycle-stance)/(1.-stance),0.,1.)
 	var up := sin(PI*t)
+	up *= 1.+.12*run*(1.-up)
 	var z := stride*(stance*.5-cycle+smoothstep(.035,.965,t))
 	var target: Vector3 = rest["Foot"+side]
 	target.x = lerpf(target.x,side_sign*.105,amount)
-	target.z = lerpf(target.z,z,amount)
+	target.z = lerpf(target.z,z,amount*(1.-.42*pivot_load))
 	# Heel -> flat -> toe. Roll about the boot's contact patch, not
 	# the ankle centre. Use less roll at sprint cadence.
 	var heel := .145*smoothstep(.68,.89,t)*(1.-smoothstep(.89,1.,t))
@@ -165,13 +194,21 @@ func step_target(side: String, cycle: float, stride: float, floor_rot: Quaternio
 		var shoe: Vector3 = rest["Foot"+side]
 		var from := Vector3(start.x,start.y,start.z)
 		if planted:
-			from.y = move_toward(from.y,shoe.y,stop_time*4.)
+			from.y = move_toward(from.y,shoe.y,stop_time*2.5)
 		target = from.lerp(shoe,u)
 		target.y += sin(PI*u)*minf(.053,from.distance_to(shoe)*.22)
 		pitch = start.w*(1.-u)
 		if planted:
 			pitch *= 1.-smoothstep(0.,.045,stop_time)
 			target.y = maxf(target.y,shoe.y+.144*absf(pitch))
+	if handover<1.:
+		var start: Vector4 = restart[side]
+		var ramp := smoothstep(0.,1.,handover)
+		target.x = lerpf(start.x,target.x,ramp)
+		target.z = lerpf(start.z,target.z,ramp)
+		if cycle>stance:
+			target.y = lerpf(start.y,target.y,ramp)
+			pitch = lerpf(start.w,pitch,ramp)
 	last_steps[side] = Vector4(target.x,target.y,target.z,pitch)
 	target = floor_rot*target-Vector3.UP*drop
 	var front := side_sign*lead

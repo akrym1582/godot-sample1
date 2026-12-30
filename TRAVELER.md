@@ -39,3 +39,9 @@ LP_NUM_THREADS=4 xvfb-run -a godot --audio-driver Dummy --disable-vsync --fixed-
 godot --audio-driver Dummy --fixed-fps 30 --resolution 960x540 --script tests/motion_reel.gd
 godot --audio-driver Dummy --fixed-fps 30 --resolution 960x540 --script tests/motion_reel.gd -- --close
 ```
+
+### 0.18 切り返しと再発進
+
+停止動作を中断したときは低い側の靴を支持脚に選び、前後位置から歩行周期を合わせる。約 0.15 秒で両足の目標点を引き継ぎ、急旋回中は歩幅を縮める。歩きから走りへ移る間は、その時の歩幅に対応する周期を上限とする。体幹の傾きは速度に遅れて追随し、制動時と旋回時には腰が沈む。速度・旋回入力、衝突判定、モデルとウェイトは従来と同じ。
+
+`godot --headless --fixed-fps 60 --script res://tests/pivots.gd` で 364 物理ステップのタッチ列を再生する。再発進時の足首、全区間の腰・足首・袖口の変位はリグ内の 1 ステップ当たりの距離。接地は靴メッシュで、衣服の干渉は代表点で別に検査する。全三角形の非交差は保証しない。描画環境では `godot --fixed-fps 30 --resolution 960x540 --script res://tests/pivots.gd -- --movie` で同じ入力の近景を build/pivots に記録できる。空の出力先で実行すること。

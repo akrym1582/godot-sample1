@@ -25,6 +25,17 @@ func run() -> void:
 	var hud := current_scene.controls as Control
 	var body := current_scene.player as CharacterBody3D
 	var arm := current_scene.arm as SpringArm3D
+	# A canceled Android pointer must not fire a queued jump on landing.
+	for buffered in [false,true]:
+		touch(hud.jump_center(),true,4)
+		if buffered:
+			hud.take_jump(.016,false)
+		var cancel := InputEventScreenTouch.new()
+		cancel.index = 4
+		cancel.position = hud.jump_center()
+		cancel.canceled = true
+		root.push_input(cancel,true)
+		check(not hud.take_jump(.016,true),"cancel jump buffered=%s" % buffered)
 	var stick: Vector2 = hud.center()
 	var view := hud.size*Vector2(0.68,0.4)
 	var home := Vector2(hud.size.x-100,50)
