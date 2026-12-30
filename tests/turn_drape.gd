@@ -121,8 +121,8 @@ func measure_turn(rate: int, near: bool) -> void:
 			for node in panel.points: safe = safe and node.is_finite()
 			if slot==0:
 				var basis := actor.rig.global_transform*waist
-				var start: Vector3 = basis*(Vector3(.243,.9,-.014)-actor.motion.rest.Pelvis)
-				var end: Vector3 = basis*(Vector3(.517,.46,-.407)-actor.motion.rest.Pelvis)
+				var start: Vector3 = basis*(Aoi.POINTS[5]-actor.motion.rest.Pelvis)
+				var end: Vector3 = basis*(Aoi.POINTS[10]-actor.motion.rest.Pelvis)
 				for k in range(5,25):
 					var p: Vector3 = panel.points[k]
 					proxy_blade = minf(proxy_blade,p.distance_to(Geometry3D.get_closest_point_to_segment(p,start,end)))
@@ -158,7 +158,7 @@ func measure_turn(rate: int, near: bool) -> void:
 			if i>=105: at_rest = maxf(at_rest,d)
 			knee_gap = minf(knee_gap,pt.distance_to(bone("Knee"+row[0].right(1)).origin))
 			var local: Vector3 = pelvis*pt+actor.motion.rest.Pelvis
-			var blade := Geometry3D.get_closest_point_to_segment(local,Vector3(.243,.9,-.014),Vector3(.517,.46,-.407))
+			var blade := Geometry3D.get_closest_point_to_segment(local,Aoi.POINTS[5],Aoi.POINTS[10])
 			var thigh := bone("Thigh"+row[0].right(1)).affine_inverse()*pt
 			skirt = skirt.min(Vector2(Vector2(thigh.x,thigh.z).length(),local.distance_to(blade)))
 		for slot in 2:
@@ -185,7 +185,7 @@ func measure_turn(rate: int, near: bool) -> void:
 					var pt := Vector3.ZERO
 					for b in row: pt += (poses[b[0]]*b[1])*b[2]
 					var local: Vector3 = pelvis*pt+actor.motion.rest.Pelvis
-					var blade := Geometry3D.get_closest_point_to_segment(local,Vector3(.243,.9,-.014),Vector3(.517,.46,-.407))
+					var blade := Geometry3D.get_closest_point_to_segment(local,Aoi.POINTS[5],Aoi.POINTS[10])
 					var arm := Geometry3D.get_closest_point_to_segment(pt,elbow,wrist)
 					var p := chest*pt
 					gaps = gaps.min(Vector3(pt.distance_to(arm),local.distance_to(blade),Vector2(p.x,p.z).length()))

@@ -1,4 +1,5 @@
 extends Skeleton3D
+const Aoi = preload("res://avatar/aoi.gd")
 # Body skinned only on the fitted side of the sewing line. Each hanging
 # pocket is a separate single-layer grid, shared by the two rendered faces.
 const W := 6
@@ -161,6 +162,10 @@ func hang(dt:float,down:Vector3,reset:bool,move:Transform3D) -> void:
 						if delta.length()<.066: net[i]=joint+delta.normalized()*.066
 						var local:=inv*net[i]
 						local.x=sign_x*maxf(.167,local.x*sign_x)
+						if side == 0:
+							var offset := Aoi.push(local)
+							local += offset
+							memory[i] += frames[0].basis*offset*.8
 						net[i]=frames[0]*local
 		# Transfer three transverse samples of the shared sheet per
 		# column. Duplicate the source frames to preserve exact bind
@@ -521,8 +526,6 @@ func solve(tube,dt:float,belt:Transform3D,move:Transform3D,reset:bool,hands:Arra
 				pos[i]+=unfold
 				last[i]+=unfold*.90
 				var p := inv*pos[i]
-				var d := p-Geometry3D.get_closest_point_to_segment(p,Vector3(.243,.90,-.014),Vector3(.517,.46,-.407))
-				if side==0 and d.length()<.099: p.x+=.099-d.length()
 				# Conservative trunk, live skirt side rail and scabbard limits.
 				var width := .282*(1.-smoothstep(.13,.38,absf(p.z)))*smoothstep(.48,.71,p.y)*(1.-smoothstep(.95,1.21,p.y))
 				if p.y>.6 and p.y<1.05 and absf(p.z)<.4:
@@ -532,6 +535,8 @@ func solve(tube,dt:float,belt:Transform3D,move:Transform3D,reset:bool,hands:Arra
 					width=maxf(width,(s*outer.x+.124)*clearance*smoothstep(.60,.7,p.y))
 				if side==1: width+=.036*smoothstep(.68,.81,p.y)*(1.-smoothstep(.04,.28,absf(p.z)))
 				p.x=s*maxf(p.x*s,width)
+				if side == 0:
+					p += Aoi.push(p)
 				var correction := belt*p-pos[i]
 				pos[i]+=correction
 				last[i]+=correction*.8

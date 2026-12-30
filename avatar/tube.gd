@@ -1,4 +1,5 @@
 extends Skeleton3D
+const Aoi = preload("res://avatar/aoi.gd")
 const W := 24
 const H := 9
 const N := W*H
@@ -258,14 +259,9 @@ func step(m,dt: float,descent:=0.) -> void:
 				if leg_contact:
 					project(i,faces[i])
 					project(i,other[i])
-				# Scabbard axis plus a ceiling under the hilt.
-				var a := Vector3(.243,.90,-.014)
-				var b := Vector3(.517,.46,-.407)
-				var d := pos[i]-Geometry3D.get_closest_point_to_segment(pos[i],a,b)
-				if d.length()<.07: pos[i]+=d.normalized()*(.07-d.length())
-				if pos[i].x>.09 and pos[i].z>.064 and pos[i].y>.985:
-					var cap := .985+.12*(1.-smoothstep(.09,.14,pos[i].x))
-					pos[i].y=minf(pos[i].y,cap)
+				var gear := Aoi.push(pos[i], true)
+				pos[i]+=gear
+				last[i]+=gear*.86
 		prev_step=h
 	for i in N:
 		var frame := Transform3D(belt.basis,belt*(pos[i]-rest_hip)-belt.basis*rest[i])

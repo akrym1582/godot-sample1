@@ -1,4 +1,5 @@
 extends Node3D
+const Aoi = preload("res://avatar/aoi.gd")
 
 const NEAR := preload("res://avatar/Traveler.glb")
 const FAR := preload("res://avatar/TravelFar.glb")
@@ -30,6 +31,7 @@ func _ready() -> void:
 			mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	detailed.free()
 	motion = Motion.new(rig)
+	Aoi.fit(rig)
 	# Standard Android launch and AVD share the same cloth path.
 	var full := OS.has_feature("android") or OS.has_feature("avd") or "--wafuku" in OS.get_cmdline_user_args()
 	if full or "--kosode" in OS.get_cmdline_user_args():

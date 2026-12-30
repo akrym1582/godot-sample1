@@ -27,6 +27,7 @@ run --fixed-fps 60 --script res://tests/turn_drape.gd -- --shift
 run --fixed-fps 60 --script res://tests/tube.gd -- --tube
 run --fixed-fps 60 --script res://tests/kosode.gd -- --kosode
 run --fixed-fps 60 --script res://tests/wafuku.gd -- --wafuku
+run --fixed-fps 60 --script res://tests/gear.gd -- --wafuku
 run --fixed-fps 60 --script res://tests/footwork.gd
 run --fixed-fps 60 --script res://tests/corners.gd
 run --fixed-fps 60 --script res://tests/routes.gd

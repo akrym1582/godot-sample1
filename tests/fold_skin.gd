@@ -89,7 +89,7 @@ func study(rows: Dictionary, near: bool, hz: int) -> void:
 				var index := int(skirt)
 				gap[index] = minf(gap[index],p.distance_to(Geometry3D.get_closest_point_to_segment(p,start,end)))
 				var q: Vector3 = blade*p+actor.motion.rest.Pelvis
-				gap.z = minf(gap.z,q.distance_to(Geometry3D.get_closest_point_to_segment(q,Vector3(.243,.9,-.014),Vector3(.517,.46,-.407))))
+				gap.z = minf(gap.z,q.distance_to(Geometry3D.get_closest_point_to_segment(q,Aoi.POINTS[5],Aoi.POINTS[10])))
 		for slot in 2:
 			var side := "L" if slot==0 else "R"
 			peak[slot] = maxf(peak[slot],shifts["TuckFold"+side].distance_to(shifts["TuckCuff"+side]))

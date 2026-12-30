@@ -1,4 +1,5 @@
 extends RefCounted
+const Aoi = preload("res://avatar/aoi.gd")
 
 # Phase follows surface travel. The ankle constraint compensates for
 # transient changes of stride and turning within reach of each hip.
@@ -619,8 +620,8 @@ func sleeves(side: String, sign_x: float, pitch: float, drag: float, guard: floa
 	var cuff := rig.get_bone_global_pose(ids["Cuff"+side])
 	var elbow := rig.get_bone_global_pose(ids["Elbow"+side])
 	var hip_pose := rig.get_bone_global_pose(ids.Pelvis)
-	var start_world: Vector3 = frame*hip_pose*(Vector3(.243,.9,-.014)-rest.Pelvis)
-	var end_world: Vector3 = frame*hip_pose*(Vector3(.517,.46,-.407)-rest.Pelvis)
+	var start_world: Vector3 = frame*hip_pose*(Aoi.POINTS[5]-rest.Pelvis)
+	var end_world: Vector3 = frame*hip_pose*(Aoi.POINTS[10]-rest.Pelvis)
 	var sheet: Sheet = sheets[0 if side=="L" else 1]
 	var guide := PackedVector3Array()
 	var centre := frame*(elbow.origin.lerp(wrist,.55)+Vector3.DOWN*.045)
@@ -653,8 +654,8 @@ func sleeves(side: String, sign_x: float, pitch: float, drag: float, guard: floa
 	var scale_edge := 1.-.68*fast
 	if side=="L":
 		var hip := rig.get_bone_global_pose(ids.Pelvis)
-		var start: Vector3 = hip*(Vector3(.243,.9,-.014)-rest.Pelvis)
-		var end: Vector3 = hip*(Vector3(.517,.46,-.407)-rest.Pelvis)
+		var start: Vector3 = hip*(Aoi.POINTS[5]-rest.Pelvis)
+		var end: Vector3 = hip*(Aoi.POINTS[10]-rest.Pelvis)
 		var back: Vector3 = fold*(Vector3(.318,.80,-.052)-rest.FoldL)
 		var corner: Vector3 = cuff*(Vector3(.326,.60,.035)-rest.CuffL)
 		rib.x = maxf(rib.x,escape(back+rib,start,end))
@@ -782,8 +783,8 @@ func pleats(side: String, dt: float) -> void:
 		if p.z<-.05: follow_leg = 0.
 		elif p.z>.05: follow_leg *= smoothstep(-.01,.05,(lower-top).dot(pelvis.basis.z))
 		guide.append(top.lerp(lower,follow_leg))
-	var blade: Vector3 = pelvis*(Vector3(.243,.9,-.014)-rest.Pelvis)
-	var end: Vector3 = pelvis*(Vector3(.517,.46,-.407)-rest.Pelvis)
+	var blade: Vector3 = pelvis*(Aoi.POINTS[5]-rest.Pelvis)
+	var end: Vector3 = pelvis*(Aoi.POINTS[10]-rest.Pelvis)
 	sheet.solve(frame,guide,thigh.origin,knee.origin,foot.origin,blade,end,left,dt,
 		frame*rig.get_bone_global_pose(ids["Thigh"+other]).origin,
 		frame*rig.get_bone_global_pose(ids["Knee"+other]).origin)

@@ -1,4 +1,5 @@
 extends "res://tests/rig.gd"
+const Aoi = preload("res://avatar/aoi.gd")
 
 const TIPS := {"FoldL":"DrapeL","FoldR":"DrapeR","CuffL":"FoldL","CuffR":"FoldR","HemL":"ThighL","HemR":"ThighR","TailTip":"Ponytail"}
 
@@ -65,7 +66,7 @@ func clearance(rows: Array) -> bool:
 		if row[0] in ["CuffL","FoldL"]:
 			# Centreline sampled from Katana-weighted geometry in rest space.
 			var local: Vector3 = pelvis*pt + actor.motion.rest.Pelvis
-			var blade := Geometry3D.get_closest_point_to_segment(local,Vector3(.243,.9,-.014),Vector3(.517,.46,-.407))
+			var blade := Geometry3D.get_closest_point_to_segment(local,Aoi.POINTS[5],Aoi.POINTS[10])
 			if local.distance_to(blade)<.026:
 				print("scabbard ",local," ",actor.motion.clock," ",actor.motion.state," ",actor.motion.sway," ",actor.motion.amount," ",actor.motion.run," ",actor.motion.phase)
 				return false
