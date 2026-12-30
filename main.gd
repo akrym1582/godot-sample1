@@ -123,7 +123,9 @@ func _physics_process(delta: float) -> void:
 	var previous_yaw := model.rotation.y
 	if direction.length_squared() > 0:
 		var facing := velocity if speed_xz>.45 else direction
-		model.rotation.y = lerp_angle(model.rotation.y,atan2(facing.x,facing.z),1.0-exp(-18.0*delta))
+		# Cap large reversals, finish small turns before the weight transfer.
+		var error := wrapf(atan2(facing.x,facing.z)-model.rotation.y,-PI,PI)
+		model.rotation.y += clampf(error*(1.-exp(-25.*delta)),-16.*delta,16.*delta)
 	var floor_normal := model.global_basis.inverse()*player.get_floor_normal() if player.is_on_floor() else Vector3.UP
 	model.animate(delta,velocity.length() if player.is_on_floor() else speed_xz,player.velocity.y,player.is_on_floor(),floor_normal,wrapf(model.rotation.y-previous_yaw,-PI,PI))
 	var active := speed_xz > 0.2

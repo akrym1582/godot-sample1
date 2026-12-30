@@ -57,7 +57,19 @@ for i, b in enumerate(bones):
     if b.children:
         node['children'] = [names.index(c.name) for c in b.children]
     nodes.append(node)
-inv = np.repeat(np.eye(4, dtype=np.float32)[None], 51, axis=0)
+# Append leaf joints only in the game export. Keep all authored joint
+# names, pivots and parents, including unused attachment points.
+tips = {'Ponytail': ('TailTip', [0, -.194, -.092])}
+for side, sign in [('R', -1), ('L', 1)]:
+    tips['Drape'+side] = ('Cuff'+side, [.038*sign, -.245, -.014])
+    tips['Thigh'+side] = ('Hem'+side, [0, -.171, 0])
+for parent, (name, offset) in tips.items():
+    base = names.index(parent)
+    nodes[base].setdefault('children', []).append(len(nodes))
+    names.append(name)
+    pivots = np.vstack([pivots, pivots[base]+np.array(offset, np.float32)])
+    nodes.append(dict(name=name, translation=offset))
+inv = np.repeat(np.eye(4, dtype=np.float32)[None], len(names), axis=0)
 inv[:, 3, :3] = -pivots
 # One material per batch. Original painted point colors include the iris
 # highlights, hems, embroidery, lashes and individual hair streaks.
@@ -122,6 +134,29 @@ def geometry(obj):
         joints[:, :3] = [names.index(k) for k in ('Pelvis', 'ThighL', 'ThighR')]
         weights[:, :3] = np.stack([1-hem, hem*left, hem*(1-left)], axis=1)
         weights[:, 3] = 0
+    # Split only the parent influence. Smooth free-edge falloff in posed
+    # metres gives both LODs identical response without simulation meshes.
+    if 'knife pleats' in obj.name:
+        drivers = [('ThighL', .88, .73), ('ThighR', .88, .73)]
+    elif batch(obj.name) == 1:
+        drivers = [('Ponytail', 1.57, 1.39)]
+    elif 'folded shoulders' in obj.name:
+        drivers = [('DrapeL', .91, .66), ('DrapeR', .91, .66)]
+    else:
+        drivers = []
+    for parent, start, end in drivers:
+        split = np.clip((start-xyz[:, 2])/(start-end), 0, 1)
+        split = split*split*(3-2*split)
+        transfer = np.where(joints == names.index(parent), weights*split[:, None], 0)
+        weights -= transfer
+        weights = np.column_stack([weights, transfer.sum(axis=1)])
+        joints = np.column_stack([joints, np.full(len(xyz), names.index(tips[parent][0]), np.uint8)])
+    if drivers:
+        order = np.argsort(-weights, axis=1, kind='stable')[:, :4]
+        weights = np.take_along_axis(weights, order, axis=1)
+        joints = np.take_along_axis(joints, order, axis=1)
+        weights /= weights.sum(axis=1, keepdims=True)
+        joints[weights == 0] = 0
     tri = np.empty(len(m.loop_triangles)*3, np.uint32)
     m.loop_triangles.foreach_get('vertices', tri)
     # 16-bit linear paint preserves soft dark hair gradients.
@@ -172,9 +207,9 @@ def export(filename, objects):
             mesh.update(extras=dict(targetNames=['Blink']), weights=[0.])
         meshes.append(mesh)
         instances.append(dict(name=label, mesh=i, skin=0))
-    skin = dict(joints=list(range(51)), skeleton=0, inverseBindMatrices=put(inv.reshape(51,16)))
+    skin = dict(joints=list(range(len(names))), skeleton=0, inverseBindMatrices=put(inv.reshape(-1,16)))
     materials = [dict(name=n, doubleSided=True, pbrMetallicRoughness=dict(metallicFactor=0., roughnessFactor=rough[i])) for i,n in enumerate(groups)]
-    doc = dict(asset=dict(version='2.0'), scene=0, scenes=[dict(nodes=[0,51,52,53,54])], nodes=nodes+instances,
+    doc = dict(asset=dict(version='2.0'), scene=0, scenes=[dict(nodes=[0]+list(range(len(names), len(names)+len(groups))))], nodes=nodes+instances,
                meshes=meshes, materials=materials, skins=[skin], accessors=accessors, bufferViews=views, buffers=[dict(byteLength=len(payload))])
     js = json.dumps(doc, separators=(',', ':')).encode()
     js += b' '*(-len(js)%4)

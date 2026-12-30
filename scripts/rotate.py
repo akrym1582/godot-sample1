@@ -54,7 +54,7 @@ def frame(size, test=lambda s: True, label="", deadline=None):
                 x,y,w,h = state["safe"]
                 if x<-.5 or y<-.5 or x+w>size[0]+1 or y+h>size[1]+1 or w*h<.65*size[0]*size[1]:
                     raise RuntimeError(f"Invalid HUD {state}")
-                if (state["parts"] != 4 or state["bones"] != 51 or
+                if (state["parts"] != 4 or state["bones"] != 56 or
                         state["hair_vertices"] != (32987 if state["near"] else 7884)):
                     raise RuntimeError("Missing fixed hero geometry")
                 last = state["frame"]
@@ -186,6 +186,18 @@ def pause_turn(s,target,rapid=False):
         if "IslandLife resumed" in log:
             break
         if time.monotonic()-hidden>45:
+            # GodotRenderer delivers its engine resume on the next draw.
+            # Distinguish a stopped Activity, lost SurfaceView and a live
+            # Android window whose GL thread cannot reach onDrawFrame.
+            trace = adb("logcat","-d","--pid="+pid,"-v","threadtime").decode(errors="replace")
+            events = ("OnPause:", "OnResume:", "OnStop:", "OnStart:", "IslandLife paused",
+                      "IslandLife resumed", "visibilityChanged", "BufferQueue", "EGL_BAD_SURFACE",
+                      "!readyToDraw()", "surfaceCreated", "surfaceDestroyed")
+            print("Resume timeline", [r[:350] for r in trace.splitlines()
+                                      if any(k in r for k in events)][-32:],flush=True)
+            print("PID after timeout",shell("pidof",pkg),flush=True)
+            print("Remaining layers", [r[:220] for r in shell("dumpsys","SurfaceFlinger","--list").splitlines()
+                                        if pkg in r],flush=True)
             raise RuntimeError("renderer never resumed")
         time.sleep(.2)
     returned = frame(target,idle,"resumed frame",deadline=hidden+45)
@@ -302,7 +314,11 @@ def run():
         s = pause_turn(s,portrait)
         s = walk_turn(s,landscape)
         check(shell("pidof",pkg)==pid, "touch and rotation after HOME "+str(cycle+1))
-    s = pause_turn(s,landscape,rapid=True)
+    # Exercise consecutive short transitions as well as full stops.
+    # Both must resume from a fresh pause. A failure aborts immediately.
+    for cycle in range(2):
+        s = pause_turn(s,landscape,rapid=True)
+        check(shell("pidof",pkg)==pid, "rapid same process "+str(cycle+1))
     # A resized Godot surface can precede the Android input window. Require
     # settled display and focus before the single post-HOME jump tap.
     deadline = time.monotonic()+20

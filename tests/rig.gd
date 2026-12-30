@@ -6,9 +6,9 @@ var capsule: CollisionShape3D
 func bindings_ok() -> bool:
 	var mixed := 0
 	for part in actor.meshes:
-		if part.skin.get_bind_count()!=51 or part.get_node(part.skeleton)!=actor.rig:
+		if part.skin.get_bind_count()!=56 or part.get_node(part.skeleton)!=actor.rig:
 			return false
-		for bind in 51:
+		for bind in 56:
 			var idx := actor.rig.find_bone(part.skin.get_bind_name(bind))
 			if idx<0 or not part.skin.get_bind_pose(bind).is_equal_approx(actor.rig.get_bone_global_rest(idx).affine_inverse()):
 				return false
@@ -29,7 +29,7 @@ func bindings_ok() -> bool:
 			var influences := 0
 			for j in 4:
 				var k := 4*i+j
-				if bones[k]<0 or bones[k]>=51:
+				if bones[k]<0 or bones[k]>=56:
 					return false
 				total += weights[k]
 				if weights[k]>.001:
@@ -117,7 +117,7 @@ func run() -> void:
 	check(startup_far,"startup at gameplay LOD")
 	capsule = current_scene.player.get_child(0)
 	var rig := actor.rig
-	check(rig.get_bone_count()==51 and rig.get_bone_parent(rig.find_bone("Ponytail"))==rig.find_bone("Head"),"Lite skeleton")
+	check(rig.get_bone_count()==56 and rig.get_bone_parent(rig.find_bone("Ponytail"))==rig.find_bone("Head"),"Lite skeleton")
 	var height := (capsule.shape as CapsuleShape3D).height
 	for near in [true,false]:
 		actor.update_detail(2.7 if near else 5.4)
@@ -151,6 +151,10 @@ func run() -> void:
 	cache_boots()
 	var min_knee := PI
 	var max_knee := 0.0
+	var hip_range := Vector2(INF,-INF)
+	var opposition := 0
+	var heel := 0.
+	var toe := 0.
 	var flight := 0
 	var lifts := Vector2.ZERO
 	var bottom := INF
@@ -168,6 +172,16 @@ func run() -> void:
 		bottom = minf(bottom,minf(h.x,h.y))
 		top = maxf(top,minf(h.x,h.y))
 		if t%60>=18:
+			if t<60:
+				var pelvis_x := rig.get_bone_pose_position(rig.find_bone("Pelvis")).x
+				hip_range = Vector2(minf(pelvis_x,hip_range.x),maxf(pelvis_x,hip_range.y))
+				var pitch := rig.get_bone_global_pose(rig.find_bone("FootR")).basis.get_euler().x
+				heel = minf(heel,pitch)
+				toe = maxf(toe,pitch)
+				var hands := rig.get_bone_global_pose(rig.find_bone("HandR")).origin.z-rig.get_bone_global_pose(rig.find_bone("HandL")).origin.z
+				var ankles := rig.get_bone_global_pose(rig.find_bone("FootR")).origin.z-rig.get_bone_global_pose(rig.find_bone("FootL")).origin.z
+				if hands*ankles<0:
+					opposition += 1
 			lifts = lifts.max(h)
 			if minf(h.x,h.y)>.009:
 				flight += 1
@@ -180,6 +194,7 @@ func run() -> void:
 			drift.sort()
 			print(state," vertex samples ",drift.size()," p95 mm ",drift[int(.95*drift.size())]*1000 if drift else INF)
 			check(drift.size()>50 and drift[int(.95*drift.size())]<.004 and drift.max()<.03,state+" planted mesh drift")
+			check(drift.size()>50 and drift[int(.95*drift.size())]<(.00014 if t<60 else .00107),"retain 0.16 planted precision "+state)
 			drift.clear()
 			lifts = Vector2.ZERO
 			bottom = INF
@@ -188,6 +203,9 @@ func run() -> void:
 		var flex := rig.get_bone_pose_rotation(knee).get_angle()
 		min_knee = minf(min_knee,flex)
 		max_knee = maxf(max_knee,flex)
+	print("pelvis travel ",hip_range.y-hip_range.x," opposite arm frames ",opposition," roll ",heel," ",toe)
+	check(hip_range.y-hip_range.x>.035 and opposition>=26,"weight transfer and contralateral arms")
+	check(heel<-.04 and toe>.22,"heel presentation and toe off")
 	check(max_knee-min_knee>1,"knee flexion")
 	check(rig.get_bone_pose_rotation(tail).get_angle()>idle_tail+.19 and rig.get_bone_pose_rotation(train).get_angle()>idle_train+.24,"hair and coat trail behind sprint")
 	check(current_scene.player.position.x>9.9 and actor.basis.z.dot(Vector3.RIGHT)>.99,"travel and facing")
@@ -237,4 +255,18 @@ func run() -> void:
 	await contacts("close walk",60)
 	touch(stick,false,1)
 	await contacts("close stop",20)
+	# Fixed-step movement and skinned feet at other physics rates. Walk
+	# along the open north road to avoid changes of travel from obstacles.
+	var hz := Engine.physics_ticks_per_second
+	for rate in [30,90]:
+		Engine.physics_ticks_per_second = rate
+		current_scene.home()
+		await frames(rate/2)
+		cache_boots()
+		touch(stick+Vector2.UP*65,true,1)
+		await contacts("walk at %d Hz"%rate,rate)
+		check(absf(current_scene.player.position.z+2.15)<.11,"distance at %d Hz"%rate)
+		touch(stick,false,1)
+		await contacts("gather at %d Hz"%rate,rate/2)
+	Engine.physics_ticks_per_second = hz
 	quit(1 if failed else 0)
