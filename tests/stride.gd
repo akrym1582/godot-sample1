@@ -120,12 +120,24 @@ func run() -> void:
 	tap(mode)
 	await frames(2)
 	check(not hud.automatic and not stride.sprinting and not current_scene.moving,"switch stops sprint")
+	var layout := preload("res://controls.gd").new()
+	layout.stats = true
+	for width in [440,660,823,824,960]:
+		layout.size = Vector2(width,540)
+		var target := layout.mode_button()
+		var fits := Rect2(Vector2.ZERO,layout.size).encloses(target)
+		for rect: Rect2 in [layout.STATS,layout.STATS_PANEL,Rect2(width-348,24,150,52),
+				Rect2(width-182,24,150,52),Rect2(32,24,144,52)]:
+			fits = fits and not rect.intersects(target)
+		check(fits,"Auto run clears expanded Stats and top row at %d" % width)
+	layout.free()
 	current_scene.ui.place(Rect2(24,15,440,900))
 	await frames(2)
+	tap(hud.get_global_transform_with_canvas()*hud.STATS.get_center())
 	var button: Rect2 = hud.mode_button()
 	check(button.position.y > hud.STATS.end.y and button.end.x <= hud.size.x,"narrow HUD layout")
 	tap(hud.get_global_transform_with_canvas()*button.get_center())
-	check(hud.automatic,"portrait toggle")
+	check(hud.automatic and hud.stats,"portrait toggle with expanded Stats")
 	hud.notification(NOTIFICATION_APPLICATION_PAUSED)
 	current_scene.ui.place(Rect2(0,0,960,540))
 	await frames(4)

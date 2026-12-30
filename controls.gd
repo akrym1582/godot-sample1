@@ -14,6 +14,7 @@ var average_ms := 0.
 var samples := 0
 var started := 0
 const STATS := Rect2(192,24,102,52)
+const STATS_PANEL := Rect2(32,88,263,49)
 
 func reset_stats() -> void:
 	started = 0
@@ -74,7 +75,11 @@ func take_jump(delta: float, grounded: bool) -> bool:
 func mode_button() -> Rect2:
 	# The narrow safe frame has no space between Stats and Detail.
 	if size.x < 824:
-		return Rect2(size.x-182,88,150,52)
+		var button := Rect2(size.x-182,88,150,52)
+		# Reserve the expanded meter even while hidden so the target stays put.
+		if button.position.x < STATS_PANEL.end.x + 12:
+			button.position.y = STATS_PANEL.end.y + 12
+		return button
 	return Rect2(size.x-514,24,150,52)
 
 func center() -> Vector2:
@@ -235,7 +240,7 @@ func _draw() -> void:
 	draw_string(ThemeDB.fallback_font,Vector2(192,57),"Stats",HORIZONTAL_ALIGNMENT_CENTER,102,18)
 	if stats:
 		style.bg_color = Color("112635e0")
-		draw_style_box(style,Rect2(32,88,263,49))
+		draw_style_box(style,STATS_PANEL)
 		var label := "%.1f fps   %.1f ms"%[1000./average_ms,average_ms] if average_ms>0 else "Sampling..."
 		draw_string(ThemeDB.fallback_font,Vector2(32,120),label,HORIZONTAL_ALIGNMENT_CENTER,263,19)
 	var button := mode_button()
