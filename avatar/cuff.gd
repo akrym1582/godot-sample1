@@ -3,6 +3,8 @@ extends RefCounted
 # from the Lite bind pose and radial sections of the kosode at the wrist.
 const N:=12
 const START:=499
+const BANDS:=8
+const CREST:=START+2*N
 const WRIST:=[Vector3(.284681,.96218,.147732),Vector3(-.299848,.94814,-.004055)]
 const ELBOW:=[Vector3(.193199,1.188759,.047627),Vector3(-.202554,1.191456,-.036595)]
 const RADII:=[[86,70,55,51,48,46,55,69,86,89,81,78],[43,46,51,53,66,83,84,75,82,93,69,49]]
@@ -31,6 +33,17 @@ func bind_vertex(p:Vector3,ids:PackedInt32Array,weights:PackedFloat32Array,k:int
 	var length:=d.dot(y)
 	var r:=d.slide(y).length()
 	var share:=(1.-smoothstep(.031,.099,absf(length)))*(1.-smoothstep(.078,.116,r))
+	# Split fitted facing transforms into bands without displacing
+	# neighbouring fabric or dropping existing skin influences.
+	var outer:=smoothstep(.022,.071,d.dot(x)*(1. if s==0 else -1.))
+	var gain:=outer*smoothstep(-.050,.012,length)*(1.-smoothstep(.072,.199,length))*(1.-smoothstep(.102,.140,r))
+	var band:=roundi(gain*BANDS)
+	if band>0:
+		for j in range(k,k+8):
+			for part in 2:
+				if ids[j]==PANELS[s][part]:
+					ids[j]=CREST+(s*2+part)*BANDS+band-1
+					break
 	if share<=0.: return
 	var u:=fposmod(atan2(d.dot(x.cross(y)),d.dot(x))*N/TAU-.5,N)
 	var c:=int(u)%N
@@ -100,6 +113,8 @@ func solve(frames:Array[Transform3D],dt:float,reset:bool,move:Transform3D,down:V
 		var axis:=(elbow-wrist).normalized()
 		var start:=N*s
 		var reach:=smoothstep(.65,.98,axis.slide(down).length())
+		var outward:Vector3=fore.basis*(WRIST[s]-ELBOW[s]).cross(Vector3.BACK).normalized()*(1. if s==1 else -1.)
+		var load:=smoothstep(.50,.99,-outward.dot(down))
 		for i in range(start,start+N):
 			if reset:
 				points[i]=fore*base[i]
@@ -115,7 +130,7 @@ func solve(frames:Array[Transform3D],dt:float,reset:bool,move:Transform3D,down:V
 			for iteration in 3:
 				for c in N:
 					edge(start+c,start+(c+1)%N,.86)
-					edge(start+c,start+(c+2)%N,.28)
+					edge(start+c,start+(c+2)%N,.28-.225*load)
 				for i in range(start,start+N):
 					# Tailoring tension limits slip along the sleeve and keeps
 					# each arc on the correct side, without pinning its position.
@@ -123,8 +138,8 @@ func solve(frames:Array[Transform3D],dt:float,reset:bool,move:Transform3D,down:V
 					var d:=points[i]-anchor
 					var axial:=d.dot(axis)
 					var slack:=d.slide(axis)
-					points[i]=anchor+axis*clampf(axial,-.010,.023)+slack.limit_length(.021+.030*reach)
-					points[i]-=(slack*(310.-210.*reach)+axis*axial*420.)*h*h/3.
+					points[i]=anchor+axis*clampf(axial,-.010,.023)+slack.limit_length(.021+.030*reach+.005*load)
+					points[i]-=(slack*(310.-210.*reach-55.*load)+axis*axial*420.)*h*h/3.
 					for end in [palm,elbow]:
 						var q:=Geometry3D.get_closest_point_to_segment(points[i],wrist,end)
 						var sep:=points[i]-q
@@ -135,6 +150,18 @@ func solve(frames:Array[Transform3D],dt:float,reset:bool,move:Transform3D,down:V
 							last[i]=last[i].lerp(points[i],.16)
 		for i in range(start,start+N):
 			frames[START+i]=Transform3D(fore.basis,points[i]-fore.basis*base[i])
+		# Two adjacent cloth samples bear on the forearm. Propagate
+		# their measured inward travel, never palm rotation.
+		var c0:=start+(0 if s==0 else N/2)
+		var c1:=start+(N-1 if s==0 else N/2-1)
+		var travel:=((fore*base[c0]-points[c0])+(fore*base[c1]-points[c1]))*.5
+		var press:=load*clampf(travel.dot(outward),0.,.042)
+		for part in 2:
+			var source:=frames[PANELS[s][part]]
+			for b in BANDS:
+				var target:=CREST+(s*2+part)*BANDS+b
+				frames[target]=source
+				frames[target].origin-=outward*press*(b+1)/BANDS
 	step_time=h
 
 # Right opening sits beside the thumb. Protect the raised thumb pad

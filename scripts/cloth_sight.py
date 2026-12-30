@@ -28,9 +28,9 @@ def crossing(a,b):
 
 def inspect(parts,m,lod,frame):
     cloth=m.copy()
-    if len(m) in (557,563,719,744,761):
+    if len(m) in (557,563,719,744,761,793):
         cloth[[4,22,23,52]]=m[-4:]
-        if len(m)==761:
+        if len(m) in (761,793):
             from cloth_contacts import AUDIT
             cloth[AUDIT]=m[-len(AUDIT):]
         if len(m)==744: cloth[55]=m[-5]
@@ -73,12 +73,13 @@ def inspect(parts,m,lod,frame):
 LABELS.update({'crossed collar':'collar','undercollar':'under','Obi':'obi','sash ends':'tie'})
 path=Path(sys.argv[-1])
 for lod in ['Traveler','TravelFar']:
-    parts=list(pieces(ROOT/'avatar'/(lod+'.glb'),True,True,True,True,3 if "--ring" in sys.argv else 2 if "--bag" in sys.argv else "--gusset" in sys.argv))
+    parts=list(pieces(ROOT/'avatar'/(lod+'.glb'),True,True,True,True,4 if "--bell" in sys.argv else 3 if "--ring" in sys.argv else 2 if "--bag" in sys.argv else "--gusset" in sys.argv))
     for line in path.open():
         if line.startswith('POSE '):
             _,frame,m=line.split(' ',2)
             matrices=np.asarray(json.loads(m))
             assert (len(matrices) in (744,761))==("--ring" in sys.argv)
+            assert (len(matrices)==793)==("--bell" in sys.argv)
             assert (len(matrices)==719)==("--bag" in sys.argv)
             assert (len(matrices)==563)==("--gusset" in sys.argv)
             inspect(parts,matrices,lod,frame)

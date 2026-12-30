@@ -215,6 +215,18 @@ func check_cuff(actor,hz:int) -> void:
 		drop=mean
 	print("RIM ",hz," drop ",drop," settle ",settle," contact ",supported," slack ",loose)
 	check(valid and supported and loose and drop>.003 and settle<.001,"rim rests on arm with free lower arc")
+	# Inspect the raised crest beyond the opening. A free edge with a
+	# rigidly skinned facing still produces a standing corner here.
+	var crest:=Vector3(-.364,1.048,.001)
+	var bones:=PackedInt32Array([5,0,0,0,0,0,0,0])
+	var weights:=PackedFloat32Array([1,0,0,0,0,0,0,0])
+	ring.bind_vertex(crest,bones,weights,0)
+	var point:=Vector3.ZERO
+	for slot in 8:
+		point+=(coat.frames[bones[slot]]*crest)*weights[slot]
+	var above:float=point.y-(coat.frames[5]*ring.WRIST[1]).y
+	print("FACING ",hz," height ",above)
+	check(above>.030 and above<.060,"gravity lowers facing onto raised forearm")
 	# Isolate wrist roll, then pronation. The rim must not rotate like
 	# a rigid extension of the hand while the centreline is stationary.
 	var elbow:=rig.find_bone("ElbowR")

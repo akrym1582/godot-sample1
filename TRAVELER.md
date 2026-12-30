@@ -542,3 +542,24 @@ blender -b -Y --python-exit-code 1 -P scripts/cloth_contacts.py -- avatar --wafu
 で同一頂点群の重心移動を除いた最小二乗回転角と変位を比較。
 48→76は手だけ、120→154は前腕、177→209は収束。腕を上げて保持する検査専用ポーズ。
 ゲーム本編の手の振り付けや歩行速度は変更していない。交差確認は --ring。
+
+### 袖口の見返しと重力（--wafuku）
+
+袖口の12点が腕に乗っても、すぐ奥の上側に硬い角が立っていた。
+縁の外周をそのまま肘側に広げると、腕を下ろしたときに布が腕の内側に入る。
+そこで上側の隣接2点が布の内側に沈む量を測り、腕の傾きによる荷重を掛けて、
+見返しの既存の前腕・垂れ布用の変換に段階的に伝える。片側2系列×8段の描画用変換で、
+元の8ウェイトと縫い目を保持。軸回転は既存の逆回転補正を使用。
+袖を支える向きで輪の曲げ抵抗と復元力を弱める。袖口は自由に変形するが、
+軸方向の滑りや半径には限度がある。布全体の連続体解析や全指との自己衝突ではない。
+
+上記の --ring は旧版（744/761変換）専用。今回は793変換のため以下を使う。
+比較は旧マスクを固定し、同一頂点の変化を測る。
+
+```
+godot --headless --fixed-fps 60 --script tests/lift.gd -- --wafuku --twist --poses | gzip > /tmp/new.gz
+blender -b -Y --python-exit-code 1 -P scripts/cloth_contacts.py -- avatar --wafuku --whole --bell /tmp/new.gz
+blender -b -Y --python-exit-code 1 -P scripts/cuff_twist.py -- /tmp/previous.gz --bell /tmp/new.gz
+```
+
+--wrist のログ比較は cuff_compare.py に --bell を追加する。

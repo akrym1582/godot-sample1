@@ -198,7 +198,7 @@ func init(full := false) -> void:
 		garment=Wrap.new()
 		cuff_ring=Cuff.new()
 		make_bag()
-	var size := FIT+COUNT*2+(Wrap.COUNT+SUPPORT.size()*3*C+Cuff.N*2 if full else 0)
+	var size := FIT+COUNT*2+(Wrap.COUNT+SUPPORT.size()*3*C+Cuff.N*2+4*Cuff.BANDS if full else 0)
 	for i in size:
 		add_bone("Cloth%d"%i)
 	frames.resize(size)
