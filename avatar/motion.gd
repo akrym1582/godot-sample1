@@ -89,6 +89,11 @@ const LOAD := [
 	Vector3(.049,.074,1.), Vector3(.022,.032,.38),
 	Vector3(.009,.009,-.25), Vector3(.012,-.004,-.65),
 	Vector3(.025,.014,-.68), Vector3(.043,.046,-.36)]
+# Heel contact, loading, rise over the ankle, transfer to the other foot.
+# Descent and lateral travel in metres, sampled once per step.
+const TRANSFER := [
+	Vector2(.060,0.),Vector2(.068,.009),Vector2(.048,.025),Vector2(.026,.036),
+	Vector2(.012,.040),Vector2(.010,.035),Vector2(.021,.028),Vector2(.042,.015)]
 var arm_pose := [Vector2.ZERO,Vector2.ZERO]
 var counter := 0.
 var shoulder_lag := 0.
@@ -175,9 +180,16 @@ func update(dt: float, speed: float, vertical: float, grounded: bool, normal: Ve
 	var breath := sin(clock*2.33)
 	# Lower after heel strike, rise as the body passes over the planted foot.
 	var bounce := cos(2.*angle-.69)
-	var crouch := .094*sink+.046*takeoff+.018*air+drive*lerpf(.039+.027*bounce,load_pose.x+.021,run)
+	var weight: Vector2 = TRANSFER[i].cubic_interpolate(TRANSFER[(i+1)&7],TRANSFER[(i-1)&7],TRANSFER[(i+2)&7],u-i)
+	var lateral := lerpf(.039*sin(angle),weight.y,smoothstep(0.,1.,minf(u,8.-u)))*(1. if phase<.5 else -1.)
+	# Compress on the launch tick. Never defer the jump input for a wind-up.
+	var crouch := .132*sink+.090*smoothstep(.13,1.,takeoff)+.008*air+drive*lerpf(weight.x,load_pose.x+.014,run)
+	if gathering:
+		var settle := sin(PI*minf(stop_time/.32,1.))
+		crouch += .022*settle
+		lateral += (.022 if support_side=="L" else -.022)*settle
 	crouch += .032*pivot_load+.044*brake
-	var shift := Vector3(.026*drive*support+.006*(1.-amount)*breath+.029*sway,-crouch,0.)
+	var shift := Vector3(lerpf(lateral,.019*support,run)*drive+.006*(1.-amount)*breath+.029*sway,-crouch,0.)
 	hip_rotation = Quaternion.from_euler(Vector3(0,-(.078+.027*run)*beat*drive,-.038*support*drive))
 	rig.set_bone_pose_rotation(ids.Pelvis,hip_rotation)
 	# The body origin sits above steep ground because the capsule has
@@ -191,7 +203,7 @@ func update(dt: float, speed: float, vertical: float, grounded: bool, normal: Ve
 	shift.y = minf(shift.y,minf(reach("L",left,shift),reach("R",right,shift)))
 	rig.set_bone_pose_position(ids.Pelvis,rest.Pelvis+shift)
 	# Positive X pitch brings the shoulders forward (+Z).
-	coast = lerpf(coast,drive*(.073+.18*run),1.-exp(-17.*dt))
+	coast = lerpf(coast,drive*(.073+.253*run),1.-exp(-17.*dt))
 	var impact := sink*.17+.082*takeoff
 	shoulder_lag = lerpf(shoulder_lag,impact,1.-exp(-22.*dt))
 	var lean := coast+.10*air+shoulder_lag+.12*push-.051*brake
@@ -241,8 +253,21 @@ func update(dt: float, speed: float, vertical: float, grounded: bool, normal: Ve
 		rotate("Hem"+side,hem.x,0.,hem.z)
 		leg(side,left if side=="L" else right,shift,floor_rot)
 
-# xyz is the ankle position, w is toe pitch. The two 53% planted
-# intervals overlap at weight transfer. Only the dash has a flight phase.
+# Normalized swing after toe-off. Fore-aft travel, clearance (m),
+# ankle pitch (rad). The trailing heel folds before the knee passes.
+const RECOVERY := [
+	Vector3(-.286,0,0),Vector3(-.52,.135,.53),
+	Vector3(-.582,.298,.88),Vector3(-.508,.406,.98),
+	Vector3(-.362,.366,.86),Vector3(-.178,.30,.61),
+	Vector3(.014,.23,.32),Vector3(.21,.168,.075),
+	Vector3(.38,.117,-.095),Vector3(.454,.055,-.128),
+	Vector3(.286,0,0)]
+func recovery(t: float) -> Vector3:
+	var u := t*10.
+	var i := mini(9,floori(u))
+	return RECOVERY[i].cubic_interpolate(RECOVERY[i+1],RECOVERY[maxi(0,i-1)],RECOVERY[mini(10,i+2)],u-i)
+
+# xyz is ankle position, w is pitch. At walk the two 53% supports overlap.
 func step_target(side: String, cycle: float, stride: float, floor_rot: Quaternion, drop: float) -> Vector4:
 	var side_sign := 1. if side=="L" else -1.
 	# Ground speed changes immediately. Shorten stance before the upper
@@ -252,18 +277,29 @@ func step_target(side: String, cycle: float, stride: float, floor_rot: Quaternio
 	var up := sin(PI*t)
 	up *= (1.+.12*run*(1.-up))*(1.-smoothstep(.977,1.,t))
 	var z := stride*(stance*.5-cycle+smoothstep(.035,.965,t))
+	var arc := Vector3.ZERO
+	if run>0. and t>0.:
+		arc = recovery(t)
+		# Preserve the support velocity and pitch through the seams.
+		var blend := run*smoothstep(0.,.085,t)*(1.-smoothstep(.89,.98,t))
+		z = lerpf(z,arc.x,blend)
 	var target: Vector3 = rest["Foot"+side]
 	target.x = lerpf(target.x,side_sign*.105,amount)
 	target.z = lerpf(target.z,z,amount*(1.-.42*pivot_load))
 	# Heel -> flat -> toe. Roll about the boot's contact patch, not
 	# the ankle centre. Use less roll at sprint cadence.
-	var heel := .145*smoothstep(.68,.89,t)*(1.-smoothstep(.89,1.,t))
+	var heel := .16*smoothstep(.62,.85,t)*(1.-smoothstep(.89,1.,t))
 	var toe := .26*smoothstep(0.,.20,t)*(1.-smoothstep(.21,.69,t))
 	var roll := (toe-heel)*amount*(1.-run)
 	var pivot := Vector3(0.,-.098,.144 if roll>0 else -.047)
 	target += pivot-Quaternion(Vector3.RIGHT,roll)*pivot
-	target.y += amount*up*lerpf(.105+.021*cos(t*PI),.38,run)
+	var pass_low := smoothstep(.32,.64,t)*(1.-smoothstep(.74,.94,t))
+	target.y += amount*up*lerpf(.105+.021*cos(t*PI)-.022*pass_low,.38,run)
 	var pitch := roll+up*amount*(.17+.44*run)
+	if run>0. and t>0.:
+		var blend := run*smoothstep(0.,.04,t)*(1.-smoothstep(.91,.98,t))
+		target.y = lerpf(target.y,rest["Foot"+side].y+arc.y*amount,blend)
+		pitch = lerpf(pitch,arc.z*amount,blend)
 	if gathering:
 		var planted := side==support_side
 		var u := smoothstep(.15,.32,stop_time) if planted else smoothstep(0.,.15,stop_time)
@@ -293,8 +329,10 @@ func step_target(side: String, cycle: float, stride: float, floor_rot: Quaternio
 	target = floor_rot*target-Vector3.UP*drop
 	var front := side_sign*lead
 	var jump := Vector3(side_sign*.13,.31+front*.048+.044*lift,front*(.3+.1*lift)-.065)
-	target = target.lerp(jump,air)
-	return Vector4(target.x,target.y,target.z,lerpf(pitch,.29+.13*lift,air))
+	# Let the trailing toe extend before folding the legs under the body.
+	var fold := air*(1.-.76*smoothstep(.36,1.,takeoff))
+	target = target.lerp(jump,fold)
+	return Vector4(target.x,target.y,target.z,lerpf(pitch,.29+.13*lift,fold)+.15*takeoff)
 
 func plant_foot(side: String, side_sign: float, target: Vector3, stance: bool, t: float) -> Vector3:
 	# Recover the previous contact in this frame, including actual
