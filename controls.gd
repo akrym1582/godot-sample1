@@ -1,5 +1,8 @@
 extends Control
 
+signal cleared
+var automatic := false
+
 signal orbit(delta: Vector2)
 signal zoom(delta: float)
 signal reset_requested
@@ -74,6 +77,7 @@ func clear() -> void:
 	jump_time = 0.
 	orbiting = false
 	fingers.clear()
+	cleared.emit()
 	queue_redraw()
 
 func _notification(what: int) -> void:
@@ -123,7 +127,7 @@ func _input(event: InputEvent) -> void:
 			if jump_id<0:
 				jump_id = id
 				jump_time = .12
-		elif p.distance_to(dash_center()) <= 52 and dash_id < 0:
+		elif not automatic and p.distance_to(dash_center()) <= 52 and dash_id < 0:
 			dash_id = id
 		elif STATS.has_point(p):
 			stats = not stats
@@ -190,7 +194,8 @@ func _draw() -> void:
 	draw_multiline(ticks,Color("fff8dad9"),3.,true)
 	disc(center()+stick*52,32,Color("fff4c9"))
 	disc(jump_center(),53,Color("a9472bed"),"Jump")
-	disc(dash_center(),45,Color("bd7826") if dash_id >= 0 else Color("145159db"),"Dash")
+	if not automatic:
+		disc(dash_center(),45,Color("bd7826") if dash_id >= 0 else Color("145159db"),"Dash")
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color("145159df")
 	style.set_corner_radius_all(22)

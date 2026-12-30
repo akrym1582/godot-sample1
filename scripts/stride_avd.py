@@ -1,0 +1,48 @@
+"""Continue from rotate.py's landscape session using Android system input."""
+import json
+import subprocess
+import sys
+import time
+
+
+def adb(*args):
+    return subprocess.check_output(["adb", *map(str, args)], timeout=30, text=True).strip()
+
+
+pid = adb("shell", "pidof", sys.argv[1])
+if not pid.isdigit():
+    raise RuntimeError("IslandLife is not running")
+
+
+def frames():
+    log = adb("logcat", "-d", "--pid="+pid, "-v", "raw", "-s", "godot:I")
+    if "ERROR:" in log:
+        raise RuntimeError(log[-3000:])
+    return [json.loads(line[17:]) for line in log.splitlines() if line.startswith("IslandLife frame ")]
+
+
+def wait(after, predicate, label):
+    deadline = time.monotonic() + 20
+    while time.monotonic() < deadline:
+        for state in frames():
+            if state["frame"] > after and predicate(state):
+                print("PASS", label, state, flush=True)
+                return state
+        time.sleep(.15)
+    raise RuntimeError(label + " missing " + str(frames()[-1:]))
+
+
+last = frames()[-1]
+adb("shell", "input", "tap", *last["plaza"])
+home = wait(last["frame"], lambda s: abs(s["pos"][2]) < .03 and not s["moving"], "plaza")
+x, y = home["jump"]
+adb("shell", f"input tap {x} {y}; sleep .28; input tap {x} {y}")
+air = wait(home["frame"], lambda s: s["air_used"] and s["pos"][1] > 1.45, "second impulse")
+wait(air["frame"], lambda s: not s["air_used"] and s["pos"][1] < .04, "landed")
+x, y = home["walk"]
+adb("shell", "input", "motionevent", "DOWN", x, y-16)
+try:
+    run = wait(air["frame"], lambda s: s["sprint"] and s["speed"] > 10, "automatic sprint")
+finally:
+    adb("shell", "input", "motionevent", "UP", x, y-16)
+wait(run["frame"], lambda s: not s["moving"] and s["stick"] == -1, "braked")
