@@ -163,6 +163,21 @@ func check_bag(actor,hz:int) -> void:
 		var joint:int=coat.GUSSET+(4*3+2)*coat.C+4
 		var point:Vector3=coat.rail[coat.C+4]+Vector3.RIGHT*.069
 		var sag:float=(coat.frames[5]*point-coat.frames[joint]*point).y
+		if angle>1.:
+			var fabric=coat.shell
+			var stable:bool=fabric.collisions>0
+			var front:=0.
+			var back:=0.
+			for i in fabric.x.size():
+				var delta:Vector3=fabric.x[i]-fabric.guide[i]
+				stable=stable and delta.is_finite() and delta.length()<.24
+				if i%fabric.COUNT<fabric.H:
+					stable=stable and delta.length()<.00001
+				elif i>=fabric.COUNT:
+					if i%fabric.H==1: front-=delta.y
+					if i%fabric.H==7: back-=delta.y
+			print("SHELL ",hz," mean side drop ",front/8.," ",back/8.," contacts ",fabric.collisions)
+			check(stable and minf(front,back)>.08,"sewn shoulder with contact-supported crown and two hanging faces")
 		var steady:bool=coat.net[tracked].distance_to(coat.memory[tracked])<.001
 		print("BAG ",hz," ",angle," ",sag," settled ",steady," err ",coat.net[tracked].distance_to(coat.memory[tracked]))
 		for i in coat.net.size():

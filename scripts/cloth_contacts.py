@@ -64,7 +64,7 @@ def pieces(path, tube=False, whole=False, coat=False, wrap=False, gusset=False):
             def smooth(x):
                 x=np.clip(x,0,1)
                 return x*x*(3-2*x)
-            if wrap and gusset in (2,3,4):
+            if wrap and gusset in (2,3,4,5):
                 axis=.15+.235*(1.413-p[:,1])+.165*np.maximum(1.19-p[:,1],0.)-.01*(p[:,0]>0)
                 v=np.clip((axis+.031-abs(p[:,0]))/.10,0,1)
                 loose=smooth((v-.18)/.78)*smooth((abs(p[:,0])-.125)/.033)
@@ -114,7 +114,7 @@ def pieces(path, tube=False, whole=False, coat=False, wrap=False, gusset=False):
                 along=(d*y).sum(1)
                 r=np.linalg.norm(d-y*along[:,None],axis=1)
                 share=(1-smooth((abs(along)-.031)/.068))*(1-smooth((r-.078)/.038))
-                if gusset==4:
+                if gusset>=4:
                     outer=smooth(((d*x).sum(1)*np.where(left,1.,-1.)-.022)/.049)
                     gain=outer*smooth((along+.050)/.062)*(1-smooth((along-.072)/.127))*(1-smooth((r-.102)/.038))
                     band=np.floor(gain*8+.5).astype(int)
@@ -152,6 +152,34 @@ def pieces(path, tube=False, whole=False, coat=False, wrap=False, gusset=False):
             weights=np.take_along_axis(weights,order,axis=1)
             weights/=weights.sum(1,keepdims=True)
             assert np.allclose(weights.sum(1),1,atol=1e-4)
+            if gusset==5:
+                ax=.15+.235*(1.413-p[:,1])+.165*np.maximum(1.19-p[:,1],0.)-.01*left
+                dy=np.abs(p[:,0])-ax
+                u=np.clip((1.409-p[:,1])/.46,0,1)
+                z=np.where(left,.002+.146*u*u,-.017-.018*np.sin(np.pi*u))
+                face=np.clip((p[:,2]-z)/.070,-1,1)
+                dist=np.clip((.089-dy)/.054,0,4)
+                v=4+face*np.maximum(dist,smooth(abs(p[:,2]-z)/.055))
+                share=smooth((np.abs(p[:,0])-.133)/.033)*smooth((p[:,1]-1.014)/.100)*(1-smooth((p[:,1]-1.338)/.061))
+                share*=smooth((dy+.091)/.082)*(free<=0)
+                share*=smooth((np.hypot(dy,p[:,2]-z)-.069)/.029)
+                u*=8
+                v*=.5
+                col=np.minimum(v.astype(int),3)
+                row=np.minimum(u.astype(int),7)
+                src=np.full(793,-1)
+                src[[23,24,41,4,5,22]]=np.arange(6)
+                channel=src[joints]
+                n=771+(np.maximum(channel,0)*9+row[:,None])*5+col[:,None]
+                x,y=v-col,u-row
+                fraction=share[:,None]*(channel>=0)
+                corner=np.stack([(1-x)*(1-y),x*(1-y),(1-x)*y,x*y],axis=1)
+                joints=np.hstack([joints,(n[:,:,None]+[0,1,5,6]).reshape(len(p),-1)])
+                weights=np.hstack([weights*(1-fraction),((weights*fraction)[:,:,None]*corner[:,None,:]).reshape(len(p),-1)])
+                order=np.argsort(-weights,axis=1,kind='stable')[:,:8]
+                weights=np.take_along_axis(weights,order,axis=1)
+                joints=np.take_along_axis(joints,order,axis=1)
+                weights/=weights.sum(1,keepdims=True)
         if wrap and kind in ('sleeve','collar','under'):
             def ramp(x,lo,hi):
                 f=np.clip((x-lo)/(hi-lo),0,1)
@@ -189,10 +217,10 @@ AUDIT = [24,41,56,58,70,68,60,69,67,5,53,59,79,77,61,78,76,55,4,22,23,52]
 def measure(parts, matrices, label, frame):
     trees = {}
     cloth = matrices
-    if len(matrices) in (557,563,719,744,761,793):
+    if len(matrices) in (557,563,719,744,761,793,1063):
         cloth = matrices.copy()
         cloth[[4,22,23,52]]=matrices[-4:]
-        if len(matrices) in (761,793): cloth[AUDIT]=matrices[-len(AUDIT):]
+        if len(matrices) in (761,793,1063): cloth[AUDIT]=matrices[-len(AUDIT):]
         if len(matrices)==744: cloth[55]=matrices[-5]
     for key, side, p, triangles, w, j in parts:
         xyz = np.einsum('ni,nijk,nj->nk', w, (cloth if key=="sleeve" else matrices)[j], p)
@@ -229,13 +257,14 @@ if __name__ == '__main__':
     whole = "--whole" in logs
     if whole: logs.remove("--whole")
     if tube: logs.remove("--tube")
+    if "--shell" in logs: logs.remove("--shell")
     if "--bell" in logs: logs.remove("--bell")
     if "--ring" in logs: logs.remove("--ring")
     if "--bag" in logs: logs.remove("--bag")
     if "--gusset" in logs: logs.remove("--gusset")
     assert logs
     for name in ('TravelFar.glb','Traveler.glb'):
-        gusset = 4 if "--bell" in sys.argv else 3 if "--ring" in sys.argv else 2 if "--bag" in sys.argv else "--gusset" in sys.argv
+        gusset = 5 if "--shell" in sys.argv else 4 if "--bell" in sys.argv else 3 if "--ring" in sys.argv else 2 if "--bag" in sys.argv else "--gusset" in sys.argv
         parts = list(pieces(Path(folder)/name, tube or coat or wrap, whole, coat or wrap, wrap, gusset))
         for log in logs:
             frames = 0
@@ -245,7 +274,7 @@ if __name__ == '__main__':
                     continue
                 _, frame, values = line.split(' ', 2)
                 matrices = np.asarray(json.loads(values))
-                expected = ((793,) if gusset==4 else (744,761) if gusset==3 else (719,) if gusset==2 else (563,) if gusset else (553,557)) if wrap else (392 if coat else 296 if tube else 80,)
+                expected = ((1063,) if gusset==5 else (793,) if gusset==4 else (744,761) if gusset==3 else (719,) if gusset==2 else (563,) if gusset else (553,557)) if wrap else (392 if coat else 296 if tube else 80,)
                 assert len(matrices) in expected and matrices.shape[1:]==(4,3) and np.isfinite(matrices).all()
                 assert int(frame)==frames
                 measure(parts, matrices, name+'@'+Path(log).name, frame)

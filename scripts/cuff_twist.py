@@ -21,8 +21,8 @@ def measure(path, p, w, j, version):
             if f not in (48, 76, 120, 154, 177, 209):
                 continue
             a = np.array(json.loads(data))
-            assert len(a) in ((793,) if version==4 else (744,761))
-            copied = AUDIT if len(a) in (761,793) else AUDIT[-5:]
+            assert len(a) in ((1063,) if version==5 else (793,) if version==4 else (744,761))
+            copied = AUDIT if len(a) in (761,793,1063) else AUDIT[-5:]
             a[copied] = a[-len(copied):]
             vertices[f] = np.einsum('ni,nijk,nj->nk', w, a[j], p)
     for f, g in [(48, 76), (120, 154), (177, 209)]:
@@ -45,9 +45,12 @@ for name in ['Traveler','TravelFar']:
         if path == '--bell':
             version = 4
             continue
-        if version == 4:
+        if path == "--shell":
+            version = 5
+            continue
+        if version >= 4:
             rest,w,j = next((p,w,j) for k,_,p,_,w,j in
-                            pieces(ROOT/('avatar/'+name+'.glb'), True, True, True, True, 4) if k=='sleeve')
+                            pieces(ROOT/('avatar/'+name+'.glb'), True, True, True, True, version) if k=='sleeve')
             assert np.array_equal(rest,p)
         print(name, path, mask.sum())
         measure(path, p[mask], w[mask], j[mask], version)

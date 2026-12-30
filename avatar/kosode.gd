@@ -23,6 +23,8 @@ var garment: Wrap
 
 # Inside face of the kosode. Two sewn boundaries, a sliding arm support,
 # free bottom selvage. World gravity is evaluated in skeleton space.
+const Shell=preload("res://avatar/sode.gd")
+var shell: Shell
 const Cuff = preload("res://avatar/cuff.gd")
 var cuff_ring: Cuff
 const GUSSET := 337
@@ -87,6 +89,8 @@ func hang(dt:float,down:Vector3,reset:bool,move:Transform3D) -> void:
 			var u:=float(c)/(C-1)
 			var point:=rail[start+c]
 			contact_line[start+c]=(upper*point).lerp(lower*point,smoothstep(.25,.52,u))
+			var crown:=side*Shell.COUNT+c*Shell.H+Shell.MID
+			contact_line[start+c]+=(shell.x[crown]-shell.guide[crown])*open*shell.load_ratio[side]
 			if reset:
 				for row in ROWS:
 					var i:=first+row*C+c
@@ -181,6 +185,8 @@ func hang(dt:float,down:Vector3,reset:bool,move:Transform3D) -> void:
 					local.z=clampf(local.z,-.005,.005)
 					local.x=-sign_x*maxf(-sign_x*local.x,.20*delta.length())
 					var offset:=anchor.basis*local*open
+					var ease:=shell.load_ratio[side]*v*smoothstep(.0,.27,u)*(1.-smoothstep(.46,.82,u))
+					offset+=down*.077*ease*open+inward*.091*ease*open*open*open
 					# Let the facing turn with the crease while slack is
 					# released. Keep the top edge and mouth flat.
 					var slack:=smoothstep(.24,.40,span)*v
@@ -197,8 +203,9 @@ func init(full := false) -> void:
 	if full:
 		garment=Wrap.new()
 		cuff_ring=Cuff.new()
+		shell=Shell.new()
 		make_bag()
-	var size := FIT+COUNT*2+(Wrap.COUNT+SUPPORT.size()*3*C+Cuff.N*2+4*Cuff.BANDS if full else 0)
+	var size := FIT+COUNT*2+(Wrap.COUNT+SUPPORT.size()*3*C+Cuff.N*2+4*Cuff.BANDS+Shell.EXTRA if full else 0)
 	for i in size:
 		add_bone("Cloth%d"%i)
 	frames.resize(size)
@@ -296,6 +303,7 @@ func split(part: MeshInstance3D) -> ArrayMesh:
 		# Use a fitted ivory underlayer behind the hakama side vents.
 		# The original hips stay available for offline contact checks.
 		cols.append(Color(.745,.716,.659) if flags[i]==Wrap.P.LINING else color[i])
+		if garment: cols[-1].a=1. if flags[i]==1 and absf(p[i].x)>.166 else 0.
 		norm.append(normal[i])
 		var uv := coordinate(p[i]) if flags[i]==1 else Vector4.ZERO
 		if garment and flags[i]==1:
@@ -330,6 +338,7 @@ func split(part: MeshInstance3D) -> ArrayMesh:
 					ws[best]=-1.
 				for slot in 8: w[i*8+slot]/=sum_w
 			cuff_ring.bind_vertex(p[i],j,w,8*i)
+			if uv.z<=0.: shell.bind_section(p[i],j,w,8*i)
 		var panel := garment!=null and uv.z<=0.
 		if panel: uv=garment.coordinate(p[i],flags[i])
 		var k := 8*i
@@ -380,6 +389,10 @@ func split(part: MeshInstance3D) -> ArrayMesh:
 	model.surface_set_material(0,mat)
 	silk.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,b,[],{},Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS)
 	silk.surface_set_material(0,mat)
+	if garment:
+		var fabric:=ShaderMaterial.new()
+		fabric.shader=preload("res://avatar/silk.gdshader")
+		silk.surface_set_material(0,fabric)
 	skins.append(silk)
 	return model
 
@@ -535,6 +548,7 @@ func solve(tube,dt:float,belt:Transform3D,move:Transform3D,reset:bool,hands:Arra
 		old_h=h
 	if garment:
 		garment.step(tube,dt,move,reset,frames,wake)
+		shell.step(frames,dt,reset,move,prev.basis.inverse()*Vector3.DOWN)
 		hang(dt,prev.basis.inverse()*Vector3.DOWN,reset,move)
 		if contact: palm(belt)
 		cuff_ring.solve(frames,dt,reset,move,prev.basis.inverse()*Vector3.DOWN)

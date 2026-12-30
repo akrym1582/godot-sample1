@@ -30,8 +30,8 @@ func _ready() -> void:
 			mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	detailed.free()
 	motion = Motion.new(rig)
-	# Available in the synthetic AVD build and by explicit desktop opt-in.
-	var full := OS.has_feature("avd") or "--wafuku" in OS.get_cmdline_user_args()
+	# Standard Android launch and AVD share the same cloth path.
+	var full := OS.has_feature("android") or OS.has_feature("avd") or "--wafuku" in OS.get_cmdline_user_args()
 	if full or "--kosode" in OS.get_cmdline_user_args():
 		coat=Kosode.new()
 		add_child(coat)

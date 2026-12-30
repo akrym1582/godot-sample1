@@ -21,18 +21,20 @@ def cuff(path, version):
 
 
 args = sys.argv[sys.argv.index('--')+1:]
+shell = "--shell" in args
+if shell: args.remove("--shell")
 bell = "--bell" in args
 if bell: args.remove("--bell")
-a,b = poses(args[0],(719,)),poses(args[1],(793,) if bell else (744,761))
+a,b = poses(args[0],(719,)),poses(args[1],(1063,) if shell else (793,) if bell else (744,761))
 assert np.allclose(a[:, :80], b[:, :80], atol=1e-6, rtol=0)
 for m in (a,b):
     m[:, [4,22,23,52]] = m[:, -4:]
-if b.shape[1] in (761,793):
+if b.shape[1] in (761,793,1063):
     b[:,AUDIT] = b[:,-len(AUDIT):]
 else:
     b[:,55] = b[:,-5]
 for name in ('Traveler.glb', 'TravelFar.glb'):
-    old,new = [cuff(ROOT/'avatar'/name,i) for i in (2,4 if bell else 3)]
+    old,new = [cuff(ROOT/'avatar'/name,i) for i in (2,5 if shell else 4 if bell else 3)]
     assert np.array_equal(old[0],new[0])
     p = old[0]
     for sign in (-1,1):
