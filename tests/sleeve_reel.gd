@@ -8,13 +8,15 @@ func run() -> void:
 	var origin: Vector2 = hud.center()
 	var eye := Camera3D.new()
 	current_scene.add_child(eye)
-	var folder := "res://build/sleeves"
+	var folder := "res://build/motion"
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(folder))
-	for i in 300:
+	for i in 390:
 		match i:
-			6,177: touch(origin+Vector2.UP*65,true,1)
-			160,265: touch(origin,false,1)
+			6,177,294: touch(origin+Vector2.UP*65,true,1)
+			160,265,360: touch(origin,false,1)
 			230: drag(origin+Vector2.RIGHT*65,1)
+			310: touch(hud.dash_center(),true,2)
+			346: touch(hud.dash_center(),false,2)
 		if i==45:
 			current_scene.change_distance(-200)
 			eye.current = true
@@ -22,9 +24,10 @@ func run() -> void:
 		var offset := Vector3(0,.15,3.07)
 		if i>=82: offset.z = -3.07
 		if i>=123: offset = Vector3(3.04,.05,-.55)
-		if i>=177:
+		if i>=177 and i<294:
 			aim.y += .17
 			offset = Vector3(1.49,.03,-.46) if i<230 else Vector3(.74,.09,1.55)
+		if i>=294: offset = Vector3(3.16,.0,-.28)
 		eye.fov = 43.
 		eye.position = aim+offset
 		eye.look_at(aim)

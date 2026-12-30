@@ -91,15 +91,15 @@ const DASH := [
 # One step: impact, compression, mid-support, release, flight.
 # Channels are hip descent (metres), forward chest pitch and rebound.
 const LOAD := [
-	Vector3(.056,.080,.0), Vector3(.071,.104,.7),
-	Vector3(.049,.074,1.), Vector3(.022,.032,.38),
-	Vector3(.009,.009,-.25), Vector3(.012,-.004,-.65),
+	Vector3(.052,.071,.0), Vector3(.061,.088,.7),
+	Vector3(.047,.071,1.), Vector3(.028,.038,.38),
+	Vector3(.015,.014,-.25), Vector3(.014,.005,-.65),
 	Vector3(.025,.014,-.68), Vector3(.043,.046,-.36)]
 # Heel contact, loading, rise over the ankle, transfer to the other foot.
 # Descent and lateral travel in metres, sampled once per step.
 const TRANSFER := [
-	Vector2(.060,0.),Vector2(.068,.009),Vector2(.048,.025),Vector2(.026,.036),
-	Vector2(.012,.040),Vector2(.010,.035),Vector2(.021,.028),Vector2(.042,.015)]
+	Vector2(.056,0.),Vector2(.059,.014),Vector2(.047,.028),Vector2(.031,.037),
+	Vector2(.018,.041),Vector2(.015,.038),Vector2(.024,.029),Vector2(.042,.015)]
 var arm_pose := [Vector2.ZERO,Vector2.ZERO]
 var counter := 0.
 var shoulder_lag := 0.
@@ -181,12 +181,14 @@ func update(dt: float, speed: float, vertical: float, grounded: bool, normal: Ve
 	sway = lerpf(sway,clampf(turn/maxf(.001,dt)*.052,-.55,.55),1.-exp(-13.*dt))
 	amount = move_toward(amount,clampf(speed/1.6,0.,1.),dt*(7.5 if speed>0. else 4.2))
 	run = move_toward(run,smoothstep(2.6,7.6,speed),dt*6.)
-	var stride := lerpf(1.30,3.25,run)
+	# At part stick, offset some of the shortening from amount so the beat slows too.
+	# The same distance drives the ankle target and phase progression.
+	var stroll := 1.-smoothstep(.35,1.6,speed)
+	var stride := lerpf(1.30+.42*stroll,3.25,run)
 	# Bound cadence as stride length catches up with a dash. Advancing
 	# a walk-length step at 8 m/s swept a boot 26 cm in a single tick.
 	var cadence := speed/(stride*maxf(amount,.15))
-	if run>0. or speed>1.6:
-		cadence = minf(cadence,lerpf(2.15/1.30,8./3.25,run))
+	cadence = minf(cadence,lerpf(2.15/1.30,8./3.25,run))
 	var transfer := absf(bearing)*(1.-run)*amount
 
 	phase = fposmod(phase+cadence*dt*(1.-air),1.)
@@ -203,8 +205,14 @@ func update(dt: float, speed: float, vertical: float, grounded: bool, normal: Ve
 	var breath := sin(clock*2.33)
 	# Lower after heel strike, rise as the body passes over the planted foot.
 	var bounce := cos(2.*angle-.69)
-	var weight: Vector2 = TRANSFER[i].cubic_interpolate(TRANSFER[(i+1)&7],TRANSFER[(i-1)&7],TRANSFER[(i+2)&7],u-i)
-	var lateral := lerpf(.039*sin(angle),weight.y,smoothstep(0.,1.,minf(u,8.-u)))*(1. if phase<.5 else -1.)
+	# Mirror the neighbouring step's lateral tangents across double support.
+	# Height repeats each step, signed weight transfer every two steps.
+	var before: Vector2 = TRANSFER[(i-1)&7]
+	var after: Vector2 = TRANSFER[(i+2)&7]
+	if i==0: before.y = -before.y
+	if i>=6: after.y = -after.y
+	var weight: Vector2 = TRANSFER[i].cubic_interpolate(TRANSFER[(i+1)&7],before,after,u-i)
+	var lateral := weight.y*(1. if phase<.5 else -1.)
 	# Compress on the launch tick. Never defer the jump input for a wind-up.
 	var crouch := .132*sink+.090*smoothstep(.13,1.,takeoff)+.008*air+drive*lerpf(weight.x,load_pose.x+.014,run)
 	if gathering:
@@ -214,7 +222,7 @@ func update(dt: float, speed: float, vertical: float, grounded: bool, normal: Ve
 	crouch += .032*pivot_load+.044*brake
 	var shift := Vector3(lerpf(.59*lateral,.019*support,run)*drive+.006*(1.-amount)*breath+.029*sway,-crouch,0.)
 	shift.x += .024*pivot_leg*transfer
-	hip_rotation = Quaternion.from_euler(Vector3(0,-.063*bearing-(.078+.027*run)*beat*drive,-lerpf(.020,.038,run)*support*drive))
+	hip_rotation = Quaternion.from_euler(Vector3(0,-.063*bearing-(.078+.027*run)*beat*drive,-lerpf(.020,.032,run)*support*drive))
 	rig.set_bone_pose_rotation(ids.Pelvis,hip_rotation)
 	# The body origin sits above steep ground because the capsule has
 	# a rounded base. Use the same tangent plane for both shoes.
@@ -244,7 +252,7 @@ func update(dt: float, speed: float, vertical: float, grounded: bool, normal: Ve
 	shoulder_lag = lerpf(shoulder_lag,impact,1.-exp(-22.*dt))
 	var lean := coast+.10*air+shoulder_lag+.12*push-.051*brake
 	lean += drive*lerpf(.016*bounce,load_pose.y-.034,run)
-	var roll := lerpf(.052,-.035,run)*support*drive-.38*sway
+	var roll := lerpf(.059,.072,run)*support*drive-.38*sway
 	counter = lerpf(counter,(.201+.071*run)*left_pose.w*drive+.34*sway+.123*bearing,1.-exp(-42.*dt))
 	rotate("Spine",lean+.011*breath,counter,roll)
 	# Hold gaze near the travel heading while shoulders travel underneath.
@@ -278,7 +286,8 @@ func update(dt: float, speed: float, vertical: float, grounded: bool, normal: Ve
 			guard = clearance
 		rotate("Arm"+side,arm,-sign_x*.085*drive*(1.-swing),.132*guard+sign_x*(.052*drive+(.43-.18*lift)*air+.013*breath))
 		rotate("Elbow"+side,elbow)
-		rotate("Hand"+side,.085*swing+.038*push+.12*(smooth.y-flex),.068*sign_x*drive,-sign_x*.055*run)
+		var release := pitch-smooth.x
+		rotate("Hand"+side,.075*swing+.038*push+.34*release,.068*sign_x*drive-.24*sign_x*release,-sign_x*.055*run)
 		for finger in ["Index","Middle","Ring","Little"]:
 			rotate(finger+".02."+side,0.,0.,-sign_x*(.16+.15*drive+.32*run))
 		sleeves(side,sign_x,smooth.x+elbow,drag,guard,dt)
@@ -325,14 +334,14 @@ func step_target(side: String, cycle: float, stride: float, floor_rot: Quaternio
 		target.z += opening*(.056 if spin else .091)
 	# Heel -> flat -> toe. Roll about the boot's contact patch, not
 	# the ankle centre. Use less roll at sprint cadence.
-	var heel := .16*smoothstep(.62,.85,t)*(1.-smoothstep(.89,1.,t))
-	var toe := .26*smoothstep(0.,.20,t)*(1.-smoothstep(.21,.69,t))
+	var heel := .17*smoothstep(.59,.84,t)*(1.-smoothstep(.87,1.,t))
+	var toe := .31*smoothstep(0.,.16,t)*(1.-smoothstep(.19,.61,t))
 	var roll := (toe-heel)*amount*(1.-run)
 	var pivot := Vector3(0.,-.098,.144 if roll>0 else -.047)
 	target += pivot-Quaternion(Vector3.RIGHT,roll)*pivot
 	var pass_low := smoothstep(.32,.64,t)*(1.-smoothstep(.74,.94,t))
-	target.y += amount*up*lerpf(.105+.021*cos(t*PI)-.022*pass_low,.38,run)
-	var pitch := roll+up*amount*(.17+.44*run)
+	target.y += amount*up*lerpf(.097+.028*cos(t*PI)-.025*pass_low,.38,run)
+	var pitch := roll+up*amount*(.14+.47*run)
 	if run>0. and t>0.:
 		var blend := run*smoothstep(0.,.04,t)*(1.-smoothstep(.91,.98,t))
 		target.y = lerpf(target.y,rest["Foot"+side].y+arc.y*amount,blend)
@@ -466,6 +475,12 @@ func sleeves(side: String, sign_x: float, pitch: float, drag: float, guard: floa
 	var root_angle := clampf(lerpf(hang,stream,fast),-.44,1.08)
 	var bend := clampf(lerpf(.64,.27,fast)*(lower.x-pitch)+.19*lower.y,-.32,.36)
 	var curl := clampf(lerpf(.52,.25,fast)*(edge.x-upper.x)+.14*edge.y,-.38,.45)
-	rotate("Drape"+side,root_angle,0.,upper.z+.26*guard)
-	rotate("Fold"+side,bend,0.,lower.z*.29+.055*guard)
-	rotate("Cuff"+side,curl,0.,edge.z*.48+.055*guard)
+	# Bunch the cloth as the hand decelerates. The heavy edge still
+	# travels out while the middle folds in the opposite direction.
+	var softness := 1.-.66*fast
+	var fold := clampf(upper.x-lower.x,-.29,.29)*softness
+	var wake := clampf(lower.x-edge.x,-.32,.32)*softness
+	var billow := sign_x*absf(fold)*.16
+	rotate("Drape"+side,root_angle,sign_x*.22*fold,upper.z+.26*guard+billow)
+	rotate("Fold"+side,bend+.34*fold,sign_x*.54*wake,lower.z*.29+.055*guard-.72*billow)
+	rotate("Cuff"+side,curl-.31*wake,-sign_x*.48*fold,edge.z*.48+.055*guard+sign_x*.21*wake+.08*guard*softness)
