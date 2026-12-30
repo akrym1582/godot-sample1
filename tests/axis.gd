@@ -173,6 +173,15 @@ func assess(samples: Array) -> void:
 		var sweep := span(samples,j+5,25,110)
 		print("Rig Z wrist and tip spans m ",wrist_span," ",sweep)
 		check(sweep>wrist_span,"tip travels farther than wrist")
+		# A wide stroke can hide a constant forward or backward bias.
+		var rear := INF
+		var front := -INF
+		for i in range(25,110):
+			var extent: float = samples[i][j+5]-samples[i][25]
+			rear = minf(rear,extent)
+			front = maxf(front,extent)
+		print("Signed sleeve peaks mm ",j," ",rear*1000.," ",front*1000.)
+		check(front>(.39 if j==11 else .27) and rear<(-.15 if j==11 else -.33),"both ends of arm swing preserved")
 		var mid := span(samples,j+4)
 		var tip := span(samples,j+6)
 		print("Sleeve lag ticks, mid/tip travel relative to elbow m ",[lag,mid,tip])

@@ -7,6 +7,7 @@ var prev := PackedVector3Array()
 var pattern := PackedVector3Array()
 var links: Array[Vector4] = []
 var base := Vector3.ZERO
+var previous_guide := PackedVector3Array()
 var last_h := 0.
 
 func _init(half := "") -> void:
@@ -23,8 +24,8 @@ func _init(half := "") -> void:
 				connect_pair(i-1,i,Pattern.STRUCTURE.y)
 				connect_pair(i-6,i,Pattern.SHEAR)
 				connect_pair(i-5,i-1,Pattern.SHEAR)
-			if row>1: connect_pair(i-10,i,Pattern.BEND.x)
-			if x>1: connect_pair(i-2,i,Pattern.BEND.y)
+			if row>1: connect_pair(i-10,i,Pattern.BEND.x*(1.-row*.15))
+			if x>1: connect_pair(i-2,i,Pattern.BEND.y*(1.-row*.15))
 
 func connect_pair(a: int,b: int,k: float) -> void:
 	links.append(Vector4(a,b,pattern[a].distance_to(pattern[b]),k))
@@ -56,6 +57,7 @@ func solve(frame: Transform3D, anchors: PackedVector3Array, arm: Vector3, hand: 
 	if points.is_empty() or dt<=0. or dt>.1 or points[2].distance_to(anchors[2])>.45:
 		points = anchors.duplicate()
 		prev = points.duplicate()
+		previous_guide = anchors.duplicate()
 		last_h = 0.
 		return
 	var steps := ceili(90.*dt)
@@ -71,10 +73,18 @@ func solve(frame: Transform3D, anchors: PackedVector3Array, arm: Vector3, hand: 
 			prev[i] = points[i]+drift
 			# Soft guidance carries the broad arm motion into the cloth.
 			# Only the seam is kinematic. The hem has the most freedom.
-			var goal := anchors[i]-travel*(1.-t)
-			var stiffness := (385.-i*6.) if skirt else (265.-i*5.)
+			var goal := previous_guide[i].lerp(anchors[i],t)
+			var seam_speed := (anchors[i]-previous_guide[i]-travel)/dt
+			var depth := floorf(i*.2)*.25
+			# The root stays fitted while the lower rows can coast.
+			var stiffness := lerpf(405.,216.,depth) if skirt else lerpf(300.,128.,depth)
 			var force := Vector3.DOWN*9.81+(goal-points[i])*stiffness
-			points[i] += drift+v.limit_length(5.*h)*exp(-9.*h)+force*h*h
+			# Damp motion out of the panel plane more than sliding down it.
+			var across := points[i+1 if i%5<4 else i]-points[i-1 if i%5>0 else i]
+			var normal := across.cross(points[i]-points[i-5]).normalized()
+			var wind := (seam_speed.limit_length(3.)*.36-v/h).dot(normal)
+			force += normal*clampf(wind*absf(wind)*1.25,-18.,18.)
+			points[i] += drift+v.limit_length(5.*h)*exp(-7.5*h)+force*h*h
 		for iteration in 2:
 			project()
 			for i in range(5,25):
@@ -89,3 +99,4 @@ func solve(frame: Transform3D, anchors: PackedVector3Array, arm: Vector3, hand: 
 				if left: slide(i,blade,end,Pattern.BLADE)
 		last_h = h
 		ratio = 1.
+	previous_guide = anchors.duplicate()

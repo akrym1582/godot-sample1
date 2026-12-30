@@ -590,8 +590,8 @@ func sleeves(side: String, sign_x: float, pitch: float, drag: float, guard: floa
 	var sweep := 1.-smoothstep(-.045,.142,reach) if side=="L" else 1.-smoothstep(-.19,.034,reach)
 	var recovery := sweep*amount*(1.-fast)*(1.-.75*pivot_load)
 	var wave := follow("Sweep"+side,Vector3(catch,recovery,0.),42.,.74,dt)
-	var trail := (.21 if side=="L" else .18)*wave.y
-	var send := (.216 if side=="L" else .43)*wave.x
+	var trail := (.21 if side=="L" else .184)*wave.y
+	var send := (.216 if side=="L" else .439)*wave.x
 	var hang := lerpf(.15,.86,amount)*upper.x+.42*a-pitch
 	var stream := 1.12*upper.y-.39*upper.x
 	var root_angle := clampf(lerpf(hang,stream,fast)-send*.42+trail*.42,-.78,1.08)
@@ -643,7 +643,7 @@ func sleeves(side: String, sign_x: float, pitch: float, drag: float, guard: floa
 	var point := local*(sheet.points[24]-guide[24]-hem_drift*.78).limit_length(.05)
 	var across := frame.basis*fold.basis*Vector3.FORWARD
 	panel.edge(frame.basis*(fold.origin-.08*fold.basis.z),across,frame.basis.y,dt)
-	var mix := lerpf(.67,.19,forward)*(1.-fast)*(1.-pivot_load)
+	var mix := lerpf(.61,.22,forward)*(1.-.67*fast)*(1.-pivot_load)
 	rib = (local*panel.rib).lerp(rib,mix)
 	leaf = (local*panel.leaf).lerp(leaf,mix)
 	bow *= mix
@@ -668,6 +668,17 @@ func sleeves(side: String, sign_x: float, pitch: float, drag: float, guard: floa
 	var drape := rig.get_bone_global_pose(ids["Drape"+side])
 	bow *= .36
 	point *= .34
+	# Let the hanging corner move under its own weight as the opening
+	# lifts. Preserve forward reach while the trailing fold drops.
+	var fall := local*Vector3.DOWN
+	var drop := fall*(.013*wave.y+(.039 if side=="L" else .018)*wave.x)
+	var flex := local*(hem_drift-middle_drift).limit_length(.13)
+	var ripple := follow("Ripple"+side,flex,24.,.76,dt)
+	var tail := Vector3(0.,ripple.y*.085,ripple.z*.047)*(1.-pivot_load)
+	bow += drop*.3
+	rib += drop*.55
+	point += drop*.72+tail
+	leaf += drop+tail
 	rig.set_bone_pose_position(ids["Fold"+side],rig.get_bone_rest(ids["Fold"+side]).origin+drape.basis.transposed()*bow*scale_edge)
 	rig.set_bone_pose_position(ids["Cuff"+side],rig.get_bone_rest(ids["Cuff"+side]).origin+fold.basis.transposed()*(point-bow)*scale_edge)
 	rig.set_bone_pose_position(ids["Rib"+side],fold.basis.transposed()*(rib-bow)*scale_edge)
@@ -711,8 +722,14 @@ func pleats(side: String, dt: float) -> void:
 	var pitch := clampf(-drift.z*1.4,-.094,.094)
 	var twist := clampf(shear.x*.53,-.048,.048)
 	var flare := outward*clampf(.028+drift.x*outward*1.45,.0,.105)
+	# A passing knee lifts the front of the panel. Track vertical
+	# curvature independently of the leg's pitch, including landing.
+	var centre := inv*(sheet.points[12]-guide[12])
+	var rise := clampf(drift.y-centre.y*.7,-.035,.115)
+	var arc := follow("Billow"+side,Vector3(pitch,clampf(rise*.32,-.008,.025),flare),24.,.72,dt)
 	var id: int = ids["Hem"+side]
 	# During a crossover the inner pleat is weighted to both legs.
 	# Reduce the extra flare as the base pose takes up its clearance.
 	var freedom := pleat_drive*(1.-smoothstep(.035,.22,absf(sway)))
-	rig.set_bone_pose_rotation(id,rig.get_bone_pose_rotation(id)*Quaternion.from_euler(Vector3(pitch,twist,flare)*freedom))
+	rig.set_bone_pose_position(id,rig.get_bone_rest(id).origin+Vector3.UP*arc.y*freedom)
+	rig.set_bone_pose_rotation(id,rig.get_bone_pose_rotation(id)*Quaternion.from_euler(Vector3(arc.x,twist,arc.z)*freedom))

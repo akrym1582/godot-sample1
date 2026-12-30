@@ -4,6 +4,9 @@ extends "res://tests/axis.gd"
 func run() -> void:
 	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
 	await scene_changed
+	if "--shift" in OS.get_cmdline_user_args():
+		# A different idle phase exposed over-lift near the forward reversal.
+		await frames(40)
 	actor = current_scene.model
 	for rate in [30,60,90]:
 		Engine.physics_ticks_per_second = rate
@@ -59,6 +62,7 @@ func measure_turn(rate: int, near: bool) -> void:
 	var gravity := Vector2.ZERO
 	var peak := Vector2.ZERO
 	var skirt := Vector2.ONE
+	var proxy_blade := INF
 	var knee_gap := INF
 	var motion := Vector2.ZERO
 	var at_rest := 0.
@@ -103,6 +107,13 @@ func measure_turn(rate: int, near: bool) -> void:
 			var pin: Vector3 = actor.rig.global_transform*waist*(panel.pattern[2]-actor.motion.rest.Pelvis)
 			safe = safe and panel.points[2].distance_to(pin)<.0001
 			for node in panel.points: safe = safe and node.is_finite()
+			if slot==0:
+				var basis := actor.rig.global_transform*waist
+				var start: Vector3 = basis*(Vector3(.243,.9,-.014)-actor.motion.rest.Pelvis)
+				var end: Vector3 = basis*(Vector3(.517,.46,-.407)-actor.motion.rest.Pelvis)
+				for k in range(5,25):
+					var p: Vector3 = panel.points[k]
+					proxy_blade = minf(proxy_blade,p.distance_to(Geometry3D.get_closest_point_to_segment(p,start,end)))
 		var pelvis := waist.affine_inverse()
 		var chest := bone("Spine").affine_inverse()
 		for row: Array in rows:
@@ -158,6 +169,8 @@ func measure_turn(rate: int, near: bool) -> void:
 	slip.sort()
 	check(slip[int(.95*slip.size())]<120.,"three-sample world contact through reversal")
 	print("Turn ",rate," near ",near," samples ",slip.size()," p95/max mm ",[slip[int(.95*slip.size())],slip[-1]]," arm/blade/trunk mm ",gaps*1000.," rest degrees ",gravity)
+	print("Left pleat proxy to blade axis mm ",proxy_blade*1000.)
+	check(proxy_blade>.0519,"left skirt clears scabbard capsule")
 	print("Pleat peak L/R, settled and knee mm ",motion*1000.," ",at_rest*1000.," ",knee_gap*1000.)
 	check(minf(motion.x,motion.y)>.005 and motion.length()<.055,"two free hems displace actual skin without overextension")
 	check(at_rest<.001 and knee_gap>.068,"pleats settle and clear knee")
