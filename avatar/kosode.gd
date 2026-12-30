@@ -543,6 +543,7 @@ func solve(tube,dt:float,belt:Transform3D,move:Transform3D,reset:bool,hands:Arra
 	if garment and contact:
 		cuff_ring.facing(frames)
 		cuff_ring.left_facing(frames)
+		cuff_ring.hanging_edge(frames,dt,reset,move,prev.basis.inverse()*Vector3.DOWN)
 	for k in frames.size():
 		set_bone_pose_position(k,frames[k].origin)
 		set_bone_pose_rotation(k,frames[k].basis.get_rotation_quaternion())

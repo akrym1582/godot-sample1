@@ -223,3 +223,50 @@ func left_facing(frames:Array[Transform3D]):
 		var dir:Vector3=-fore.basis.x
 		var fix:=clampf(.040-inner.dot(dir),0.,.022)*(1.-smoothstep(.032,.077,inner.slide(dir).length()))
 		frames[START+j].origin+=dir*fix
+
+# Free end of the opening. A short, inextensible line hanging from the
+# support, integrated in the same moving frame as the wrist ring.
+var line_dt:=0.
+var ends:=[Vector3.ZERO,Vector3.ZERO]
+var past:=[Vector3.ZERO,Vector3.ZERO]
+func hanging_edge(frames:Array[Transform3D],dt:float,reset:bool,move:Transform3D,down:Vector3):
+	var steps:=clampi(ceili(dt*120.),1,12)
+	var h:=clampf(dt/steps,.001,.010)
+	for s in 2:
+		var fore:=sleeve[s]
+		var wrist:Vector3=fore*WRIST[s]
+		var axis:Vector3=(fore*ELBOW[s]-wrist).normalized()
+		var outward:Vector3=fore.basis*(ELBOW[s]-WRIST[s]).cross(Vector3.BACK).normalized()*(1. if s==0 else -1.)
+		var upright:=smoothstep(.53,.98,-outward.dot(down))
+		var p:Vector3=move*ends[s]
+		var q:Vector3=move*past[s]
+		if reset:
+			p=wrist-axis*.105
+			q=p
+		for k in steps:
+			var ratio:=h/line_dt if k==0 and line_dt>0. else 1.
+			var v:=((p-q)*ratio).limit_length(h*2.6)*exp(-13.*h)
+			q=p
+			p+=v+down*9.81*h*h
+			var radial:=p-wrist
+			p=wrist+(radial.normalized() if radial.length_squared()>1e-10 else down)*.105
+		ends[s]=p
+		past[s]=q
+		# The facing can pull down on the pocket but goes slack
+		# on descent. Do not let the moving wrist drive it through the palm.
+		var sag:=p-wrist+axis*.105
+		var delta:=sag*upright*smoothstep(0.,.025,sag.dot(down))
+		var hem:=55 if s==0 else 52
+		frames[hem].origin+=delta*1.05
+		for c in N:
+			var i:=s*N+c
+			var depth:float=(fore*base[i]-wrist).dot(down)
+			frames[START+i].origin+=delta*smoothstep(-.057,.032,depth)*.68
+		# Transfer tension across the existing 6 x 8 pocket. The
+		# lower rows retain their simulated height and lateral folds.
+		for i in 48:
+			var u:=float(i%6)/5.
+			var w:=.24+.76*smoothstep(.0,.82,u)
+			var v:=float(i/6)/7.
+			frames[80+s*48+i].origin+=delta.slide(down)*w*(.93+.21*v)+down*delta.dot(down)*w*.64*(1.-.77*v)
+	line_dt=h

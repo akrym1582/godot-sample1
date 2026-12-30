@@ -227,6 +227,22 @@ func check_cuff(actor,hz:int) -> void:
 	var above:float=point.y-(coat.frames[5]*ring.WRIST[1]).y
 	print("FACING ",hz," height ",above)
 	check(above>.030 and above<.060,"gravity lowers facing onto raised forearm")
+	# Probe the actual stitched end in both rendered meshes. It used to
+	# extend out beneath the fingers even after the hand stopped rolling.
+	for skin in coat.skins:
+		var arr:Array=skin.surface_get_arrays(0)
+		var rest:PackedVector3Array=arr[Mesh.ARRAY_VERTEX]
+		var nearest:=0
+		var target:=Vector3(-.344,.851,-.065)
+		for i in rest.size():
+			if rest[i].distance_squared_to(target)<rest[nearest].distance_squared_to(target):
+				nearest=i
+		var tip:=Vector3.ZERO
+		for i in range(8*nearest,8*nearest+8):
+			tip+=(coat.frames[arr[Mesh.ARRAY_BONES][i]]*rest[nearest])*arr[Mesh.ARRAY_WEIGHTS][i]
+		var offset:Vector3=tip-coat.frames[5]*ring.WRIST[1]
+		print("LIP ",hz," ",rest[nearest]," offset ",offset)
+		check(rest[nearest].distance_to(target)<.025 and offset.y<-.054 and absf(offset.x)<.055,"free lip falls below wrist in both LODs")
 	# Isolate wrist roll, then pronation. The rim must not rotate like
 	# a rigid extension of the hand while the centreline is stationary.
 	var elbow:=rig.find_bone("ElbowR")
