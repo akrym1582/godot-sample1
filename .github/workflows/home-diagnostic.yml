@@ -1,0 +1,17 @@
+name: Matched HOME diagnostic
+on:
+  push:
+    branches: [diagnostics/home-981a531]
+permissions:
+  contents: read
+jobs:
+  paired:
+    runs-on: ubuntu-latest
+    timeout-minutes: 13
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 4
+          persist-credentials: false
+      - run: APK=true bash scripts/install-ci.sh
+      - run: bash scripts/paired-home.sh
