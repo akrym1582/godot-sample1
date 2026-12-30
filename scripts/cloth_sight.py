@@ -28,7 +28,7 @@ def crossing(a,b):
 
 def inspect(parts,m,lod,frame):
     cloth=m.copy()
-    if len(m) in (557,563):
+    if len(m) in (557,563,719):
         cloth[[4,22,23,52]]=m[-4:]
     trees=[]
     for key,side,p,t,w,j in parts:
@@ -69,10 +69,11 @@ def inspect(parts,m,lod,frame):
 LABELS.update({'crossed collar':'collar','undercollar':'under','Obi':'obi','sash ends':'tie'})
 path=Path(sys.argv[-1])
 for lod in ['Traveler','TravelFar']:
-    parts=list(pieces(ROOT/'avatar'/(lod+'.glb'),True,True,True,True,"--gusset" in sys.argv))
+    parts=list(pieces(ROOT/'avatar'/(lod+'.glb'),True,True,True,True,2 if "--bag" in sys.argv else "--gusset" in sys.argv))
     for line in path.open():
         if line.startswith('POSE '):
             _,frame,m=line.split(' ',2)
             matrices=np.asarray(json.loads(m))
+            assert (len(matrices)==719)==("--bag" in sys.argv)
             assert (len(matrices)==563)==("--gusset" in sys.argv)
             inspect(parts,matrices,lod,frame)

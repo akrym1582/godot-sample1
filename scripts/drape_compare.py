@@ -29,7 +29,7 @@ def posed(table, data, mask):
 
 def compare(name, a, b, lift):
     kind = 'sleeve' if lift else 'skirt'
-    old, new = (surface(name, kind, mode) for mode in (False, True))
+    old, new = (surface(name, kind, level) for level in (False, 2))
     p = old[0]
     assert np.array_equal(p, new[0])
     if lift:
@@ -53,7 +53,7 @@ def compare(name, a, b, lift):
 
 mode, before, after = sys.argv[sys.argv.index('--')+1:]
 assert mode in ('lift', 'jump')
-old, new = matrices(before, 557), matrices(after, 563)
+old, new = matrices(before, 557), matrices(after, 719)
 assert np.allclose(old[:, :80], new[:, :80], atol=1e-6, rtol=0)
 for m in (old, new):
     m[:, [4, 22, 23, 52]] = m[:, -4:]

@@ -63,7 +63,30 @@ def pieces(path, tube=False, whole=False, coat=False, wrap=False, gusset=False):
             def smooth(x):
                 x=np.clip(x,0,1)
                 return x*x*(3-2*x)
-            if wrap and gusset:
+            if wrap and gusset==2:
+                axis=.15+.235*(1.413-p[:,1])+.165*np.maximum(1.19-p[:,1],0.)-.01*(p[:,0]>0)
+                v=np.clip((axis+.031-abs(p[:,0]))/.10,0,1)
+                loose=smooth((v-.18)/.78)*smooth((abs(p[:,0])-.125)/.033)
+                loose*=smooth((p[:,1]-.795)/.182)*(1-smooth((p[:,1]-1.355)/.043))
+                loose*=1-smooth((abs(p[:,0])-.219)/.041)*(1-smooth((p[:,1]-.994)/.086))
+                channels=np.full(80,-1)
+                channels[[23,24,41,4,5,22]]=np.arange(6)
+                channel=channels[joints]
+                x=np.clip((1.345-p[:,1])/.415,0,1)*8
+                y=np.maximum(0.,v*3-1.)
+                c=np.minimum(x.astype(int),7)
+                r=np.minimum(y.astype(int),1)
+                n=553+(np.maximum(channel,0)*3+r[:,None])*9+c[:,None]
+                f,t=x-c,y-r
+                share=loose[:,None]*(channel>=0)
+                area=np.stack([(1-f)*(1-t),f*(1-t),(1-f)*t,f*t],axis=1)
+                weights=np.hstack([weights*(1-share),((weights*share)[:,:,None]*area[:,None,:]).reshape(len(p),-1)])
+                joints=np.hstack([joints,(n[:,:,None]+[0,1,9,10]).reshape(len(p),-1)])
+                order=np.argsort(-weights,axis=1,kind='stable')[:,:8]
+                weights=np.take_along_axis(weights,order,axis=1)
+                joints=np.take_along_axis(joints,order,axis=1)
+                weights/=weights.sum(1,keepdims=True)
+            elif wrap and gusset:
                 axis=.15+.235*(1.413-p[:,1])+.165*np.maximum(1.19-p[:,1],0.)-.01*(p[:,0]>0)
                 loose=(1-smooth((abs(p[:,0])-axis+.030)/.067))*smooth((abs(p[:,0])-.123)/.04)
                 loose*=smooth((p[:,1]-.752)/.203)*(1-smooth((p[:,1]-1.33)/.078))
@@ -133,7 +156,7 @@ def pieces(path, tube=False, whole=False, coat=False, wrap=False, gusset=False):
 def measure(parts, matrices, label, frame):
     trees = {}
     cloth = matrices
-    if len(matrices) in (557,563):
+    if len(matrices) in (557,563,719):
         cloth = matrices.copy()
         cloth[[4,22,23,52]]=matrices[-4:]
     for key, side, p, triangles, w, j in parts:
@@ -171,10 +194,11 @@ if __name__ == '__main__':
     whole = "--whole" in logs
     if whole: logs.remove("--whole")
     if tube: logs.remove("--tube")
+    if "--bag" in logs: logs.remove("--bag")
     if "--gusset" in logs: logs.remove("--gusset")
     assert logs
     for name in ('TravelFar.glb','Traveler.glb'):
-        gusset = "--gusset" in sys.argv
+        gusset = 2 if "--bag" in sys.argv else "--gusset" in sys.argv
         parts = list(pieces(Path(folder)/name, tube or coat or wrap, whole, coat or wrap, wrap, gusset))
         for log in logs:
             frames = 0
@@ -183,7 +207,7 @@ if __name__ == '__main__':
                     continue
                 _, frame, values = line.split(' ', 2)
                 matrices = np.asarray(json.loads(values))
-                expected = ((563,) if gusset else (553,557)) if wrap else (392 if coat else 296 if tube else 80,)
+                expected = ((719,) if gusset==2 else (563,) if gusset else (553,557)) if wrap else (392 if coat else 296 if tube else 80,)
                 assert len(matrices) in expected and matrices.shape[1:]==(4,3) and np.isfinite(matrices).all()
                 assert int(frame)==frames
                 measure(parts, matrices, name+'@'+Path(log).name, frame)

@@ -21,69 +21,181 @@ var bind_ids := PackedInt32Array()
 const Wrap = preload("res://avatar/wrap.gd")
 var garment: Wrap
 
-# Underarm gusset. Paired translation channels inherit only the seam
-# transforms. Distribution across the cloth is in bind space, not a
-# rotation of the hand. The wrist rim and the arm-facing top stay fitted.
+# Inside face of the kosode. Two sewn boundaries, a sliding arm support,
+# free bottom selvage. World gravity is evaluated in skeleton space.
 const GUSSET := 337
 const SUPPORT := [23,24,41,4,5,22]
-var fall := PackedVector3Array()
-var velocity := PackedVector3Array()
-var prior := PackedVector3Array()
-var seam_speed := PackedVector3Array()
+const C := 9
+const ROWS := 5
+const PANEL := C*ROWS
+var net := PackedVector3Array()
+var memory := PackedVector3Array()
+var rail := PackedVector3Array()
+var contact_line := PackedVector3Array()
+var dt_last:=0.
 
-func underarm(p:Vector3) -> float:
+func underarm(p:Vector3) -> Vector3:
 	var x:=absf(p.x)
 	var ax:=.15+.235*(1.413-p.y)+.165*maxf(1.19-p.y,0.)
 	if p.x>0.: ax-=.010
-	var across:=1.-smoothstep(-.030,.037,x-ax)
-	# Inner lip of the opening: do not pull the palm-side seam
-	# through the wrist as the arm descends.
+	var v:=clampf((ax+.031-x)/.10,0.,1.)
 	var rim:=smoothstep(.219,.26,x)*(1.-smoothstep(.994,1.08,p.y))
-	return (1.-rim)*across*smoothstep(.123,.163,x)*smoothstep(.752,.955,p.y)*(1.-smoothstep(1.33,1.408,p.y))
+	var free:=(1.-rim)*smoothstep(.18,.96,v)*smoothstep(.125,.158,x)*smoothstep(.795,.977,p.y)*(1.-smoothstep(1.355,1.398,p.y))
+	return Vector3(clampf((1.345-p.y)/.415,0.,1.)*(C-1),v*(ROWS-1),free)
 
-func hang(dt:float,down:Vector3,reset:bool) -> void:
-	# The unsupported depth grows from armhole to elbow. Resolve
-	# gravity normal to the resting grain, damp the returning fold.
-	for k in SUPPORT.size():
-		var anchor:=frames[SUPPORT[k]]
-		var side:=1. if k<3 else -1.
-		var axis:=anchor.basis*Vector3(.30*side,-.954,0.)
-		var reach:=smoothstep(.334,.94,absf(axis.x))
-		var depth:float=[.262,.278,.266][k%3]
-		var target:=down*reach*depth
-		# A separate mass below each section of the sleeve, driven
-		# by acceleration of its support. Only feed this into the
-		# hanging region, never the fitted rim.
-		var ref_point := Vector3(side*(.183+.047*(k%3)),1.285-.126*(k%3),0.)
-		var point:=anchor*ref_point
-		var speed:=((point-prior[k])/maxf(.004,dt)).limit_length(3.)
-		if reset:
-			speed=Vector3.ZERO
-			seam_speed[k]=speed
-			fall[k]=target
-			velocity[k]=Vector3.ZERO
-		var impulse:=(seam_speed[k]-speed).limit_length(.75)
-		velocity[k]+=impulse*reach*.72
-		seam_speed[k]=speed
-		prior[k]=point
-		var count:=clampi(ceili(dt*120.),1,12)
-		var h:=clampf(dt/count,0.,1./120.)
-		for sub in count:
-			velocity[k]=(velocity[k]+(target-fall[k])*405.*h)*exp(-24.*h)
-			fall[k]+=velocity[k]*h
-		# Gather slack toward the pocket rather than leave a notch
-		# between the bell under the elbow and the hanging end.
-		anchor.origin+=fall[k]+Vector3.RIGHT*side*fall[k].length()*(.26 if k%3 else .085)
-		frames[GUSSET+k]=anchor
+func make_bag():
+	for side in 2:
+		for c in C:
+			var u:=float(c)/(C-1)
+			var y:=1.345-.415*u
+			var x:=.15+.235*(1.413-y)+.165*maxf(1.19-y,0.)
+			rail.append(Vector3(x-.01 if side==0 else -x,y,lerpf(.02,.14,u) if side==0 else -.03))
+	net.resize(PANEL*2)
+	memory.resize(net.size())
+	contact_line.resize(rail.size())
+
+func limit(a:int,b:int,length:float,ratio:float) -> void:
+	var d:=net[b]-net[a]
+	var magnitude:=d.length()
+	if magnitude<=length: return
+	var excess:=d*((magnitude-length)*ratio/magnitude)
+	if a%PANEL<C: net[b]-=excess
+	else:
+		net[a]+=excess*.5
+		net[b]-=excess*.5
+
+func hang(dt:float,down:Vector3,reset:bool,move:Transform3D) -> void:
+	var steps:=clampi(ceili(dt*90.),1,9)
+	var h:=clampf(dt/steps,.001,.012)
+	var inv:=frames[0].affine_inverse()
+	for side in 2:
+		var first:=side*PANEL
+		var sign_x:=1. if side==0 else -1.
+		var upper:=frames[23 if side==0 else 4]
+		var lower:=frames[24 if side==0 else 5]
+		var shoulder:=upper*rail[side*C]
+		var elbow:=upper*rail[side*C+3]
+		var cuff:=lower*rail[side*C+C-1]
+		var span:=absf(cuff.x-shoulder.x)
+		var open:=smoothstep(.138,.405,span)
+		var along_arm:=(cuff-shoulder).normalized()
+		var inward:=Vector3.LEFT*sign_x
+		var start:=side*C
+		for c in C:
+			var u:=float(c)/(C-1)
+			var point:=rail[start+c]
+			contact_line[start+c]=(upper*point).lerp(lower*point,smoothstep(.25,.52,u))
+			if reset:
+				for row in ROWS:
+					var i:=first+row*C+c
+					net[i]=contact_line[start+c]+down*.045*row
+					memory[i]=net[i]
+		if not reset:
+			for i in range(first+C,first+PANEL):
+				var travel:=((move*net[i]-net[i])*.18).limit_length(.03)
+				net[i]+=travel
+				memory[i]+=travel
+		# Capsule projection on the entire wrist sheet as well as
+		# the underarm sheet. Pinned rows retain seam support.
+		for i in range(side*COUNT+W,(side+1)*COUNT):
+			var a:=Geometry3D.get_closest_point_to_segment(pos[i],shoulder,elbow)
+			var b:=Geometry3D.get_closest_point_to_segment(pos[i],elbow,cuff)
+			var near:=a if a.distance_squared_to(pos[i])<b.distance_squared_to(pos[i]) else b
+			var gap:=pos[i]-near
+			if gap.length()<.059:
+				var push:=gap.normalized()*(.059-gap.length())*open
+				pos[i]+=push
+				last[i]+=push*.84
+		for tick in steps:
+			for c in C:
+				var id:=first+c
+				# Support over the arm. Underneath, only the two ends
+				# are sewn: the material can bow away from the elbow.
+				net[id]=contact_line[start+c]
+			for i in range(first+C,first+PANEL):
+				var dv:=(net[i]-memory[i])*(h/maxf(h*.25,dt_last))
+				memory[i]=net[i]
+				# Compression against the flank damps the sheet as
+				# the hand comes back down, before it can invert.
+				if open<.5:
+					var row:=(i-first)/C
+					var tucked:=net[first+i%C]+down*.083*row
+					dv+=(tucked-net[i])*185.*(.5-open)*h*h
+				net[i]+=dv.limit_length(4.*h)*exp(-(11.+13.*(1.-open))*h)+down*9.81*h*h
+			for repeat in 4:
+				for r in range(1,ROWS):
+					for c in C:
+						var u:=float(c)/(C-1)
+						var i:=first+r*C+c
+						var drop:=.403+.007*smoothstep(0.,.77,u)
+						limit(i-C,i,drop/(ROWS-1),.95)
+						if c: limit(i-1,i,.068,.88)
+						if c>1: limit(i-2,i,.121,.34)
+						if c: limit(i-C-1,i,.127,.43)
+						if c+1<C: limit(i-C+1,i,.127,.43)
+						if r>1: limit(i-2*C,i,drop*.495,.40)
+						if c==0:
+							# Short armhole seam, not a clamped lower edge.
+							limit(first,i,.38*r/(ROWS-1),.5)
+							net[i]=net[i].lerp(net[first]+down*.38*r/(ROWS-1),.055)
+						if c==C-1:
+							# Share edge tension with the hanging wrist pocket.
+							# The opening itself remains supported by the lip.
+							var edge:=side*COUNT+roundi(float(r)*(H-1)/(ROWS-1))*W
+							var join:=pos[edge]-net[i]
+							var excess:=join-join.limit_length(.036)
+							var pull:=excess.limit_length(.02)*open
+							net[i]+=pull*.35
+							pos[edge]-=pull*.13
+							last[edge]-=pull*.116
+						var joint:=Geometry3D.get_closest_point_to_segment(net[i],shoulder,elbow)
+						var other:=Geometry3D.get_closest_point_to_segment(net[i],elbow,cuff)
+						if net[i].distance_squared_to(other)<net[i].distance_squared_to(joint): joint=other
+						var delta:=net[i]-joint
+						if delta.length()<.066: net[i]=joint+delta.normalized()*.066
+						var local:=inv*net[i]
+						local.x=sign_x*maxf(.167,local.x*sign_x)
+						net[i]=frames[0]*local
+		# Transfer three transverse samples of the shared sheet per
+		# column. Duplicate the source frames to preserve exact bind
+		# detail when the cloth compresses against the torso.
+		for c in C:
+			var u:=float(c)/(C-1)
+			var point:=rail[start+c]
+			var fitted:=upper.interpolate_with(lower,smoothstep(.25,.52,u))
+			for band in 3:
+				var v:=float(band+1)/3.
+				var r:=v*(ROWS-1)
+				var i:=first+c+mini(int(r),ROWS-2)*C
+				var q:=net[i].lerp(net[i+C],r-mini(int(r),ROWS-2))
+				q+=along_arm*.085*v*smoothstep(.22,.86,u)*open
+				var delta:=(q-fitted*(point+inward*(.10*v-.031))).limit_length(.387)
+				for channel in 3:
+					var index:=side*3+channel
+					var anchor:=frames[SUPPORT[index]]
+					# The free section cannot pass through the arm to
+					# the outside face when the elbow flexes.
+					var local:=anchor.basis.inverse()*delta
+					local.z=clampf(local.z,-.005,.005)
+					local.x=-sign_x*maxf(-sign_x*local.x,.20*delta.length())
+					var offset:=anchor.basis*local*open
+					# Let the facing turn with the crease while slack is
+					# released. Keep the top edge and mouth flat.
+					var slack:=smoothstep(.24,.40,span)*v
+					var pleat:float=[0.,-.18,.16,-.28,.08,.24,-.23,.18,0.][c]
+					var ridge:float=[0.,.003,.015,-.008,-.006,.011,.004,-.017,0.][c]
+					var ref:=point+inward*(.10*v-.031)
+					var center:=anchor*ref
+					anchor.basis=anchor.basis*Basis(Vector3.RIGHT,pleat*slack*2.1)
+					anchor.origin=center+offset+anchor.basis.z*ridge*slack*1.25-anchor.basis*ref
+					frames[GUSSET+(index*3+band)*C+c]=anchor
+	dt_last=h
 
 func init(full := false) -> void:
 	if full:
 		garment=Wrap.new()
-		fall.resize(SUPPORT.size())
-		velocity.resize(SUPPORT.size())
-		prior.resize(SUPPORT.size())
-		seam_speed.resize(SUPPORT.size())
-	var size := FIT+COUNT*2+(Wrap.COUNT+SUPPORT.size() if full else 0)
+		make_bag()
+	var size := FIT+COUNT*2+(Wrap.COUNT+SUPPORT.size()*3*C if full else 0)
 	for i in size:
 		add_bone("Cloth%d"%i)
 	frames.resize(size)
@@ -184,17 +296,25 @@ func split(part: MeshInstance3D) -> ArrayMesh:
 		norm.append(normal[i])
 		var uv := coordinate(p[i]) if flags[i]==1 else Vector4.ZERO
 		if garment and flags[i]==1:
-			var loose:=underarm(p[i])
+			var bag:=underarm(p[i])
+			var loose:=bag.z
 			if loose>0.:
-				# Six duplicates are shared by both LODs. Preserve the
+				# The proxy samples are shared by both LODs. Preserve the
 				# original bind transforms when gravity has no lever arm.
 				var ids:=j.slice(8*i,8*i+8)
 				var ws:=w.slice(8*i,8*i+8)
 				for slot in 8:
 					var g:=SUPPORT.find(ids[slot])
 					if g<0 or ws[slot]<=0.: continue
-					ids.append(GUSSET+g)
-					ws.append(ws[slot]*loose)
+					var x:=mini(C-2,int(bag.x))
+					var y:=maxf(0.,bag.y*.75-1.)
+					var r:=mini(1,int(y))
+					var n:=GUSSET+(g*3+r)*C+x
+					var weight:=ws[slot]*loose
+					var f:=bag.x-x
+					var t:=y-r
+					ids.append_array(PackedInt32Array([n,n+1,n+C,n+C+1]))
+					ws.append_array(PackedFloat32Array([weight*(1.-f)*(1.-t),weight*f*(1.-t),weight*(1.-f)*t,weight*f*t]))
 					ws[slot]*=1.-loose
 				var sum_w:=0.
 				for slot in 8:
@@ -364,7 +484,7 @@ func solve(tube,dt:float,belt:Transform3D,move:Transform3D,reset:bool,hands:Arra
 					var across := float(i%W)/(W-1)
 					var arch := 4.*across*(1.-across)
 					var lag := wake[side]
-					line+=belt.basis*Vector3(s*arch*(.004+.010*absf(lag)),0.,-(.002+.007*arch)*lag)*(4.*row*(1.-row))
+					line+=belt.basis*Vector3(s*arch*(.004+.010*absf(lag)),0.,-(.002+.007*arch)*lag)*(4.*row*(1.-row))*(1.-smoothstep(.05,1.,tube.draft))
 				var bend := (line-pos[i])*.32
 				pos[i]+=bend
 				last[i]+=bend*.85
@@ -399,15 +519,38 @@ func solve(tube,dt:float,belt:Transform3D,move:Transform3D,reset:bool,hands:Arra
 					var distance := pos[i].distance_to(Geometry3D.get_closest_point_to_segment(pos[i],hand.origin,end))
 					if distance<.238:
 						var n := -hand.basis.z
-						var push := maxf(0.,(.081 if side==0 else (.111 if garment else .108))-(pos[i]-hand.origin).dot(n))*(1.-smoothstep(.108,.211,distance))
+						var push := maxf(0.,(.081 if side==0 else .108)-(pos[i]-hand.origin).dot(n))*(1.-smoothstep(.108,.211,distance))
 						pos[i]+=n*push
 						last[i]+=n*push*.89
 		old_h=h
-	for i in rest.size():
-		frames[FIT+i]=Transform3D(belt.basis,pos[i]-belt.basis*rest[i])
 	if garment:
 		garment.step(tube,dt,move,reset,frames,wake)
-		hang(dt,prev.basis.inverse()*Vector3.DOWN,reset)
+		hang(dt,prev.basis.inverse()*Vector3.DOWN,reset,move)
+		if contact: palm(belt)
+	for i in rest.size():
+		frames[FIT+i]=Transform3D(belt.basis,pos[i]-belt.basis*rest[i])
 	for k in frames.size():
 		set_bone_pose_position(k,frames[k].origin)
 		set_bone_pose_rotation(k,frames[k].basis.get_rotation_quaternion())
+
+# The inner edge mixes fitted and simulated influences. A node alone
+# can clear the hand even though the interpolated material cuts into it.
+# Rest probe from the exported right pocket, against the palm on bind 6.
+func palm(belt:Transform3D) -> void:
+	const EDGE:=Vector3(-.3425681,.8400772,-.0650806)
+	const PALM:=Vector3(-.2935,.883,-.023)
+	const NORMAL:=Vector3(.97113,-.20538,-.1199)
+	const GRID:=[57,58,63,64]
+	const MIX:=[.140785,.113587,.099154,.079998]
+	var sample:Vector3=(frames[52]*EDGE)*.370038+(frames[22]*EDGE)*.07658+(frames[76]*EDGE)*.061378+(frames[53]*EDGE)*.05848
+	for i in 4:
+		var j:int=GRID[i]
+		sample+=(pos[j]+belt.basis*(EDGE-rest[j]))*MIX[i]
+	var delta:=frames[6].affine_inverse()*sample-PALM
+	var d:=delta.dot(NORMAL)
+	if d>=.006 or d<-.018: return
+	var edge:=1.-smoothstep(.009,.025,(delta-NORMAL*d).length())
+	var push:=frames[6].basis*NORMAL*(.006-d)*edge/.433524
+	for j in GRID:
+		pos[j]+=push
+		last[j]+=push*.94

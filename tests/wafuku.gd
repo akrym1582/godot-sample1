@@ -153,12 +153,28 @@ func check_bag(actor,hz:int) -> void:
 	coat.pos.clear()
 	var arm:=rig.find_bone("ArmR")
 	var previous:=0.
+	var tracked:int=coat.PANEL*2-1-4
 	for angle in [0.,.48,1.26,0.]:
 		rig.set_bone_pose_rotation(arm,Quaternion(Vector3.FORWARD,angle))
 		for i in hz:
 			actor.tube.step(actor.motion,1./hz)
 			coat.step(actor.motion,actor.tube,actor.meshes[0].skin,1./hz)
-		var sag:float=coat.frames[5].origin.y-coat.frames[coat.GUSSET+4].origin.y
-		var steady:bool=coat.velocity[4].length()<.002
+		var joint:int=coat.GUSSET+(4*3+2)*coat.C+4
+		var point:Vector3=coat.rail[coat.C+4]+Vector3.RIGHT*.069
+		var sag:float=(coat.frames[5]*point-coat.frames[joint]*point).y
+		var steady:bool=coat.net[tracked].distance_to(coat.memory[tracked])<.001
+		print("BAG ",hz," ",angle," ",sag," settled ",steady," err ",coat.net[tracked].distance_to(coat.memory[tracked]))
+		for i in coat.net.size():
+			steady=steady and coat.net[i].is_finite()
+			if i%coat.PANEL>=coat.C:
+				steady=steady and coat.net[i].distance_to(coat.net[i-coat.C])<.25
 		check(steady and (sag<.002 if angle==0. else sag>previous+.03),"elbow drop follows lateral reach and settles")
 		previous=sag
+
+	# A free interior point must not inherit an instantaneous seam shift.
+	coat.net[tracked].z+=.023
+	coat.memory[tracked]=coat.net[tracked]
+	var start:Vector3=coat.net[tracked]
+	coat.step(actor.motion,actor.tube,actor.meshes[0].skin,1./hz)
+	var diff:float=start.distance_to(coat.net[tracked])
+	check(diff>.0001 and diff<.08,"free underarm reacts to a local impulse")
