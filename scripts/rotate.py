@@ -322,22 +322,28 @@ def run():
     for cycle in range(2):
         s = pause_turn(s,landscape,rapid=True)
         check(shell("pidof",pkg)==pid, "rapid same process "+str(cycle+1))
-    # A resized Godot surface can precede the Android input window. Require
-    # settled display and focus before the single post-HOME jump tap.
-    deadline = time.monotonic()+20
-    while time.monotonic()<deadline:
-        win = shell("dumpsys","window","displays")
-        if ("mRotation=1 mDeferredRotationPauseCount=0" in win
-                and re.search(r"mCurrentFocus=.*"+re.escape(pkg)+"/",win)
-                and "no ScreenRotationAnimation" in win):
-            break
-        time.sleep(.25)
-    else:
-        raise RuntimeError("Landscape input window did not settle")
-    ready = frame(landscape,idle,"focused after HOME")
-    same(s,ready)
-    tap(ready,"jump")
-    frame(landscape,lambda v:v["pos"][1]>s["pos"][1]+.1 and v["pose"]=="Jump","jump after HOME")
+        # A resized Godot surface can precede the Android input window. Require
+        # settled display and focus before one jump tap per return.
+        deadline = time.monotonic()+20
+        while time.monotonic()<deadline:
+            win = shell("dumpsys","window","displays")
+            if ("mRotation=1 mDeferredRotationPauseCount=0" in win
+                    and re.search(r"mCurrentFocus=.*"+re.escape(pkg)+"/",win)
+                    and "no ScreenRotationAnimation" in win):
+                break
+            time.sleep(.25)
+        else:
+            raise RuntimeError("Landscape input window did not settle")
+        ready = frame(landscape,idle,"focused after HOME")
+        same(s,ready)
+        tap(ready,"jump")
+        frame(landscape,lambda v:v["pos"][1]>s["pos"][1]+.1 and v["pose"]=="Jump","jump after HOME")
+        print("Verified post-HOME jump",cycle+1,flush=True)
+        if cycle == 0:
+            landed = frame(landscape,lambda v:idle(v) and v["pose"]=="Idle"
+                           and math.dist(v["pos"],s["pos"])<.05,"land before second HOME")
+            same(s,landed)
+            s = landed
     print([r for r in adb("logcat","-d","--pid="+pid,"-v","raw").decode().splitlines()
            if "IslandLife profile" in r])
     shell("am","force-stop",pkg)
