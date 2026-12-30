@@ -734,11 +734,32 @@ func sleeves(side: String, sign_x: float, pitch: float, drag: float, guard: floa
 		rig.set_bone_pose_position(ids.FoldR,rig.get_bone_pose_position(ids.FoldR)-drape.basis.transposed()*shift)
 		rig.set_bone_pose_position(ids.CuffR,rig.get_bone_pose_position(ids.CuffR)+ridge_pose.basis.transposed()*(shift-elbow.basis.z*.012*engage))
 
+		# The rear selvage crosses the flared hip before the wrist.
+		# Slide only this edge around the skirt, leaving the palm clear.
+		var selvage := rig.get_bone_global_pose(ids.RibR)
+		var waist := hip_pose.affine_inverse()*selvage
+		var compression := 0.
+		for probe in [Vector3(-.18,.89,-.217),Vector3(-.209,.838,-.19),Vector3(-.23,.79,-.165)]:
+			var p: Vector3 = waist*(probe-rest.RibR)+rest.Pelvis
+			var depth := 1.-smoothstep(.064,.195,absf(p.z))
+			compression = maxf(compression,(.244+p.x)*depth*smoothstep(.63,.74,p.y)*(1.-smoothstep(.935,1.035,p.y)))
+		hip_pressure = smoothstep(.015,.078,compression)*pleat_drive
+		var offset := hip_pose.basis.x*minf(compression*1.18,.108)*pleat_drive
+		# Counter the rib's small shared influence on the finger-side seam.
+		# Keep the cuff and hanging corner in their own frames.
+		var trim := offset*.01
+		rig.set_bone_pose_position(ids.FoldR,rig.get_bone_pose_position(ids.FoldR)+drape.basis.transposed()*trim)
+		rig.set_bone_pose_position(ids.CuffR,rig.get_bone_pose_position(ids.CuffR)-ridge_pose.basis.transposed()*trim)
+		rig.set_bone_pose_position(ids.RibR,rig.get_bone_pose_position(ids.RibR)-ridge_pose.basis.transposed()*(offset+trim))
+
 func escape(point: Vector3, start: Vector3, end: Vector3) -> float:
 	var gap := point.distance_to(Geometry3D.get_closest_point_to_segment(point,start,end))
 	return .043*(1.-smoothstep(.032,.112,gap))
 
+var hip_pressure := 0.
 var pleat_drive := 0.
+var rear_release := {}
+var front_release := {}
 var skirts := [Sheet.new("L"),Sheet.new("R")]
 
 func pleats(side: String, dt: float) -> void:
@@ -754,7 +775,12 @@ func pleats(side: String, dt: float) -> void:
 	for p in sheet.pattern:
 		var top: Vector3 = pelvis*(p-rest.Pelvis)
 		var lower: Vector3 = thigh*(p-rest["Thigh"+side])
-		guide.append(top.lerp(lower,1.-smoothstep(.756,1.006,p.y)))
+		# The waist carries the skirt. Contact with a retreating leg
+		# pushes the back out, a receding leg cannot pull it forward.
+		var follow_leg := 1.-smoothstep(.756,1.006,p.y)
+		if p.z<-.05: follow_leg = 0.
+		elif p.z>.05: follow_leg *= smoothstep(-.01,.05,(lower-top).dot(pelvis.basis.z))
+		guide.append(top.lerp(lower,follow_leg))
 	var blade: Vector3 = pelvis*(Vector3(.243,.9,-.014)-rest.Pelvis)
 	var end: Vector3 = pelvis*(Vector3(.517,.46,-.407)-rest.Pelvis)
 	sheet.solve(frame,guide,thigh.origin,knee.origin,foot.origin,blade,end,left,dt,
@@ -789,6 +815,22 @@ func pleats(side: String, dt: float) -> void:
 	# rising knee can open before the following crease catches up.
 	var hem := frame*rig.get_bone_global_pose(id)
 	var axis := pelvis.basis.z
+	var knee_local: Vector3 = pelvis.affine_inverse()*knee.origin+rest.Pelvis
+	# Intersect the hanging back with the upper-leg capsule in pelvis
+	# space. Release the rear columns as soon as the thigh moves away.
+	var hip_local: Vector3 = pelvis.affine_inverse()*thigh.origin+rest.Pelvis
+	var sample_point := Vector3(hip_local.x,.755,-.122)
+	var thigh_axis := Geometry3D.get_closest_point_to_segment(sample_point,hip_local,knee_local)
+	var moving := smoothstep(0.,.21,pleat_drive)
+	var loose := smoothstep(.093,.131,thigh_axis.z-sample_point.z)*moving
+	var front := Vector3(hip_local.x,.755,.127)
+	var ahead := Geometry3D.get_closest_point_to_segment(front,hip_local,knee_local)
+	front_release[side] = smoothstep(.090,.127,front.z-ahead.z)*moving
+	# One-sided follow-through: keep a little outward momentum
+	# when the leg pulls clear, but never trail an approaching leg.
+	var contact := Vector3(maxf(0.,ahead.z-.005),0.,minf(0.,thigh_axis.z+.018))
+	var coast := follow("Skirt"+side,contact,25.,.86,dt)-contact
+	rear_release[side] = loose
 	var stride := axis.dot(knee.origin-frame*rig.get_bone_global_pose(ids["Knee"+other]).origin)
 	var open := clampf(stride*3.,-1.,1.)
 	var closing := smoothstep(.08,.24,absf(sway))
@@ -822,6 +864,22 @@ func pleats(side: String, dt: float) -> void:
 			var edge: Vector3 = pelvis.affine_inverse()*(hem*(midline-rest["Hem"+side]))+rest.Pelvis
 			var folded_in := clampf((midline.x-edge.x)*outward-.014,0.,.031)
 			relief = pelvis.basis.x*(outward*folded_in*closing)
+			# Ease the leading ridge over a raised thigh.
+			relief += thigh.basis.z*.010*smoothstep(.26,.39,knee_local.z)*pleat_drive
+		elif k==2 and not left:
+			# The outermost right pleat yields slightly under the sleeve.
+			relief = pelvis.basis.x*.018*hip_pressure
 		elif k>=3:
 			relief = (pelvis.basis.x*clampf(sway*.07,-.024,.024)-axis*.016)*closing
 		rig.set_bone_pose_position(ids[key],hem.basis.inverse()*(thigh.basis*bend*freedom+relief)+pivot-rotation*pivot)
+
+		if k!=2:
+			# Remove inherited forward leg motion around the waist.
+			var rear: Transform3D = pelvis.translated_local(rest["Hem"+side]-rest.Pelvis)
+			var pin := hem.affine_inverse()*rear
+			var local := Transform3D(Basis(rotation),rig.get_bone_pose_position(ids[key]))
+			var hang := Transform3D.IDENTITY.interpolate_with(pin,loose if k>=3 else front_release[side])*local
+			var after := clampf(coast.z,-.023,0.) if k>=3 else clampf(coast.x,0.,.023)
+			hang.origin += hem.basis.inverse()*axis*after*freedom*(1.-run)*.42
+			rig.set_bone_pose_rotation(ids[key],hang.basis.get_rotation_quaternion())
+			rig.set_bone_pose_position(ids[key],hang.origin)

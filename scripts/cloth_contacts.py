@@ -59,7 +59,7 @@ def measure(parts, matrices, label, frame):
         xyz = np.einsum('ni,nijk,nj->nk', w, matrices[j], p)
         tree = BVHTree.FromPolygons(xyz.tolist(), triangles, all_triangles=True)
         trees.setdefault(key, []).append((tree, side, triangles, p))
-    for cloth, targets in [('sleeve', ('arm','weapon','hips')), ('skirt', ('leg','weapon'))]:
+    for cloth, targets in [('sleeve', ('arm','weapon','hips','skirt')), ('skirt', ('leg','weapon'))]:
         (fabric, _, triangles, p), = trees[cloth]
         for target in targets:
             for collider, side, _, _ in trees[target]:

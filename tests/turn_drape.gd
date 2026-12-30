@@ -37,6 +37,7 @@ func measure_turn(rate: int, near: bool) -> void:
 	var stick: Vector2 = hud.center()
 	var cloth := [bands("L",near),bands("R",near)]
 	var rows := edges()
+	var hem_strips := hem_bands()
 	# Split the same middle patch along its rest width. Measure the
 	# skinned contribution of the new rail relative to its parent.
 	var strips := []
@@ -64,6 +65,9 @@ func measure_turn(rate: int, near: bool) -> void:
 	var skirt := Vector2.ONE
 	var proxy_blade := INF
 	var knee_gap := INF
+	var free_samples := Vector2i.ZERO
+	var pull := Vector2.ZERO
+	var push := Vector2.ZERO
 	var motion := Vector2.ZERO
 	var at_rest := 0.
 	for i in 110:
@@ -104,7 +108,13 @@ func measure_turn(rate: int, near: bool) -> void:
 			bind.basis = Basis.from_euler(Vector3(spring.x,0.,spring.z))
 			unforced[id] = bone("Thigh"+side)*bind
 			for k in 5:
-				unforced[actor.rig.find_bone("Fan"+str(k)+key)] = unforced[id]
+				# Retain the passive waist attachment in the no-spring
+				# comparison, otherwise it measures the entire leg stride.
+				var base: Transform3D = unforced[id]
+				if k!=2:
+					var back := waist.translated_local(actor.motion.rest[key]-actor.motion.rest.Pelvis)
+					base = base.interpolate_with(back,actor.motion.rear_release[side] if k>=3 else actor.motion.front_release[side])
+				unforced[actor.rig.find_bone("Fan"+str(k)+key)] = base
 			var panel = actor.motion.skirts[slot]
 			var pin: Vector3 = actor.rig.global_transform*waist*(panel.pattern[2]-actor.motion.rest.Pelvis)
 			safe = safe and panel.points[2].distance_to(pin)<.0001
@@ -117,6 +127,22 @@ func measure_turn(rate: int, near: bool) -> void:
 					var p: Vector3 = panel.points[k]
 					proxy_blade = minf(proxy_blade,p.distance_to(Geometry3D.get_closest_point_to_segment(p,start,end)))
 		var pelvis := waist.affine_inverse()
+		if i>=6 and i<20:
+			for slot in 2:
+				var side := "L" if slot==0 else "R"
+				var knee: Vector3 = pelvis*bone("Knee"+side).origin+actor.motion.rest.Pelvis
+				if absf(knee.z)<.11: continue
+				var direction := signf(knee.z)
+				var on_leg := int(direction>0.)
+				for end in 2:
+					var band: Array = hem_strips[side][end]
+					assert(not band.is_empty())
+					var position: Vector3 = pelvis*centre(band,poses)+actor.motion.rest.Pelvis
+					if end==on_leg:
+						push[end] = maxf(push[end],direction*position.z)
+					else:
+						pull[end] = maxf(pull[end],.12+direction*position.z)
+						free_samples[end] += 1
 		var chest := bone("Spine").affine_inverse()
 		for row: Array in rows:
 			if not row[0].begins_with("Hem"): continue
@@ -166,6 +192,9 @@ func measure_turn(rate: int, near: bool) -> void:
 	print("Width differential peak/Z span/rest drift mm ",peak_wave*1000.," ",(high-low)*1000.," ",settled*1000.)
 	check((high-low).x>.005 and (high-low).y>.005 and peak_wave.length()<.1,"graded edge deformation")
 	check(settled.length()<.003,"selvage settles after release")
+	print("HANG ",rate," ",near," samples ",free_samples," inward mm ",pull*1000.," outward Z mm ",push*1000.)
+	check(free_samples.x>1 and free_samples.y>1 and maxf(pull.x,pull.y)<.055,"free surface stays behind departing leg")
+	check(minf(push.x,push.y)>.16,"approaching leg opens fabric")
 	check(slip.size()>500,"persistent boot contact samples")
 	if slip.is_empty(): return
 	slip.sort()
@@ -210,3 +239,25 @@ func probe_sheet(dt: float) -> void:
 			guide[24].z += .01
 		sheet.solve(Transform3D.IDENTITY,guide,far,far+Vector3.UP,far,blade,blade+Vector3.FORWARD,true,pause)
 		check(sheet.points==guide and sheet.prev==guide,"sheet resets without impulse on teleport or long frame")
+
+# Fixed rest-space garment strips on each side, independent of the
+# animated pose. Fan weights distinguish silk from overlapping skin.
+func hem_bands() -> Dictionary:
+	var result := {"L":[[],[]],"R":[[],[]]}
+	var part := actor.meshes[0]
+	var a := part.mesh.surface_get_arrays(0)
+	var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+	var j: PackedInt32Array = a[Mesh.ARRAY_BONES]
+	var w: PackedFloat32Array = a[Mesh.ARRAY_WEIGHTS]
+	var skin := part.skin
+	for i in v.size():
+		if absf(v[i].y-.73)>=.025 or absf(v[i].z)<=.09 or absf(v[i].x+.012)<=.05: continue
+		var row := []
+		var silk := false
+		for k in range(i*8,i*8+8):
+			if w[k]<=0.: continue
+			var name := String(skin.get_bind_name(j[k]))
+			silk = silk or name.begins_with("Fan")
+			row.append([actor.rig.find_bone(name),skin.get_bind_pose(j[k])*v[i],w[k]])
+		if silk: result["L" if v[i].x>0. else "R"][int(v[i].z>0.)].append(row)
+	return result
