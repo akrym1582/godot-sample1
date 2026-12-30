@@ -35,7 +35,9 @@ func _process(_delta: float) -> void:
 
 var stick := Vector2.ZERO
 var jump_id := -1
-var jump := false
+var released_time := 0.
+var jump: bool:
+	get: return maxf(jump_time,released_time)>0.
 var jump_time := 0.
 var orbiting := false
 
@@ -45,13 +47,12 @@ var fingers: Dictionary[int,Vector2] = {}
 
 # One tap may lead a landing by a few physics ticks. Never auto-repeat.
 func take_jump(delta: float, grounded: bool) -> bool:
-	if jump:
-		jump_time = .12
-		jump = false
-	if grounded and jump_time>0.:
+	if grounded and jump:
 		jump_time = 0.
+		released_time = 0.
 		return true
 	jump_time = maxf(0.,jump_time-delta)
+	released_time = maxf(0.,released_time-delta)
 	return false
 
 func center() -> Vector2:
@@ -69,7 +70,7 @@ func clear() -> void:
 	dash_id = -1
 	stick = Vector2.ZERO
 	jump_id = -1
-	jump = false
+	released_time = 0.
 	jump_time = 0.
 	orbiting = false
 	fingers.clear()
@@ -103,10 +104,11 @@ func _input(event: InputEvent) -> void:
 				dash_id = -1
 			elif id == jump_id:
 				jump_id = -1
-				# Preserve short taps, but revoke the pending action on cancellation.
-				if event.canceled:
-					jump = false
-					jump_time = 0.
+				# Commit the unexpired part of a tap. A canceled later
+				# contact cannot revoke an earlier completed tap.
+				if not event.canceled:
+					released_time = maxf(released_time,jump_time)
+				jump_time = 0.
 			elif fingers.has(id):
 				fingers.erase(id)
 				orbiting = false
@@ -116,8 +118,11 @@ func _input(event: InputEvent) -> void:
 			stick_id = id
 			move_stick(p)
 		elif p.distance_to(jump_center()) <= 58:
-			jump_id = id
-			jump = true
+			# Only the first finger owns Jump until release. Consume
+			# additional presses here so they cannot rotate the camera.
+			if jump_id<0:
+				jump_id = id
+				jump_time = .12
 		elif p.distance_to(dash_center()) <= 52 and dash_id < 0:
 			dash_id = id
 		elif STATS.has_point(p):

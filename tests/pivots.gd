@@ -24,6 +24,51 @@ func record() -> void:
 		quit(1)
 	recorded += 1
 
+# heights(true) records skinned boot vertices within 4 mm of the
+# terrain in world coordinates. Split persistent patches (four ticks)
+# from the first and final pairs, without discarding either edge.
+var patches: Array[Dictionary] = []
+var samples := {}
+
+func measure(t: int) -> void:
+	patches.append(previous)
+	if patches.size()<4:
+		return
+	var tick := t-1
+	for i in patches[2]:
+		if not patches[1].has(i):
+			continue
+		var d: float = patches[2][i].distance_to(patches[1][i])*1000.
+		var kind := "release" if not patches[3].has(i) else ("strike" if not patches[0].has(i) else "support")
+		collect("all",d)
+		collect(kind,d)
+		if tick<=85:
+			collect("launch",d)
+			collect("launch "+kind,d)
+		if (tick>=58 and tick<=85) or (tick>=146 and tick<=178) or (tick>=222 and tick<=248):
+			collect("dash",d)
+			collect("dash "+kind,d)
+	patches.pop_front()
+
+func collect(label: String, d: float) -> void:
+	if not samples.has(label):
+		samples[label] = []
+	samples[label].append(d)
+
+func report() -> void:
+	for key in samples:
+		var data: Array = samples[key]
+		data.sort()
+		print("Patch ",key," n=",data.size()," p95 mm=",data[int(.95*data.size())]," max=",data[-1])
+
+	# Keep ample samples, so lifting both feet cannot improve the result.
+	for key in ["launch","dash support","support","release","strike"]:
+		check(samples.has(key) and samples[key].size()>=50,"world contact samples "+key)
+	if not failed:
+		check(samples.launch[int(.95*samples.launch.size())]<50.,"start and dash contact p95")
+		check(samples["dash support"][int(.95*samples["dash support"].size())]<5.,"planted sprint p95")
+		check(samples.support[int(.95*samples.support.size())]<60. and samples.all[-1]<125.,"bounded world slip")
+
 func run() -> void:
 	change_scene_to_file("res://main.tscn")
 	await scene_changed
@@ -62,7 +107,8 @@ func run() -> void:
 					peak[key+"At"] = t
 				peak[key+"Angle"] = maxf(turn,peak.get(key+"Angle",0.))
 			previous_pose[key] = pose
-		var h := heights()
+		var h := heights(true)
+		measure(t)
 		if minf(h.x,h.y)<-.006 or (actor.motion.run==0. and minf(h.x,h.y)>.009):
 			print("unsupported ",t," ",h)
 			support = false
@@ -74,6 +120,7 @@ func run() -> void:
 	if movie:
 		RenderingServer.frame_post_draw.disconnect(record)
 		print("Recorded ",recorded)
+	report()
 	print("Peak ",peak)
 	# Rig-local displacements in metres per 60 Hz tick. Measure the
 	# handover separately from the fast swing of a fully extended run.

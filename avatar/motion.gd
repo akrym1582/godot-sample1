@@ -1,7 +1,7 @@
 extends RefCounted
 
-# Gait phase measures surface travel. A foot moves backwards exactly
-# one metre per metre travelled through the planted section of the cycle.
+# Phase follows surface travel. The ankle constraint compensates for
+# transient changes of stride and turning within reach of each hip.
 var rig: Skeleton3D
 var ids := {}
 var rest := {}
@@ -30,6 +30,17 @@ var handover := 1.
 var pivot_load := 0.
 var brake := 0.
 var coast := 0.
+
+class Plant:
+	var held := false
+	var offset := Vector3.ZERO
+	var twist := 0.
+
+var plants := {"L":Plant.new(),"R":Plant.new()}
+var last_frame := Transform3D.IDENTITY
+var release_step := 0.
+var pivot_clearance := 0.
+var relative := Transform3D.IDENTITY
 var state := "Idle"
 
 # Local angular displacements. Semi-implicit integration with a short
@@ -97,6 +108,13 @@ func update(dt: float, speed: float, vertical: float, grounded: bool, normal: Ve
 	var yaw_rate := absf(turn)/maxf(.001,dt)
 	pivot_load = move_toward(pivot_load,smoothstep(4.,14.,yaw_rate),dt*8.)
 	brake = lerpf(brake,clampf((previous_speed-speed)*.28,0.,1.),1.-exp(-19.*dt))
+	var frame := rig.global_transform
+	release_step = dt*6.
+	pivot_clearance = .027*smoothstep(7.,14.,yaw_rate)
+	relative = frame.affine_inverse()*last_frame
+	last_frame = frame
+	if previous_speed<.02 and speed>.02 and grounded and handover==1.:
+		phase = .265
 	var accel := (speed-previous_speed)/maxf(dt,.001)
 	previous_speed = speed
 	push = lerpf(push,clampf(accel/36.,-1.,1.),1.-exp(-16.*dt))
@@ -170,10 +188,12 @@ func update(dt: float, speed: float, vertical: float, grounded: bool, normal: Ve
 # intervals overlap at weight transfer. Only the dash has a flight phase.
 func step_target(side: String, cycle: float, stride: float, floor_rot: Quaternion, drop: float) -> Vector4:
 	var side_sign := 1. if side=="L" else -1.
-	var stance := lerpf(.53,.176,run)
+	# Ground speed changes immediately. Shorten stance before the upper
+	# body finishes blending so the planted leg stays within reach.
+	var stance := lerpf(.53,.176,minf(1.,run*2.55))
 	var t := clampf((cycle-stance)/(1.-stance),0.,1.)
 	var up := sin(PI*t)
-	up *= 1.+.12*run*(1.-up)
+	up *= (1.+.12*run*(1.-up))*(1.-smoothstep(.977,1.,t))
 	var z := stride*(stance*.5-cycle+smoothstep(.035,.965,t))
 	var target: Vector3 = rest["Foot"+side]
 	target.x = lerpf(target.x,side_sign*.105,amount)
@@ -209,12 +229,51 @@ func step_target(side: String, cycle: float, stride: float, floor_rot: Quaternio
 		if cycle>stance:
 			target.y = lerpf(start.y,target.y,ramp)
 			pitch = lerpf(start.w,pitch,ramp)
+			# A reversing step must clear the other boot during the pivot.
+			target.y += pivot_clearance*sin(PI*handover)
+	target = plant_foot(side,side_sign,target,cycle<=stance,t)
 	last_steps[side] = Vector4(target.x,target.y,target.z,pitch)
 	target = floor_rot*target-Vector3.UP*drop
 	var front := side_sign*lead
 	var jump := Vector3(side_sign*.13,.31+front*.048+.044*lift,front*(.3+.1*lift)-.065)
 	target = target.lerp(jump,air)
 	return Vector4(target.x,target.y,target.z,lerpf(pitch,.29+.13*lift,air))
+
+func plant_foot(side: String, side_sign: float, target: Vector3, stance: bool, t: float) -> Vector3:
+	# Recover the previous contact in this frame, including actual
+	# translation and yaw. Release progressively as the leg lifts.
+	var plant: Plant = plants[side]
+	if not airborne and previous_speed>.02 and relative.origin.length_squared()<.09:
+		if stance:
+			if plant.held:
+				var last: Vector4 = last_steps[side]
+				var fixed := relative*Vector3(last.x,last.y,last.z)
+				var yaw := relative.basis.get_euler().y
+				var toe_yaw := plant.twist+yaw
+				plant.twist = clampf(toe_yaw,-1.,1.)
+				# Pivot about the ball of the boot once the ankle can no
+				# longer turn with the floor.
+				var ball := Vector3(0.,0.,.065)
+				fixed += ball.rotated(Vector3.UP,toe_yaw)-ball.rotated(Vector3.UP,plant.twist)
+				fixed.x = side_sign*clampf(side_sign*fixed.x,.036,.27)
+				fixed.z = clampf(fixed.z,-.365,.365)
+				fixed.y = target.y
+				plant.offset = target.lerp(fixed,smoothstep(0.,.23,handover))-target
+			else:
+				plant.offset = Vector3.ZERO
+				plant.twist = 0.
+			target += plant.offset
+			plant.held = true
+		else:
+			plant.held = false
+			var weight := 1.-smoothstep(0.,.62,t)
+			target += plant.offset*weight
+			plant.twist = move_toward(plant.twist,0.,release_step)
+	else:
+		plant.held = not airborne and target.y-rest["Foot"+side].y<.003
+		plant.offset = Vector3.ZERO
+		plant.twist = move_toward(plant.twist,0.,release_step)
+	return target
 
 func root_hip(side: String) -> Vector3:
 	return rest.Pelvis+hip_rotation*(rest["Thigh"+side]-rest.Pelvis)
@@ -244,4 +303,4 @@ func leg(side: String, goal: Vector4, shift: Vector3, floor_rot: Quaternion) -> 
 	var b := Quaternion(lower.normalized(),(axis*length-shin).normalized())
 	rig.set_bone_pose_rotation(ids[thigh],hip_rotation.inverse()*a)
 	rig.set_bone_pose_rotation(ids[knee],a.inverse()*b)
-	rig.set_bone_pose_rotation(ids[foot],b.inverse()*floor_rot*Quaternion(Vector3.RIGHT,goal.w))
+	rig.set_bone_pose_rotation(ids[foot],b.inverse()*floor_rot*Quaternion(Vector3.UP,plants[side].twist)*Quaternion(Vector3.RIGHT,goal.w))
