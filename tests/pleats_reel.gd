@@ -3,6 +3,7 @@ extends "res://tests/movement.gd"
 # Keep the camera parallel to the path, never to the moving hand.
 func run() -> void:
 	var args := OS.get_cmdline_user_args()
+	if args.has("--tube"): args.remove_at(args.find("--tube"))
 	var record := args.size()==3 and args[0]=="--poses"
 	var rate := int(args[1]) if record else 60
 	assert(rate in [30,60,90])
@@ -35,6 +36,11 @@ func run() -> void:
 			var skin: Skin = current_scene.model.meshes[0].skin
 			for k in skin.get_bind_count():
 				var a := rig.get_bone_global_pose(rig.find_bone(skin.get_bind_name(k)))*skin.get_bind_pose(k)
+				var rows := []
+				for v in [a.basis.x,a.basis.y,a.basis.z,a.origin]:
+					rows.append([v.x,v.y,v.z])
+				table.append(rows)
+			for a: Transform3D in (current_scene.model.tube.cloth_frames if current_scene.model.tube else []):
 				var rows := []
 				for v in [a.basis.x,a.basis.y,a.basis.z,a.origin]:
 					rows.append([v.x,v.y,v.z])

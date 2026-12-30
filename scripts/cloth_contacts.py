@@ -11,7 +11,7 @@ LABELS = {'folded shoulders': 'sleeve', 'knife pleats': 'skirt',
           'Arms': 'arm', 'Legs': 'leg', 'Aoi': 'weapon', 'Waist': 'hips'}
 
 
-def pieces(path):
+def pieces(path, tube=False, whole=False):
     # Only the tightly packed buffers written by traveler_glb.py.
     raw = path.read_bytes()
     size = struct.unpack_from('<I', raw, 12)[0]
@@ -38,17 +38,27 @@ def pieces(path):
         # Rest-height bands, in metres. Keep the historical lower-sleeve
         # region separate from the opening. No face culling by camera.
         height = positions[tri,1].max(1)
-        if kind in ('sleeve','skirt'):
+        if not whole and kind in ('sleeve','skirt'):
             tri = tri[height<.99]
-        if kind=='sleeve':
+        if not whole and kind=='sleeve':
             tri = tri[positions[tri,1].max(1)>.64]
-        if kind=='leg':
+        if not whole and kind=='leg':
             tri = tri[height>.49]
         vertices, indices = np.unique(tri, return_inverse=True)
         p = np.column_stack([positions[vertices], np.ones(len(vertices))])
         weights, joints = [np.hstack([read(a[prefix+str(i)])[vertices]
                                      for i in range(1+int('WEIGHTS_1' in a))])
                            for prefix in ('WEIGHTS_', 'JOINTS_')]
+        if tube and kind=='skirt':
+            y = np.clip((1.006-p[:,1])/.30,0,1)
+            a = np.arctan2((p[:,0]+.013)/(.169+.048*y),(p[:,2]+.004-.014*y)/(.122+.028*y))
+            u = a*24/(2*np.pi)%24
+            col = u.astype(int)
+            row = np.minimum(7,(y*8).astype(int))
+            t,v = u-col,y*8-row
+            l,r = row*24+col+80,row*24+(col+1)%24+80
+            joints = np.stack([l,r,l+24,r+24],axis=1)
+            weights = np.stack([(1-t)*(1-v),t*(1-v),(1-t)*v,t*v],axis=1)
         side = name[-1] if kind in ('arm','leg') else ''
         yield kind, side, p, indices.reshape(-1,3).tolist(), weights, joints
 
@@ -74,9 +84,13 @@ def measure(parts, matrices, label, frame):
 
 if __name__ == '__main__':
     folder, *logs = sys.argv[sys.argv.index('--')+1:]
+    tube = "--tube" in logs
+    whole = "--whole" in logs
+    if whole: logs.remove("--whole")
+    if tube: logs.remove("--tube")
     assert logs
     for name in ('TravelFar.glb','Traveler.glb'):
-        parts = list(pieces(Path(folder)/name))
+        parts = list(pieces(Path(folder)/name, tube, whole))
         for log in logs:
             frames = 0
             for line in Path(log).read_text().splitlines():
@@ -84,7 +98,7 @@ if __name__ == '__main__':
                     continue
                 _, frame, values = line.split(' ', 2)
                 matrices = np.asarray(json.loads(values))
-                assert matrices.shape==(80,4,3) and np.isfinite(matrices).all()
+                assert matrices.shape==(296 if tube else 80,4,3) and np.isfinite(matrices).all()
                 assert int(frame)==frames
                 measure(parts, matrices, name+'@'+Path(log).name, frame)
                 frames += 1

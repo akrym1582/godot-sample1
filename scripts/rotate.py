@@ -294,6 +294,8 @@ def run():
     old = shell("run-as",pkg,"cat","files/wardrobe.json")
     check(json.loads(old)["parts"]["Hair"]=="Bob","saved preference fixture")
     s = cold(portrait)
+    log = adb("logcat","-d","--pid="+pid,"-v","raw","-s","godot:I").decode()
+    check(("TUBE 1007 2014" in log and "TUBE 7199 14398" in log), "independent garment both LODs")
     capture("portrait",portrait)
     s = orbit(s)
     s = walk_turn(s,landscape)

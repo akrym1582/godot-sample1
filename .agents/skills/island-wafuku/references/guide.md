@@ -65,3 +65,19 @@ godot --headless --fixed-fps 60 --script "$PWD/.agents/skills/island-wafuku/scri
 - full は通常の接近補正とカプセル補正を両方使う。guideとの差が小さければ、主な押し出しは骨の姿勢補正に由来する。完全な布衝突とは区別する。
 
 4. 実際の歩行・急転・跳躍は `TRAVELER.md` の両LODの三角形検査を併用。脚、袖、鞘、布同士を分け、停止後の収束と可視のひだの折れを同じカメラで比較。直接転写を試すときは、左右各5×5のガイドの静止時との差を、静止高さと楕円の角度で双線形補間して骨盤座標の頂点に加え、脚の三角形との交差を比較する。粗いガイドを無条件に描画面へ転写しない。
+
+### 帯で留めた一枚の筒を検査する（実験モード）
+
+1. Lite 原本は編集せず、TRAVELER.md の手順で両 GLB の範囲表を作る。下のコマンドはリポジトリのルートで実行する。出力先は既存ファイルを避ける。
+2. 次の例は左脚を前に出したコマ。Blender 4.3.2 で生成した作業用コピーを開き、Cloth.Tube の WaistPin を選択すると、帯の一周24点が分かる。下8段は自由。脚のワイヤーは比較する実メッシュで、ゲーム内の近似接触面とは異なる。skirt の表示を切り替え、筒と表裏のひだの間隔を確認する。
+
+```sh
+godot --headless --import
+godot --headless --fixed-fps 60 --script tests/tube.gd -- --tube
+godot --headless --fixed-fps 60 --script tests/pleats_reel.gd -- --poses 60 0 --tube > build/ring.log
+blender -b --factory-startup -Y --python-exit-code 1 -P .agents/skills/island-wafuku/scripts/tube_view.py -- build/ring.log 34 Traveler "$PWD/build/study.blend"
+blender -b --factory-startup -Y --python-exit-code 1 -P scripts/cloth_contacts.py -- avatar --tube --whole build/ring.log
+```
+
+3. 通常距離は TravelFar を指定。sleeve を表示して ExistingSleeveControl をウェイトペイント表示すると、身頃と袖を含む一体の部品のうち既存の補正骨が効く領域を調べられる。これは切断線ではない。次の独立化では肩・袖口の縫い線を別々の閉ループとして指定し、両面を共通の布座標へ投影し、肩と手首に固定する。現在は袖を切っていない。
+4. これはシミュレーション後の形を確認する派生コピー。Blenderのペイントを読み戻す仕組みはない。格子や帯位置は avatar/tube.gd、対応する座標式は scripts/cloth_contacts.py と tube_view.py で管理する。脚の影響だけを無効化した固定帯テストと、全域・従来範囲の両方の検査を行う。--whole を外すと従来範囲。

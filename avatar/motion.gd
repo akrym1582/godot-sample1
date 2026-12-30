@@ -297,7 +297,7 @@ func update(dt: float, speed: float, vertical: float, grounded: bool, normal: Ve
 	# Both knees must be posed before solving either side.
 	pleat_drive = move_toward(pleat_drive, maxf(amount,air), dt*(7. if amount>pleat_drive else 1.65))
 	for side in ["L","R"]:
-		pleats(side,dt)
+		if not detached: pleats(side,dt)
 
 # Normalized swing after toe-off. Fore-aft travel, clearance (m),
 # ankle pitch (rad). The trailing heel folds before the knee passes.
@@ -757,6 +757,7 @@ func escape(point: Vector3, start: Vector3, end: Vector3) -> float:
 	return .043*(1.-smoothstep(.032,.112,gap))
 
 var hip_pressure := 0.
+var detached := false
 var pleat_drive := 0.
 var rear_release := {}
 var front_release := {}

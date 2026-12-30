@@ -24,6 +24,7 @@ run --fixed-fps 60 --script res://tests/axis.gd
 run --fixed-fps 60 --script res://tests/follow_through.gd
 run --fixed-fps 60 --script res://tests/turn_drape.gd
 run --fixed-fps 60 --script res://tests/turn_drape.gd -- --shift
+run --fixed-fps 60 --script res://tests/tube.gd -- --tube
 run --fixed-fps 60 --script res://tests/footwork.gd
 run --fixed-fps 60 --script res://tests/corners.gd
 run --fixed-fps 60 --script res://tests/routes.gd
