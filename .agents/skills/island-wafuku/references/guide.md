@@ -132,3 +132,12 @@ blender -b --factory-startup -Y --python-exit-code 1 -P scripts/cloth_contacts.p
 4. 固定列の増減や格子の分割数、接触面や縫い代の変更は引き続きコード側で行う。表示用の三角形を切り直す工程とは別。体の原本は変更しない。
 
 `blender -b --factory-startup -Y --python-exit-code 1 -P scripts/cloth_sight.py -- build/poses.log` は60 Hz開始0の確認用。四方からの SIGHT と、連続メッシュの縫い合わせ帯を除外した身頃と袖の BOUNDS を出力。カメラ遮蔽や見え方はゲームの録画で別途点検する。肩上げ単独の撮影は `godot --disable-render-loop --fixed-fps 60 --resolution 960x540 --script tests/wafuku.gd -- --wafuku --inspect` で build/shoulder*.jpg に保存。
+
+### 脇下を検査する
+
+身頃の袖付け、袖口の開き、上腕の上側は支え。袖下は下袋の格子に加えて
+avatar/kosode.gd の underarm() がバインド座標から両面の余りを生成する。
+この追加分は Blender の SoftPin で直接ペイントする領域ではない。
+左右の腕の軸や開口の寸法を変更した場合は scripts/cloth_contacts.py の
+gusset 対応も同期し、TRAVELER.md の lift 比較で脇・肘・袖口の上下、
+0度と90度の保持、戻し、前後振りを両LODで再検査する。

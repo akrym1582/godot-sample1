@@ -175,7 +175,23 @@ func project(i: int,plane: Vector4) -> void:
 		pos[i] += d*n
 		last[i] += d*n*.95
 
-func step(m,dt: float) -> void:
+# A skirt traps some of the relative airflow through the hem. Work in
+# belt space. Surface incidence and local velocity control each pleat.
+var draft := 0.
+var up := Vector3.UP
+
+func wind(i:int,v:Vector3,h:float) -> Vector3:
+	var along := pos[i]-pos[i-W]
+	var across := pos[around(i,1)]-pos[around(i,-1)]
+	var face := along.cross(across).normalized()
+	if face.dot(normals[i])<0.: face=-face
+	var exposure := clampf(face.dot(up),0.,1.)
+	var opening := smoothstep(.24,1.,float(i/W)/(H-1))
+	var speed := clampf(draft-v.dot(up)/h*.45,0.,9.)
+	var pressure := speed*speed*(.38+.62*exposure)*opening
+	return (face*2.25+up*1.55)*pressure
+
+func step(m,dt: float,descent:=0.) -> void:
 	var belt: Transform3D = m.rig.get_bone_global_pose(m.ids.Pelvis)
 	var world: Transform3D = m.rig.global_transform*belt
 	var rest_hip: Vector3 = m.rest.Pelvis
@@ -185,6 +201,7 @@ func step(m,dt: float) -> void:
 		last=rest.duplicate()
 		prev_step=0.
 		return_load=0.
+		draft=0.
 	elif prev_step>0.:
 		for i in range(W,N):
 			var rel := pos[i]-rest_hip
@@ -195,19 +212,31 @@ func step(m,dt: float) -> void:
 	body(m,belt)
 	var sub := clampi(ceili(90.*dt),1,9)
 	var h := clampf(dt/sub,.001,.012)
-	var gravity := world.basis.inverse()*Vector3.DOWN*9.81
+	up=world.basis.inverse()*Vector3.UP
+	var gravity := -up*9.81
 	for it in sub:
+		# Pressure vents through the open hem at high descent
+		# speeds. Keep long falls from inverting the pleats.
+		var target := clampf(descent,0.,5.9)
+		draft=lerpf(draft,target,1.-exp(-h*(21. if target>draft else 12.)))
+		if draft<.002: draft=0.
 		for i in range(W,N):
 			var v := (pos[i]-last[i])*(h/maxf(h*.25,prev_step))
 			last[i]=pos[i]
 			var force := gravity+(rest[i]-pos[i])*(470.+support[i]*1400.)
+			if draft>0. and i>=W*3: force+=wind(i,v,h)
 			pos[i]+=v.limit_length(4.*h)*exp(-11.*h)+force*h*h
 		for repeat in 2:
 			for e in edges:
 				var i := int(e.x)
 				var k := int(e.y)
 				var d := pos[k]-pos[i]
-				d *= (1.-e.z/maxf(.00001,d.length()))*e.w
+				# Folded circumference has slack. Only horizontal chords
+				# open in the draft, never the waistband or the warp.
+				var span := e.z
+				if draft>0. and i/W==k/W:
+					span*=1.+minf(.18,draft*draft*.006)*smoothstep(.35,1.,float(i/W)/(H-1))
+				d *= (1.-span/maxf(.00001,d.length()))*e.w
 				if k<W: pos[i]+=d
 				else:
 					pos[i]+=d*.5

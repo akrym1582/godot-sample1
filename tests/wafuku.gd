@@ -20,10 +20,10 @@ func run() -> void:
 			for k in range(i*8,i*8+8):
 				var id:int=a[10][k]
 				var weight:float=a[11][k]
-				valid = valid and id>=0 and id<337 and weight>=0.
+				valid = valid and id>=0 and id<coat.frames.size() and weight>=0.
 				total+=weight
-				if id>=323: tie+=weight
-				elif id>=176: bodice+=weight
+				if id>=323 and id<coat.GUSSET: tie+=weight
+				elif id>=176 and id<323: bodice+=weight
 			valid = valid and absf(total-1.)<.0002
 			if tie>0.:
 				valid = valid and tie>.999
@@ -111,4 +111,54 @@ func run() -> void:
 		samples.fill(Transform3D.IDENTITY)
 		wrap.separate(actor.tube,1./60.,Transform3D.IDENTITY,samples,false)
 	check(actor.tube.return_load<.00001,"cloth releases without adhesion")
+	for hz in [30,60,90]:
+		check_air(actor,hz)
+		check_bag(actor,hz)
 	quit(1 if failed else 0)
+
+# Replay identical static bones, so a raised foot cannot masquerade as lift.
+func check_air(actor,hz:int) -> void:
+	var tube=actor.tube
+	var width:int=tube.W
+	actor.rig.reset_bone_poses()
+	tube.pos.clear()
+	for i in hz: tube.step(actor.motion,1./hz)
+	var still:PackedVector3Array=tube.pos.duplicate()
+	var lift:=0.
+	var spread:=0.
+	var settled:=0.
+	var fixed:=true
+	for i in hz*2:
+		var t:=float(i)/hz
+		var down:=minf(t*21.,7.) if t<.4 else 0.
+		tube.step(actor.motion,1./hz,down)
+		var y:=0.
+		var r:=0.
+		for k in width:
+			fixed=fixed and tube.pos[k]==still[k]
+			var a:Vector3=still[-1-k]
+			var b:Vector3=tube.pos[-1-k]
+			y+=(b.y-a.y)/width
+			r+=(Vector2(b.x,b.z).length()-Vector2(a.x,a.z).length())/width
+			if t>1.8: settled=maxf(settled,a.distance_to(b))
+		lift=maxf(y,lift)
+		spread=maxf(r,spread)
+	print("DRAFT ",hz," y ",lift," radial ",spread," recovery ",settled)
+	check(fixed and lift>.005 and lift<.08 and spread>.002 and settled<.002,"waist pins, flare and settle")
+
+func check_bag(actor,hz:int) -> void:
+	var coat=actor.coat
+	var rig:Skeleton3D=actor.rig
+	rig.reset_bone_poses()
+	coat.pos.clear()
+	var arm:=rig.find_bone("ArmR")
+	var previous:=0.
+	for angle in [0.,.48,1.26,0.]:
+		rig.set_bone_pose_rotation(arm,Quaternion(Vector3.FORWARD,angle))
+		for i in hz:
+			actor.tube.step(actor.motion,1./hz)
+			coat.step(actor.motion,actor.tube,actor.meshes[0].skin,1./hz)
+		var sag:float=coat.frames[5].origin.y-coat.frames[coat.GUSSET+4].origin.y
+		var steady:bool=coat.velocity[4].length()<.002
+		check(steady and (sag<.002 if angle==0. else sag>previous+.03),"elbow drop follows lateral reach and settles")
+		previous=sag

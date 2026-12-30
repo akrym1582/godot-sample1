@@ -50,7 +50,7 @@ func coordinate(p:Vector3,role:int) -> Vector4:
 	var free := (1.-smoothstep(.086,.158,absf(p.x+.012)))*smoothstep(1.13,1.20,p.y)*(1.-smoothstep(1.375,1.46,p.y))
 	return Vector4(u*(W-1),v*(P.H-1),free,0.)
 
-func step(tube,dt:float,move:Transform3D,reset:bool,frames:Array[Transform3D]) -> void:
+func step(tube,dt:float,move:Transform3D,reset:bool,frames:Array[Transform3D],wake:=Vector2.ZERO) -> void:
 	var belt := frames[0]
 	var spine := frames[1]
 	var inv := belt.affine_inverse()
@@ -78,6 +78,15 @@ func step(tube,dt:float,move:Transform3D,reset:bool,frames:Array[Transform3D]) -
 			var d := (pos[i]-last[i])*(h/maxf(h*.25,old_h))
 			last[i]=pos[i]
 			var force := Vector3.DOWN*9.81+(targets[i]-pos[i])*(510. if i<N else 105.)
+			if i<N:
+				# Sleeve tension travels back into the underarm bias, not
+				# the front overlap, collar or obi.
+				var c := i%W
+				var side := 0 if c>W/2 else 1
+				var gap := absf(c-(15. if side==0 else 5.))
+				if gap<3.:
+					var load_z := wake[side]*(1.-gap/3.)*sin(PI*float(i/W)/(P.H-1))
+					force+=spine.basis*Vector3((1. if side==0 else -1.)*absf(load_z)*22.,0.,load_z*40.)
 			pos[i]+=d.limit_length(h*5.)*exp(-15.*h)+force*h*h
 		for repeat in 2:
 			for e in links:

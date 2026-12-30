@@ -72,5 +72,5 @@ func animate(dt: float, speed: float, vertical: float, grounded: bool, normal: V
 	var blink := minf(absf(t-1.8),absf(t-5.12))
 	meshes[3].set_blend_shape_value(0,1.-smoothstep(.014,.102,blink))
 	motion.update(dt,speed,vertical,grounded,normal,turn)
-	if tube: tube.step(motion,dt)
+	if tube: tube.step(motion,dt,-vertical if coat and coat.garment and not grounded else 0.)
 	if coat: coat.step(motion,tube,meshes[0].skin,dt)

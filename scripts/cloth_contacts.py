@@ -11,7 +11,7 @@ LABELS = {'folded shoulders': 'sleeve', 'knife pleats': 'skirt',
           'Arms': 'arm', 'Legs': 'leg', 'Aoi': 'weapon', 'Waist': 'hips'}
 
 
-def pieces(path, tube=False, whole=False, coat=False, wrap=False):
+def pieces(path, tube=False, whole=False, coat=False, wrap=False, gusset=False):
     # Only the tightly packed buffers written by traveler_glb.py.
     raw = path.read_bytes()
     size = struct.unpack_from('<I', raw, 12)[0]
@@ -63,6 +63,21 @@ def pieces(path, tube=False, whole=False, coat=False, wrap=False):
             def smooth(x):
                 x=np.clip(x,0,1)
                 return x*x*(3-2*x)
+            if wrap and gusset:
+                axis=.15+.235*(1.413-p[:,1])+.165*np.maximum(1.19-p[:,1],0.)-.01*(p[:,0]>0)
+                loose=(1-smooth((abs(p[:,0])-axis+.030)/.067))*smooth((abs(p[:,0])-.123)/.04)
+                loose*=smooth((p[:,1]-.752)/.203)*(1-smooth((p[:,1]-1.33)/.078))
+                loose*=1-smooth((abs(p[:,0])-.219)/.041)*(1-smooth((p[:,1]-.994)/.086))
+                copies=np.full(80,-1)
+                copies[[23,24,41,4,5,22]]=np.arange(553,559)
+                extra=copies[joints]
+                share=np.where(extra>=0,loose[:,None],0.)
+                weights=np.hstack([weights*(1-share),weights*share])
+                joints=np.hstack([joints,np.maximum(0,extra)])
+                order=np.argsort(-weights,axis=1,kind='stable')[:,:8]
+                weights=np.take_along_axis(weights,order,axis=1)
+                joints=np.take_along_axis(joints,order,axis=1)
+                weights/=weights.sum(1,keepdims=True)
             taper=smooth((.81-p[:,1])/.27)
             left=p[:,0]>0
             start=np.where(left,-.068+.12*taper,-.225+.073*taper)
@@ -118,9 +133,9 @@ def pieces(path, tube=False, whole=False, coat=False, wrap=False):
 def measure(parts, matrices, label, frame):
     trees = {}
     cloth = matrices
-    if len(matrices)==557:
+    if len(matrices) in (557,563):
         cloth = matrices.copy()
-        cloth[[4,22,23,52]]=matrices[553:]
+        cloth[[4,22,23,52]]=matrices[-4:]
     for key, side, p, triangles, w, j in parts:
         xyz = np.einsum('ni,nijk,nj->nk', w, (cloth if key=="sleeve" else matrices)[j], p)
         tree = BVHTree.FromPolygons(xyz.tolist(), triangles, all_triangles=True)
@@ -156,9 +171,11 @@ if __name__ == '__main__':
     whole = "--whole" in logs
     if whole: logs.remove("--whole")
     if tube: logs.remove("--tube")
+    if "--gusset" in logs: logs.remove("--gusset")
     assert logs
     for name in ('TravelFar.glb','Traveler.glb'):
-        parts = list(pieces(Path(folder)/name, tube or coat or wrap, whole, coat or wrap, wrap))
+        gusset = "--gusset" in sys.argv
+        parts = list(pieces(Path(folder)/name, tube or coat or wrap, whole, coat or wrap, wrap, gusset))
         for log in logs:
             frames = 0
             for line in Path(log).read_text().splitlines():
@@ -166,7 +183,7 @@ if __name__ == '__main__':
                     continue
                 _, frame, values = line.split(' ', 2)
                 matrices = np.asarray(json.loads(values))
-                expected = (553,557) if wrap else (392 if coat else 296 if tube else 80,)
+                expected = ((563,) if gusset else (553,557)) if wrap else (392 if coat else 296 if tube else 80,)
                 assert len(matrices) in expected and matrices.shape[1:]==(4,3) and np.isfinite(matrices).all()
                 assert int(frame)==frames
                 measure(parts, matrices, name+'@'+Path(log).name, frame)

@@ -21,9 +21,69 @@ var bind_ids := PackedInt32Array()
 const Wrap = preload("res://avatar/wrap.gd")
 var garment: Wrap
 
+# Underarm gusset. Paired translation channels inherit only the seam
+# transforms. Distribution across the cloth is in bind space, not a
+# rotation of the hand. The wrist rim and the arm-facing top stay fitted.
+const GUSSET := 337
+const SUPPORT := [23,24,41,4,5,22]
+var fall := PackedVector3Array()
+var velocity := PackedVector3Array()
+var prior := PackedVector3Array()
+var seam_speed := PackedVector3Array()
+
+func underarm(p:Vector3) -> float:
+	var x:=absf(p.x)
+	var ax:=.15+.235*(1.413-p.y)+.165*maxf(1.19-p.y,0.)
+	if p.x>0.: ax-=.010
+	var across:=1.-smoothstep(-.030,.037,x-ax)
+	# Inner lip of the opening: do not pull the palm-side seam
+	# through the wrist as the arm descends.
+	var rim:=smoothstep(.219,.26,x)*(1.-smoothstep(.994,1.08,p.y))
+	return (1.-rim)*across*smoothstep(.123,.163,x)*smoothstep(.752,.955,p.y)*(1.-smoothstep(1.33,1.408,p.y))
+
+func hang(dt:float,down:Vector3,reset:bool) -> void:
+	# The unsupported depth grows from armhole to elbow. Resolve
+	# gravity normal to the resting grain, damp the returning fold.
+	for k in SUPPORT.size():
+		var anchor:=frames[SUPPORT[k]]
+		var side:=1. if k<3 else -1.
+		var axis:=anchor.basis*Vector3(.30*side,-.954,0.)
+		var reach:=smoothstep(.334,.94,absf(axis.x))
+		var depth:float=[.262,.278,.266][k%3]
+		var target:=down*reach*depth
+		# A separate mass below each section of the sleeve, driven
+		# by acceleration of its support. Only feed this into the
+		# hanging region, never the fitted rim.
+		var ref_point := Vector3(side*(.183+.047*(k%3)),1.285-.126*(k%3),0.)
+		var point:=anchor*ref_point
+		var speed:=((point-prior[k])/maxf(.004,dt)).limit_length(3.)
+		if reset:
+			speed=Vector3.ZERO
+			seam_speed[k]=speed
+			fall[k]=target
+			velocity[k]=Vector3.ZERO
+		var impulse:=(seam_speed[k]-speed).limit_length(.75)
+		velocity[k]+=impulse*reach*.72
+		seam_speed[k]=speed
+		prior[k]=point
+		var count:=clampi(ceili(dt*120.),1,12)
+		var h:=clampf(dt/count,0.,1./120.)
+		for sub in count:
+			velocity[k]=(velocity[k]+(target-fall[k])*405.*h)*exp(-24.*h)
+			fall[k]+=velocity[k]*h
+		# Gather slack toward the pocket rather than leave a notch
+		# between the bell under the elbow and the hanging end.
+		anchor.origin+=fall[k]+Vector3.RIGHT*side*fall[k].length()*(.26 if k%3 else .085)
+		frames[GUSSET+k]=anchor
+
 func init(full := false) -> void:
-	if full: garment=Wrap.new()
-	var size := FIT+COUNT*2+(Wrap.COUNT if full else 0)
+	if full:
+		garment=Wrap.new()
+		fall.resize(SUPPORT.size())
+		velocity.resize(SUPPORT.size())
+		prior.resize(SUPPORT.size())
+		seam_speed.resize(SUPPORT.size())
+	var size := FIT+COUNT*2+(Wrap.COUNT+SUPPORT.size() if full else 0)
 	for i in size:
 		add_bone("Cloth%d"%i)
 	frames.resize(size)
@@ -76,8 +136,8 @@ func coordinate(p:Vector3) -> Vector4:
 func split(part: MeshInstance3D) -> ArrayMesh:
 	var a := part.mesh.surface_get_arrays(0)
 	var p: PackedVector3Array = a[0]
-	var j: PackedInt32Array = a[10]
-	var w: PackedFloat32Array = a[11]
+	var j: PackedInt32Array = a[10].duplicate()
+	var w: PackedFloat32Array = a[11].duplicate()
 	var tri: PackedInt32Array = a[12]
 	var flags := PackedByteArray()
 	flags.resize(p.size())
@@ -123,6 +183,29 @@ func split(part: MeshInstance3D) -> ArrayMesh:
 		cols.append(Color(.745,.716,.659) if flags[i]==Wrap.P.LINING else color[i])
 		norm.append(normal[i])
 		var uv := coordinate(p[i]) if flags[i]==1 else Vector4.ZERO
+		if garment and flags[i]==1:
+			var loose:=underarm(p[i])
+			if loose>0.:
+				# Six duplicates are shared by both LODs. Preserve the
+				# original bind transforms when gravity has no lever arm.
+				var ids:=j.slice(8*i,8*i+8)
+				var ws:=w.slice(8*i,8*i+8)
+				for slot in 8:
+					var g:=SUPPORT.find(ids[slot])
+					if g<0 or ws[slot]<=0.: continue
+					ids.append(GUSSET+g)
+					ws.append(ws[slot]*loose)
+					ws[slot]*=1.-loose
+				var sum_w:=0.
+				for slot in 8:
+					var best:=0
+					for h in range(1,ws.size()):
+						if ws[h]>ws[best]: best=h
+					j[i*8+slot]=ids[best]
+					w[i*8+slot]=ws[best]
+					sum_w+=ws[best]
+					ws[best]=-1.
+				for slot in 8: w[i*8+slot]/=sum_w
 		var panel := garment!=null and uv.z<=0.
 		if panel: uv=garment.coordinate(p[i],flags[i])
 		var k := 8*i
@@ -177,6 +260,7 @@ func split(part: MeshInstance3D) -> ArrayMesh:
 	return model
 
 var pins := PackedVector3Array()
+var wake := Vector2.ZERO
 var previous_pins := PackedVector3Array()
 
 func step(m,tube,skin: Skin,dt:float) -> void:
@@ -222,7 +306,16 @@ func solve(tube,dt:float,belt:Transform3D,move:Transform3D,reset:bool,hands:Arra
 			var delta := ((move*pos[i]-pos[i])*.12).limit_length(.045)
 			pos[i]+=delta
 			last[i]+=delta
-	if reset: previous_pins=pins.duplicate()
+	if reset:
+		previous_pins=pins.duplicate()
+		wake=Vector2.ZERO
+	if garment:
+		# Directional loading from the actual sewn edge, in waist space.
+		for side in 2:
+			var travel := Vector3.ZERO
+			for k in range(side*W,side*W+W): travel+=pins[k]-previous_pins[k]
+			var flow := clampf(travel.dot(belt.basis.z)/(W*maxf(.004,dt)*1.45),-1.,1.)
+			wake[side]=lerpf(wake[side],flow,1.-exp(-dt*15.))
 	var sub := clampi(ceili(90.*dt),1,9)
 	var h := clampf(dt/sub,.001,.012)
 	for iteration in sub:
@@ -265,6 +358,13 @@ func solve(tube,dt:float,belt:Transform3D,move:Transform3D,reset:bool,hands:Arra
 				var top := side*COUNT+i%W
 				var row := float((i%COUNT)/W)/(H-1)
 				var line := pos[top].lerp(pos[top+COUNT-W],row)
+				if garment:
+					# Allow a bowed cross section between the two edges;
+					# the centre trails at reversal. Zero at rim and hem.
+					var across := float(i%W)/(W-1)
+					var arch := 4.*across*(1.-across)
+					var lag := wake[side]
+					line+=belt.basis*Vector3(s*arch*(.004+.010*absf(lag)),0.,-(.002+.007*arch)*lag)*(4.*row*(1.-row))
 				var bend := (line-pos[i])*.32
 				pos[i]+=bend
 				last[i]+=bend*.85
@@ -299,13 +399,15 @@ func solve(tube,dt:float,belt:Transform3D,move:Transform3D,reset:bool,hands:Arra
 					var distance := pos[i].distance_to(Geometry3D.get_closest_point_to_segment(pos[i],hand.origin,end))
 					if distance<.238:
 						var n := -hand.basis.z
-						var push := maxf(0.,(.081 if side==0 else .108)-(pos[i]-hand.origin).dot(n))*(1.-smoothstep(.108,.211,distance))
+						var push := maxf(0.,(.081 if side==0 else (.111 if garment else .108))-(pos[i]-hand.origin).dot(n))*(1.-smoothstep(.108,.211,distance))
 						pos[i]+=n*push
 						last[i]+=n*push*.89
 		old_h=h
 	for i in rest.size():
 		frames[FIT+i]=Transform3D(belt.basis,pos[i]-belt.basis*rest[i])
-	if garment: garment.step(tube,dt,move,reset,frames)
+	if garment:
+		garment.step(tube,dt,move,reset,frames,wake)
+		hang(dt,prev.basis.inverse()*Vector3.DOWN,reset)
 	for k in frames.size():
 		set_bone_pose_position(k,frames[k].origin)
 		set_bone_pose_rotation(k,frames[k].basis.get_rotation_quaternion())
