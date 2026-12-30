@@ -4,6 +4,7 @@ extends "res://tests/secondary.gd"
 # so the controller's wrap at exactly PI never chooses both turns for us.
 var movie := false
 var close := false
+var study := false
 var trace := false
 var folder := ""
 var n := 0
@@ -23,6 +24,8 @@ func run() -> void:
 	movie = DisplayServer.get_name()!="headless"
 	close = "--near" in OS.get_cmdline_user_args()
 	folder = "res://build/"+("near" if close else "normal")
+	study = movie and "--study" in OS.get_cmdline_user_args()
+	if study: folder = "res://build/study"
 	trace = "--trace" in OS.get_cmdline_user_args()
 	tips = edges()
 	if movie:
@@ -89,8 +92,15 @@ func corner(mode: int, side: int, angle: int, sign_x: int) -> void:
 			if close:
 				var aim: Vector3 = current_scene.player.position+Vector3.UP*.91
 				eye.position = aim+Vector3(-sign_x*1.8,.18,2.55)
+				if study and angle==180 and side==1 and mode==0:
+					aim.y += .09
+					eye.position = aim+Vector3(-sign_x*1.55,.18,.91)
+				if study and mode==2:
+					aim.y -= .39
+					eye.position = aim+Vector3(-sign_x*1.6,.32,1.16)
 				eye.look_at(aim)
-			if t>=-7 and t%2!=0:
+			if t>=(-23 if study else -7) and t%2!=0:
+				if study: print("FRAME ",n," ",current_scene.player.position)
 				RenderingServer.force_draw(false,1./30.)
 				if root.get_texture().get_image().save_png(folder+"/%04d.png"%n)!=OK:
 					quit(1)

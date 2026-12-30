@@ -148,16 +148,27 @@ def geometry(obj):
         for side in ('L', 'R'):
             drape = names.index('Drape'+side)
             elbow = names.index('Elbow'+side)
-            # Liberate the rear pleat sooner than the lip against the hand.
-            fall = np.clip((1.045-xyz[:, 2]-.52*np.maximum(-xyz[:, 1]-.045, 0))/.22, 0, 1)
-            fall *= fall*(3-2*fall)
-            fabric = (weights*(joints == drape)).sum(axis=1)
-            release = np.where(joints == elbow, weights*fall[:, None], 0)
-            weights -= release
-            weights[joints == drape] = 0
-            weights = np.column_stack([weights, fabric+release.sum(axis=1)])
-            joints = np.column_stack([joints, np.full(len(xyz), drape, np.uint8)])
-            drivers.extend([('Drape'+side, .995, .805), ('Fold'+side, .841, .656)])
+            # Use a fabric coordinate measured from the tilted wrist rim.
+            # The forward lip stays fitted. The back opens up sooner.
+            width = np.clip((.115+xyz[:, 1])/.17, 0, 1)
+            width = width*width*(3-2*width)
+            depth = 1.0-xyz[:, 2]+.074*width
+            free = np.clip((depth-.055)/.18, 0, 1)
+            free = free*free*(3-2*free)
+            pair = (weights*((joints == drape) | (joints == elbow))).sum(axis=1)
+            # Preserve source influences above the opening. Graduate the
+            # two shell faces together over broad, overlapping intervals.
+            mask = np.clip((depth+.07)/.15, 0, 1)
+            mask = mask*mask*(3-2*mask)
+            cloth = (weights*(joints == drape)).sum(axis=1)
+            cloth = cloth*(1-mask)+mask*pair*(.13+.54*width+.33*free)
+            cloth += (pair-cloth)*free
+            weights[(joints == drape) | (joints == elbow)] = 0
+            u = np.clip((depth-.035)/.405, 0, 1)
+            blend = np.stack([pair-cloth, cloth*(1-u)**3, cloth*3*u*(1-u), cloth*u**3], axis=1)
+            chain = [elbow, drape, names.index('Fold'+side), names.index('Cuff'+side)]
+            weights = np.column_stack([weights, blend])
+            joints = np.column_stack([joints, np.broadcast_to(np.array(chain, np.uint8), blend.shape)])
     else:
         drivers = []
     for parent, start, end in drivers:
@@ -167,7 +178,7 @@ def geometry(obj):
         weights -= transfer
         weights = np.column_stack([weights, transfer.sum(axis=1)])
         joints = np.column_stack([joints, np.full(len(xyz), names.index(tips[parent][0]), np.uint8)])
-    if drivers:
+    if drivers or 'folded shoulders' in obj.name:
         order = np.argsort(-weights, axis=1, kind='stable')[:, :4]
         weights = np.take_along_axis(weights, order, axis=1)
         joints = np.take_along_axis(joints, order, axis=1)

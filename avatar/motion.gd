@@ -231,7 +231,7 @@ func update(dt: float, speed: float, vertical: float, grounded: bool, normal: Ve
 	shift.y -= sole_drop
 	var left := step_target("L",phase,stride,floor_rot,sole_drop)
 	var right := step_target("R",fposmod(phase+.5,1.),stride,floor_rot,sole_drop)
-	balance = balance.move_toward((unwind+residual).limit_length(.11),dt*lerpf(.48,1.72,smoothstep(0.,.38,handover)))
+	balance = balance.move_toward((unwind+residual).limit_length(.15),dt*lerpf(.48,2.55,smoothstep(0.,.38,handover)))
 	# A shared correction for the overloaded leg would drag the other
 	# planted sole. Give it an equal and opposite reach in double support.
 	if plants.L.held and plants.R.held and residual.length_squared()>0.:
@@ -392,14 +392,20 @@ func plant_foot(side: String, side_sign: float, target: Vector3, stance: bool, t
 				var fixed := relative*Vector3(last.x,last.y,last.z)
 				var yaw := relative.basis.get_euler().y
 				var toe_yaw := plant.twist+yaw
-				plant.twist = clampf(toe_yaw,-1.,1.)
+				plant.twist = clampf(toe_yaw,-1.18,1.18)
 				# Use a shorter pivot radius for a spin once the ankle can no
 				# longer turn with the floor.
 				var pivot := Vector3(0.,0.,.012 if spin else .026)
 				fixed += pivot.rotated(Vector3.UP,toe_yaw)-pivot.rotated(Vector3.UP,plant.twist)
 				var wanted := fixed
-				fixed.x = side_sign*clampf(side_sign*fixed.x,lerpf(.036,-.035,pivot_load),.27+.08*pivot_load)
-				var extent := .365+.046*pivot_load+.019*run*(1.-pivot_load)
+				# Reserve lateral reach while the boot still carries yaw.
+				# Unwinding the chest is not a new footfall.
+				var turned := smoothstep(.08,.89,absf(plant.twist))
+				var opening := maxf(pivot_load,turned*(1.-.64*run)*smoothstep(.0,.33,pivot_load))
+				var inner := lerpf(.036,-.082-.033*run,opening)
+				var outer := .27+(.155+.048*run)*opening
+				fixed.x = side_sign*clampf(side_sign*fixed.x,inner,outer)
+				var extent := .365+.065*opening+.019*run
 				# A straight walking leg can trail farther. Reserve extension
 				# for lateral reach, recent hip travel and the transition to a run.
 				var trail := extent+maxf(0.,.446-extent-absf(balance.z))*(1.-smoothstep(.02,.11,absf(fixed.x-side_sign*.105)))
@@ -460,27 +466,80 @@ func leg(side: String, goal: Vector4, shift: Vector3, floor_rot: Quaternion) -> 
 	rig.set_bone_pose_rotation(ids[knee],a.inverse()*b)
 	rig.set_bone_pose_rotation(ids[foot],b.inverse()*floor_rot*Quaternion(Vector3.UP,plants[side].twist)*Quaternion(Vector3.RIGHT,goal.w))
 
-# Integrate forearm pitch in gravity space before converting to joint angles.
-# The cloth near the hand follows first. Let the hanging fold and tip trail
-# the forearm's reversal rather than inheriting its entire rotation.
+# Two world-space particles per free panel. Store offsets from moving
+# pins (not bone angles) to avoid subtracting large world positions.
+class DrapePanel:
+	var pin := Vector3.ZERO
+	var origin := Vector3.ZERO
+	var mid := .19*Vector3.DOWN
+	var tip := .24*Vector3.DOWN
+	var mid_v := Vector3.ZERO
+	var tip_v := Vector3.ZERO
+	var ready := false
+
+	func advance(seam: Vector3, frame: Transform3D, wind: Vector3, free: float, dt: float) -> void:
+		var travel := frame.origin-origin
+		var delta := seam-pin
+		if not ready or dt>.1 or delta.length_squared()>.45:
+			mid = .19*Vector3.DOWN
+			tip = .24*Vector3.DOWN
+			mid_v = Vector3.ZERO
+			tip_v = Vector3.ZERO
+			delta = Vector3.ZERO
+			travel = Vector3.ZERO
+			ready = true
+		origin = frame.origin
+		pin = seam
+		if dt<=0. or dt>.1: return
+		var steps := clampi(ceili(dt*120.),1,12)
+		var h := dt/steps
+		# Air entrainment carries most of the cloth along with the wearer.
+		# Only the seam-relative component drives the wave at steady speed.
+		var pull := (delta-travel).limit_length(4.*dt)*.35*free/steps
+		var gravity := Vector3.DOWN*9.81+frame.basis*wind
+		# Bending stiffness restores the rest drape when the wrist stops.
+		var tension := 1.-free
+		for i in steps:
+			var prior := mid
+			mid_v = (mid_v+(gravity-Vector3(mid.x,0.,mid.z)*tension*98.)*h)/(1.+(10.+9.*tension)*h)
+			mid = (mid+mid_v*h-pull).normalized()*.19
+			mid_v = mid_v.slide(mid.normalized())
+			tip_v = (tip_v+(gravity-Vector3(tip.x,0.,tip.z)*tension*92.)*h)/(1.+(9.+8.*tension)*h)
+			tip = (tip+tip_v*h-.72*(mid-prior+pull)).normalized()*.24
+			tip_v = tip_v.slide(tip.normalized())
+
+var panels := [DrapePanel.new(),DrapePanel.new()]
+
 func sleeves(side: String, sign_x: float, pitch: float, drag: float, guard: float, dt: float) -> void:
-	var load := Vector3(pitch,drag,-.13*sign_x*air-.29*sway)
-	var upper := follow("Drape"+side,load,27.,.77,dt)
+	var frame := rig.global_transform
+	var panel: DrapePanel = panels[0 if side=="L" else 1]
+	var seam := frame*rig.get_bone_global_pose(ids["Drape"+side]).origin
+	panel.advance(seam,frame,Vector3(-sway*1.7,0.,-drag*6.),maxf(amount,air),dt)
+	var local := frame.basis.inverse()
+	var mid := local*panel.mid
+	var tip := local*panel.tip
+	var a := clampf(atan2(-mid.z,-mid.y),-.42,.54)
+	var b := clampf(atan2(-tip.z,-tip.y),-.42,.54)
+	var side_pull := clampf(mid.x*3.,-.09,.09)
+	var fast := smoothstep(0.,1.,maxf(air,run))
+	var upper := follow("Drape"+side,Vector3(pitch,drag,-.13*sign_x*air-.29*sway),27.,.77,dt)
 	var lower := follow("Fold"+side,upper,21.,.73,dt)
 	var edge := follow("Cuff"+side,lower,17.,.72,dt)
-	var fast := smoothstep(0.,1.,run)
-	# At speed the draft carries the loose fabric behind the elbow.
-	var hang := .77*upper.y+lerpf(.31,.58,air)*upper.x-pitch
+	# Keep the opening moving with the forearm. In a sprint the panel
+	# streams back from the elbow rather than wrapping around the wrist.
+	var hang := .44*upper.x+.42*a-pitch
 	var stream := 1.12*upper.y-.39*upper.x
 	var root_angle := clampf(lerpf(hang,stream,fast),-.44,1.08)
-	var bend := clampf(lerpf(.64,.27,fast)*(lower.x-pitch)+.19*lower.y,-.32,.36)
-	var curl := clampf(lerpf(.52,.25,fast)*(edge.x-upper.x)+.14*edge.y,-.38,.45)
-	# Bunch the cloth as the hand decelerates. The heavy edge still
-	# travels out while the middle folds in the opposite direction.
-	var softness := 1.-.66*fast
-	var fold := clampf(upper.x-lower.x,-.29,.29)*softness
-	var wake := clampf(lower.x-edge.x,-.32,.32)*softness
-	var billow := sign_x*absf(fold)*.16
-	rotate("Drape"+side,root_angle,sign_x*.22*fold,upper.z+.26*guard+billow)
-	rotate("Fold"+side,bend+.34*fold,sign_x*.54*wake,lower.z*.29+.055*guard-.72*billow)
-	rotate("Cuff"+side,curl-.31*wake,-sign_x*.48*fold,edge.z*.48+.055*guard+sign_x*.21*wake+.08*guard*softness)
+	var bend := lerpf(.65*a-.32*upper.x+.09*(lower.x-pitch),.27*(lower.x-pitch)+.19*lower.y,fast)
+	var curl := lerpf(.61*b-.55*a+.11*(edge.x-upper.x),.25*(edge.x-upper.x)+.14*edge.y,fast)
+	var twist := clampf(a-b,-.24,.24)*sign_x
+	# As the trailing panel drops, the elbow can already be closing.
+	var shoulder_open := clampf(guard,0.,1.)*(1.-fast)
+	var blade_guard := smoothstep(.0,.18,a)*(.14-.08*fast) if side=="L" else 0.
+	# The free edge hangs in from the flared rest pose. Leave room
+	# on the sword side, particularly during the return stroke.
+	var hang_in := .115*(1.-fast) if side=="R" else 0.
+	var spill := sign_x*.17*absf(lower.x-upper.x)
+	rotate("Drape"+side,root_angle,.18*twist,upper.z+.26*guard+side_pull*.55+blade_guard*(1.-shoulder_open)+spill+hang_in-.13*shoulder_open)
+	rotate("Fold"+side,clampf(bend,-.33,.33),-.35*twist,lower.z*.29+.063*guard+side_pull*.42-.46*spill)
+	rotate("Cuff"+side,clampf(curl,-.34,.34),.35*twist,edge.z*.48+.17*guard+.30*(lower.x-edge.x)*sign_x+clampf(tip.x*2.,-.1,.1))
