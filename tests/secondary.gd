@@ -18,7 +18,9 @@ func edges() -> Array:
 			if key not in TIPS or w[4*i]<.6:
 				continue
 			selected[key] = selected.get(key,0)+1
-			if (selected[key]-1)%11:
+			# Check every strongly weighted left sleeve vertex against
+			# the scabbard, including aliases on the back edge.
+			if key not in ["FoldL","CuffL"] and (selected[key]-1)%11:
 				continue
 			var row := [key]
 			for k in range(i*4,i*4+4):

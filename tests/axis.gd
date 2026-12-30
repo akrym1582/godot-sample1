@@ -55,37 +55,44 @@ func run() -> void:
 	actor = current_scene.model
 	var hud: Control = current_scene.controls
 	var stick: Vector2 = hud.center()
-	for near in [false,true]:
-		current_scene.home()
-		if near: current_scene.change_distance(-200)
-		await frames(80)
-		var samples := []
-		var cloth := [bands("L",near),bands("R",near)]
-		touch(stick+Vector2.UP*65,true,1)
-		for t in 200:
-			if t==126: touch(stick,false,1)
-			await physics_frame
-			var poses: Array[Transform3D] = []
-			for i in actor.rig.get_bone_count():
-				poses.append(actor.rig.get_bone_global_pose(i))
-			var shoulders := (bone("ArmL").origin+bone("ArmR").origin)*.5
-			var sample := [int(near),t,current_scene.player.position.x,current_scene.camera.global_position.x,bone("Pelvis").origin.x,bone("Spine").origin.x,shoulders.x,bone("Head").origin.x]
-			for k in ["Pelvis","Spine","Head"]:
-				sample.append(rad_to_deg(bone(k).basis.get_euler().z))
-			for slot in 2:
-				var side := "L" if slot==0 else "R"
-				var frame := bone("Elbow"+side).affine_inverse()
-				sample.append(bone("Hand"+side).origin.z)
-				for patch in cloth[slot]:
-					var c := centre(patch,poses)
-					sample.append(c.z)
-					sample.append((frame*c).z)
-			sample.append(shoulders.z)
-			samples.append(sample)
-			if "--trace" in OS.get_cmdline_user_args():
-				print("AX ",JSON.stringify(sample))
-		assess(samples)
+	for rate in [60,30,90]:
+		Engine.physics_ticks_per_second = rate
+		for near in [false,true]:
+			await walk(stick,near,rate)
 	quit(1 if failed else 0)
+
+func walk(stick: Vector2, near: bool, rate: int) -> void:
+	current_scene.home()
+	if near: current_scene.change_distance(-200)
+	await frames(roundi(rate*4./3.))
+	var samples := []
+	var cloth := [bands("L",near),bands("R",near)]
+	touch(stick+Vector2.UP*65,true,1)
+	for t in roundi(rate*10./3.):
+		if t==roundi(rate*2.1): touch(stick,false,1)
+		await physics_frame
+		var poses: Array[Transform3D] = []
+		for i in actor.rig.get_bone_count():
+			poses.append(actor.rig.get_bone_global_pose(i))
+		var shoulders := (bone("ArmL").origin+bone("ArmR").origin)*.5
+		var sample := [int(near),t,current_scene.player.position.x,current_scene.camera.global_position.x,bone("Pelvis").origin.x,bone("Spine").origin.x,shoulders.x,bone("Head").origin.x]
+		for k in ["Pelvis","Spine","Head"]:
+			sample.append(rad_to_deg(bone(k).basis.get_euler().z))
+		for slot in 2:
+			var side := "L" if slot==0 else "R"
+			var frame := bone("Elbow"+side).affine_inverse()
+			sample.append(bone("Hand"+side).origin.z)
+			for patch in cloth[slot]:
+				var c := centre(patch,poses)
+				sample.append(c.z)
+				sample.append((frame*c).z)
+		sample.append(shoulders.z)
+		samples.append(sample)
+		if "--trace" in OS.get_cmdline_user_args():
+			print("AX ",JSON.stringify(sample))
+	if rate==60: assess(samples)
+	for wrist in [11,18]:
+		reversals(samples,wrist,rate)
 
 func span(samples: Array, column: int, first := 24, end := 124) -> float:
 	var lo := INF
@@ -115,25 +122,44 @@ func delay(samples: Array, wrist: int) -> int:
 			peak = r
 	return best
 
-# Check actual forward carry at each wrist reversal. Measuring only the
-# overall range also rewards a sleeve trailing too far behind the arm.
-func forward_peaks(samples: Array, wrist: int) -> void:
+# Z points forward. Measure the same patch against the shoulder midpoint
+# at both wrist reversals, then find the local cloth extremum on each side.
+func reversals(samples: Array, wrist: int, rate: int) -> void:
 	var hand := PackedFloat32Array()
 	var tip := PackedFloat32Array()
 	for s: Array in samples:
 		hand.append(s[wrist]-s[25])
 		tip.append(s[wrist+5]-s[25])
-	var count := 0
-	for i in range(28,101):
-		if hand[i]<=hand[i-1] or hand[i]<hand[i+1]: continue
-		var peak := i-3
-		for k in range(i-2,i+9):
-			if tip[k]>tip[peak]: peak = k
-		print("Forward wrist tick, wrist/chest, tip/chest peak, lead at wrist, lead at tip (mm), lag ticks ",[i,hand[i]*1000.,tip[peak]*1000.,(tip[i]-hand[i])*1000.,(tip[peak]-hand[peak])*1000.,peak-i])
-		check(tip[i]>hand[i] and tip[i]-hand[i]<.08,"tip sweeps ahead with the hand")
-		check(peak>i and peak<=i+5 and tip[peak]-hand[peak]<.12,"short follow-through at reversal")
-		count += 1
-	check(count>=2,"multiple forward swings")
+	# Limit the actual motion, independent of the arm length. A large
+	# range can be smooth, and a short stroke can still snap.
+	var fastest := 0.
+	var largest_change := 0.
+	for i in range(roundi(.42*rate),roundi(1.83*rate)):
+		fastest = maxf(fastest,absf(tip[i]-tip[i-1])*rate)
+		largest_change = maxf(largest_change,absf(tip[i]+tip[i-2]-2.*tip[i-1]))
+	print("Peak tip speed m/s and second difference m ",fastest," ",largest_change)
+	check(fastest<4.4,"bounded sleeve speed")
+	if rate==60: check(largest_change<.017,"no sharp snap at reversal")
+	for direction in [1,-1]:
+		var count := 0
+		var window := ceili(.13*rate)
+		for i in range(roundi(.47*rate),roundi(1.83*rate)):
+			if direction*(hand[i]-hand[i-1])<=0. or direction*(hand[i]-hand[i+1])<0.: continue
+			var peak := i-window
+			for k in range(i-window+1,i+window+1):
+				if direction*(tip[k]-tip[peak])>0.: peak = k
+			var lead := tip[i]-hand[i]
+			var carry := tip[peak]-hand[peak]
+			var lag := float(peak-i)/rate
+			print("Reversal Hz/wrist/dir/tick, wrist/chest, tip/chest, lead at wrist and tip (mm), lag ms ",[rate,wrist,direction,i,hand[i]*1000.,tip[peak]*1000.,lead*1000.,carry*1000.,lag*1000.])
+			if direction>0:
+				check(lead>0. and lead<.08 and carry<.12,"forward carry")
+			else:
+				check(lead<-.045 and lead>-.15 and carry>-.2,"controlled rear carry")
+			check(lag>0. and lag<=5./60.,"brief delayed reversal")
+			count += 1
+		check(count>=2,"multiple reversals")
+	check(span(samples,wrist+6,roundi(3.*rate),samples.size())<.003,"sleeve at rest")
 
 func assess(samples: Array) -> void:
 	var hip := span(samples,4)
@@ -142,12 +168,11 @@ func assess(samples: Array) -> void:
 	check(hip>.03 and hip<.065 and span(samples,6)<.06 and span(samples,7)<hip and span(samples,9)<5.,"weight transfer without amplifying head travel")
 	# Each wrist is followed by three (rig Z, elbow-local Z) pairs.
 	for j in [11,18]:
-		forward_peaks(samples,j)
 		var lag := delay(samples,j)
 		var wrist_span := span(samples,j,25,110)
 		var sweep := span(samples,j+5,25,110)
 		print("Rig Z wrist and tip spans m ",wrist_span," ",sweep)
-		check(sweep>.9*wrist_span and sweep<1.3*wrist_span,"sweep carries through without whipping")
+		check(sweep>wrist_span,"tip travels farther than wrist")
 		var mid := span(samples,j+4)
 		var tip := span(samples,j+6)
 		print("Sleeve lag ticks, mid/tip travel relative to elbow m ",[lag,mid,tip])

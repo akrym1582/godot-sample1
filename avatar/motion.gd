@@ -576,13 +576,19 @@ func sleeves(side: String, sign_x: float, pitch: float, drag: float, guard: floa
 	# pose puts the right wrist farther back, even at full extension.
 	var shoulder := rig.get_bone_global_pose(ids["Arm"+side]).origin
 	var wrist := rig.get_bone_global_pose(ids["Hand"+side]).origin
-	var forward := smoothstep(.015,.285,wrist.z-shoulder.z)
+	var reach := wrist.z-shoulder.z
+	var forward := smoothstep(.015,.285,reach)
 	var catch := lerpf(.37,1.,forward)*amount*(1.-fast)
-	var fan := follow("Sweep"+side,Vector3(catch,0.,0.),42.,.74,dt).x
-	var send := (.216 if side=="L" else .43)*fan
+	# Keep the front stroke untouched. Normalize the return to the
+	# different reach of each shoulder, then use the spare spring axis.
+	var sweep := 1.-smoothstep(-.045,.142,reach) if side=="L" else 1.-smoothstep(-.19,.034,reach)
+	var recovery := sweep*amount*(1.-fast)*(1.-.75*pivot_load)
+	var wave := follow("Sweep"+side,Vector3(catch,recovery,0.),42.,.74,dt)
+	var trail := (.21 if side=="L" else .18)*wave.y
+	var send := (.216 if side=="L" else .43)*wave.x
 	var hang := lerpf(.15,.86,amount)*upper.x+.42*a-pitch
 	var stream := 1.12*upper.y-.39*upper.x
-	var root_angle := clampf(lerpf(hang,stream,fast)-send*.42,-.78,1.08)
+	var root_angle := clampf(lerpf(hang,stream,fast)-send*.42+trail*.42,-.78,1.08)
 	var bend := lerpf(.65*a-.20*upper.x+.09*(lower.x-pitch),.27*(lower.x-pitch)+.19*lower.y,fast)
 	var curl := lerpf(.61*b-.55*a+.11*(edge.x-upper.x),.25*(edge.x-upper.x)+.14*edge.y,fast)
 	var twist := clampf(a-b,-.24,.24)*sign_x
@@ -593,11 +599,12 @@ func sleeves(side: String, sign_x: float, pitch: float, drag: float, guard: floa
 	# on the sword side, particularly during the return stroke.
 	var hang_in := (.115 if side=="R" else -.138*shoulder_open)*(1.-fast)
 	var spill := sign_x*.17*absf(lower.x-upper.x)
+	if side=="L": spill += .18*trail
 	# The right panel crosses the hip on a hard inward turn.
 	if side=="R": spill -= .135*smoothstep(.12,.45,-sway)*pivot_load
 	rotate("Drape"+side,root_angle,.18*twist,upper.z+.26*guard+side_pull*.55+blade_guard*(1.-shoulder_open)+spill+hang_in-.13*shoulder_open)
-	rotate("Fold"+side,clampf(bend-send*.65,-.61,.33),-.35*twist,lower.z*.29+.063*guard+side_pull*.42-.46*spill)
-	rotate("Cuff"+side,clampf(curl-send*.38,-.53,.34),.35*twist,edge.z*.48+.17*guard+.30*(lower.x-edge.x)*sign_x+clampf(tip.x*2.,-.1,.1))
+	rotate("Fold"+side,clampf(bend-send*.65+trail*.65,-.61,.57),-.35*twist,lower.z*.29+.063*guard+side_pull*.42-.46*spill)
+	rotate("Cuff"+side,clampf(curl-send*.38+trail*.38,-.53,.48),.35*twist,edge.z*.48+.17*guard+.30*(lower.x-edge.x)*sign_x+clampf(tip.x*2.,-.1,.1))
 
 	var fold := rig.get_bone_global_pose(ids["Fold"+side])
 	var cuff := rig.get_bone_global_pose(ids["Cuff"+side])
