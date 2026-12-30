@@ -69,6 +69,40 @@ func _init(skeleton: Skeleton3D) -> void:
 func rotate(key: String, pitch: float, yaw:=0., roll:=0.) -> void:
 	rig.set_bone_pose_rotation(ids[key],Quaternion.from_euler(Vector3(pitch,yaw,roll)))
 
+# Hand-authored cyclic poses. Phase zero is ipsilateral foot contact.
+# Upper arm pitch in world sagittal plane, elbow flexion, pelvic lead,
+# shoulder counter-rotation. Right side samples the other half-stride.
+const WALK := [
+	Vector4(.48,-.19,.96,.92), Vector4(.35,-.23,.56,.73),
+	Vector4(.12,-.34,-.08,.08), Vector4(-.13,-.45,-.74,-.66),
+	Vector4(-.22,-.41,-.96,-.92), Vector4(-.09,-.33,-.56,-.73),
+	Vector4(.19,-.26,.08,-.08), Vector4(.42,-.18,.74,.66)]
+const DASH := [
+	Vector4(.76,-.80,.55,.72), Vector4(.24,-1.08,-.25,-.14),
+	Vector4(-.16,-1.29,-.84,-.87), Vector4(-.22,-1.19,-.95,-.97),
+	Vector4(.05,-1.03,-.55,-.72), Vector4(.45,-.96,.25,.14),
+	Vector4(.91,-.79,.84,.87), Vector4(1.01,-.65,.95,.97)]
+# One step: impact, compression, mid-support, release, flight.
+# Channels are hip descent (metres), forward chest pitch and rebound.
+const LOAD := [
+	Vector3(.056,.080,.0), Vector3(.071,.104,.7),
+	Vector3(.049,.074,1.), Vector3(.022,.032,.38),
+	Vector3(.009,.009,-.25), Vector3(.012,-.004,-.65),
+	Vector3(.025,.014,-.68), Vector3(.043,.046,-.36)]
+var arm_pose := [Vector2.ZERO,Vector2.ZERO]
+var counter := 0.
+var shoulder_lag := 0.
+var clearance := 0.
+
+func sample_pose(cycle: float) -> Vector4:
+	var u := cycle*8.
+	var i := floori(u)
+	var a: Vector4 = WALK[(i-1)&7].lerp(DASH[(i-1)&7],run)
+	var b: Vector4 = WALK[i&7].lerp(DASH[i&7],run)
+	var c: Vector4 = WALK[(i+1)&7].lerp(DASH[(i+1)&7],run)
+	var d: Vector4 = WALK[(i+2)&7].lerp(DASH[(i+2)&7],run)
+	return b.cubic_interpolate(c,a,d,u-i)
+
 func update(dt: float, speed: float, vertical: float, grounded: bool, normal: Vector3, turn: float) -> void:
 	clock += dt
 	if grounded and airborne:
@@ -130,16 +164,21 @@ func update(dt: float, speed: float, vertical: float, grounded: bool, normal: Ve
 	phase = fposmod(phase+cadence*dt*(1.-air),1.)
 	state = "Jump" if airborne else ("Land" if landing>0. else ("Idle" if amount<.04 else ("Run" if run>.5 else "Walk")))
 	var angle := TAU*phase
-	var beat := cos(angle-.16)
+	var left_pose := sample_pose(phase)
+	var right_pose := sample_pose(phase+.5)
+	var beat := left_pose.z
+	var u := fposmod(phase*16.,8.)
+	var i := floori(u)
+	var load_pose: Vector3 = LOAD[i].cubic_interpolate(LOAD[(i+1)&7],LOAD[(i-1)&7],LOAD[(i+2)&7],u-i)
 	var support := sin(angle-.12)
 	var drive := amount*(1.-air)
 	var breath := sin(clock*2.33)
 	# Lower after heel strike, rise as the body passes over the planted foot.
 	var bounce := cos(2.*angle-.69)
-	var crouch := .094*sink+.046*takeoff+.018*air+drive*lerpf(.039+.027*bounce,.054+.036*bounce,run)
+	var crouch := .094*sink+.046*takeoff+.018*air+drive*lerpf(.039+.027*bounce,load_pose.x+.021,run)
 	crouch += .032*pivot_load+.044*brake
 	var shift := Vector3(.026*drive*support+.006*(1.-amount)*breath+.029*sway,-crouch,0.)
-	hip_rotation = Quaternion.from_euler(Vector3(0,-.081*beat*drive,-.038*support*drive))
+	hip_rotation = Quaternion.from_euler(Vector3(0,-(.078+.027*run)*beat*drive,-.038*support*drive))
 	rig.set_bone_pose_rotation(ids.Pelvis,hip_rotation)
 	# The body origin sits above steep ground because the capsule has
 	# a rounded base. Use the same tangent plane for both shoes.
@@ -153,31 +192,49 @@ func update(dt: float, speed: float, vertical: float, grounded: bool, normal: Ve
 	rig.set_bone_pose_position(ids.Pelvis,rest.Pelvis+shift)
 	# Positive X pitch brings the shoulders forward (+Z).
 	coast = lerpf(coast,drive*(.073+.18*run),1.-exp(-17.*dt))
-	var lean := coast+.1*air+.15*sink+.12*push-.051*brake
-	rotate("Spine",lean+.011*breath,.19*beat*drive+.31*sway,-.032*support*drive-.38*sway)
-	rotate("Head",-lean*.68+.01*sin(clock*1.7),-.088*beat*drive+.024*sin(clock*1.17)+sway*.46)
+	var impact := sink*.17+.082*takeoff
+	shoulder_lag = lerpf(shoulder_lag,impact,1.-exp(-22.*dt))
+	var lean := coast+.10*air+shoulder_lag+.12*push-.051*brake
+	lean += drive*lerpf(.016*bounce,load_pose.y-.034,run)
+	var roll := -.035*support*drive-.38*sway
+	counter = lerpf(counter,(.201+.071*run)*left_pose.w*drive+.34*sway,1.-exp(-42.*dt))
+	rotate("Spine",lean+.011*breath,counter,roll)
+	# Hold gaze near the travel heading while shoulders travel underneath.
+	var gaze := Vector3(.026+.022*run+.01*sin(clock*1.7),.024*sin(clock*1.17)+sway*.54,-.12*sway)
+	var torso := hip_rotation*rig.get_bone_pose_rotation(ids.Spine)
+	rig.set_bone_pose_rotation(ids.Head,torso.inverse()*Quaternion.from_euler(gaze))
 	# Drag follows velocity. The exposed ends respond later to acceleration,
 	# shoulder reversal, angular velocity and impact, then settle independently.
 	var drag := .14*drive+.22*run+.20*push-.19*lift+.26*sink
-	var hair := follow("Ponytail",Vector3(drag+.063*bounce*drive,-sway,.09*support*drive+sway),20.,.64,dt)
+	var hair := follow("Ponytail",Vector3(drag+.063*lerpf(bounce,load_pose.z,run)*drive,-sway,.09*support*drive+sway),20.,.64,dt)
 	rotate("Ponytail",clampf(hair.x,-.065,.69),hair.y,hair.z)
 	var tip := follow("TailTip",Vector3(hair.x*.67-.24*lift+.14*push,0.,hair.z*.74),15.,.59,dt)
 	rotate("TailTip",clampf(tip.x,-.12,.56),0.,clampf(tip.z,-.42,.42))
 	for side in ["L","R"]:
 		var sign_x := 1. if side=="L" else -1.
-		var swing := sign_x*(cos(angle-.29)*drive+.64*lead*air*(.72+lift*.38))
-		var arm := swing*(.38+.24*run)-lean+(.11-.26*lift)*air+.055*run
-		var elbow := -.085-.23*drive-.50*run-.25*air+.105*swing
+		var key := left_pose if side=="L" else right_pose
+		var swing := key.w*drive+sign_x*.64*lead*air
+		var pitch := (key.x+.048*run+.028)*drive*(.98 if side=="L" else 1.02)
+		pitch += sign_x*lead*air*(.49+.21*lift)-.21*takeoff+.22*sink
+		var flex := lerpf(-.085,key.y,drive)-.47*air-.29*takeoff-.12*sink
+		var slot := 0 if side=="L" else 1
+		var smooth: Vector2 = arm_pose[slot].lerp(Vector2(pitch,flex),1.-exp(-34.*dt))
+		arm_pose[slot] = smooth
+		var arm := smooth.x-lean
+		var elbow := smooth.y
 		# The scabbard crosses behind the left hip. Let the elbow open
 		# before the backswing, keeping the hanging edge outside its path.
-		var guard := smoothstep(-.72,.23,swing)*drive*(1.+1.85*maxf(sway,0.)) if side=="L" else 0.
-		rotate("Arm"+side,arm,0.,.106*guard+sign_x*(.052*drive+(.43-.18*lift)*air+.013*breath))
+		var guard := smoothstep(-.8,.21,swing)*maxf(drive,smoothstep(.07,.36,smooth.x))*(1.+1.85*maxf(sway,0.)) if side=="L" else 0.
+		if side=="L":
+			clearance = lerpf(clearance,guard,1.-exp(-dt*(44. if guard>clearance else 19.)))
+			guard = clearance
+		rotate("Arm"+side,arm,-sign_x*.085*drive*(1.-swing),.132*guard+sign_x*(.052*drive+(.43-.18*lift)*air+.013*breath))
 		rotate("Elbow"+side,elbow)
-		rotate("Hand"+side,.055*swing,.068*sign_x*drive)
+		rotate("Hand"+side,.085*swing+.038*push+.12*(smooth.y-flex),.068*sign_x*drive,-sign_x*.055*run)
 		for finger in ["Index","Middle","Ring","Little"]:
 			rotate(finger+".02."+side,0.,0.,-sign_x*(.16+.15*drive+.32*run))
 		var sleeve := follow("Drape"+side,Vector3(.84*drag-.45*(arm+elbow),0.,-.13*sign_x*air-.29*sway),24.,.65,dt)
-		rotate("Drape"+side,clampf(sleeve.x,-.32,1.06),0.,sleeve.z+.24*guard)
+		rotate("Drape"+side,clampf(sleeve.x,-.32,1.06),0.,sleeve.z+.26*guard)
 		var cuff := follow("Cuff"+side,Vector3(.35*sleeve.x-.16*swing+.16*push,0.,-.34*sway),16.,.63,dt)
 		rotate("Cuff"+side,clampf(cuff.x,-.34,.54),0.,clampf(cuff.z,-.14,.14)+.11*guard)
 		var hem := follow("Hem"+side,Vector3(.031*swing+.065*push-.045*lift,0.,sign_x*(.025*drive+.041*air)-.082*sway),21.,.57,dt)

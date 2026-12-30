@@ -51,3 +51,29 @@ godot --audio-driver Dummy --fixed-fps 30 --resolution 960x540 --script tests/mo
 pivots の Patch は地表から ±4 mm の範囲にある同じ靴底頂点の連続 2 フレーム間の世界座標変位を mm で測る。前後にも接地して計 4 フレーム続く場合を support、次に接地しなくなる場合を release、それ以外の新規接地を strike とする。両端の分類不能な区間を除く。力センサーによる荷重判定ではない。launch は開始から最初のダッシュ終了まで、dash は 3 回のダッシュ区間。
 
 Jump は最初の指が離れるかキャンセルされるまで他の指の押下を無視する。押下から最大 120 ms の予約を通常のリリース時に残す。キャンセルは当該押下のみを取り消し、直前に完了したタップは期限まで維持する。ジャンプ発動時は予約をまとめて消費し、リサイズや中断で指の所有権と予約を破棄する。
+
+### 0.18 腕振りと支持期の改訂
+
+外部の動作ファイル、人物画像、モデル、音声、コードはゲームにもリポジトリにも収録しない。下記は観察と設計の参考。歩行・走行それぞれ 8 点の独自姿勢を左右半周期ずらし、支持脚の位置に同期して巡回三次補間する。走行の荷重は 1 歩ごとに別の 8 点で指定する。腕の前後角と肘、骨盤と肩の回旋はそれぞれ別チャンネルで、上体の回転を頭部で相殺する。衣装・髪は既存の短いばね鎖を使い、左肘は鞘から離れる時に素早く、戻る時はゆっくり動く。ジャンプ開始時は入力を遅らせず、脚の引き上げと腕の振り、着地時の腰と上体の遅れを組み合わせる。専用の肩甲骨はなく、胸郭と上腕で表現する。
+
+#### 参考と適用範囲
+
+- van der Zee, Mundinger & Kuo, [Scientific Data](https://doi.org/10.1038/s41597-022-01817-1)（論文 CC BY 4.0）。[試行表](https://doi.org/10.6084/m9.figshare.19714639.v1) と [Level 3](https://doi.org/10.6084/m9.figshare.21341784.v1) は CC0。P10 T11、自由歩行 1.6 m/s の 1 試行のみを分析。120 Hz に揃えた f1zprocessed が −0.05 未満となる立ち上がりから次までの 93〜142 点を 1 周期とし、61 周期の中央値は 0.95 秒、接地割合は約 60%。rPvCGPos の鉛直成分を各周期 100 点に補間して平均すると谷は約 2、52%、山は約 29、79%。接地後の沈みと支持中の伸びを分けた。ゲームでは 2.15 m/s の速歩と操作応答に合わせ従来の 53% 支持を維持。
+- Fukuchi, Fukuchi & Duarte, [PeerJ 3298](https://doi.org/10.7717/peerj.3298)（論文 CC BY 4.0）。[走行データ](https://doi.org/10.6084/m9.figshare.4543435.v5) の RBDS001runT45markers.txt だけを参照。Figshare API の当該ファイル群の license.name は空欄で再配布許諾を仮定しない。4.5 m/s、左右の ASIS と PSIS の平均高さの谷で右踵下部が 150 mm 未満の時点を基準とした。周期中央値は約 0.66 秒、周期平均で踵最低は基準の約 7% 前、骨盤の次の山は約 28% 後。走行の荷重変化を足首の前後運動から独立させた。8 m/s のゲームの走りに実測のピッチや関節座標を転用していない。
+- Koo, Ogihara & Koo, [Active Arm Swing During Running](https://doi.org/10.1007/s10439-025-03688-0)（CC BY 4.0）、Fig. 5 と考察。能動的な腕振りと肘の曲げ、体幹の安定の関係を参照。シミュレーション結果であり、実測の上肢軌跡として扱わない。袖と鞘のあるキャラクターに合わせ、前で肘を曲げ、後ろでは開く独自の姿勢を採用。
+- [Ubisoft La Forge](https://www.ubisoft.com/en-us/studio/laforge/news/6xXL85Q3bF2vEj76xmnmIu/introducing-learned-motion-matching) は慣性を伴う遷移と足固定・IK の分離の考え方のみ参照。記事・映像の転載なし。ゲームでは学習やクリップ検索を使わず、短い時間差で局所姿勢を追従させる。
+- Godot [AnimationTree](https://docs.godotengine.org/en/stable/tutorials/animation/animation_tree.html) と [SpringBoneSimulator3D](https://docs.godotengine.org/en/4.8/classes/class_springbonesimulator3d.html)（文書 CC BY 3.0）。位相同期と慣性、衝突の設計を参照。現行 IK と同じ物理刻みで評価するため既存制御を維持。文書やサンプルの転載なし。
+- [Quaternius Universal Animation Library](https://quaternius.com/packs/universalanimationlibrary.html) は公式ページの CC0 表示と無料・有料区分を確認したのみ。個別モデル・アニメーションの取得や使用なし。[CMU](https://mocap.cs.cmu.edu/) は配布元がタイムアウトし、試行・条件未確認のため使用せず。
+
+#### 再現
+
+`tests/posture.gd` は 30/60/90 Hz でタッチ移動し、手首が両方とも各肩より 5 cm 以上前にある割合、腕脚の前後差の符号、肩と股関節の逆回旋、頭の向き、肘の振幅、距離と衣服を検査。姿勢評価では最初の歩行 0.30 秒、ダッシュ 0.25 秒を除き、衣服・移動は全区間を検査する。
+
+空の出力先で以下を実行。通常画角は build/phone、同一入力の正面・側面・背面は build/angles。別カメラは入力の基準を変えない。
+
+```sh
+godot --fixed-fps 30 --resolution 960x540 --script tests/motion_reel.gd
+godot --fixed-fps 30 --resolution 960x540 --script tests/gait_views.gd
+```
+
+Android CI の scripts/touch は AVD 用にだけ作る独立したテストパッケージ。標準 Instrumentation でスティックと視点の同時操作を送り、ゲームのフレーム記録から同時保持・移動・回転と指の解放を確認する。ゲームの鍵を使わず、配布物にも含めない。

@@ -36,5 +36,7 @@ adb shell settings put system accelerometer_rotation 0
 adb shell settings put system user_rotation 0
 adb shell settings put secure immersive_mode_confirmations confirmed
 adb install -r "$apk"
+bash scripts/touch/build.sh
+adb install "$RUNNER_TEMP/touch-test.apk"
 pkg=org.islandlife.ci
 python3 scripts/rotate.py "$pkg"

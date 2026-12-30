@@ -355,6 +355,18 @@ def run():
     tap(s,"meter")
     frame(landscape,lambda v: not v["stats"],"meter hidden")
     check(shell("run-as",pkg,"cat","files/wardrobe.json")==old,"saved preference untouched")
+    # System MotionEvents, separate instrumentation process, no app hooks.
+    params = []
+    for i,point in enumerate((s["walk"],s["view"])):
+        params.extend(["-e","x"+str(i),point[0],"-e","y"+str(i),point[1]])
+    result = shell("am","instrument","-w",*params,"org.islandlife.touchtest/.TwoFingers")
+    check("INSTRUMENTATION_CODE: -1" in result,"Android two-pointer gesture dispatched")
+    log = adb("logcat","-d","--pid="+pid,"-v","raw").decode()
+    active = [json.loads(r[17:]) for r in log.splitlines() if r.startswith("IslandLife frame ")]
+    check(any(v["frame"]>last and v["stick"]>=0 and v["pins"]==1 and v["moving"]
+              and abs(v["camera"][1]-s["camera"][1])>.05 for v in active),
+          "simultaneous stick and orbit")
+    frame(landscape,lambda v:idle(v) and math.dist(v["pos"],s["pos"])>.2,"both fingers released")
 
 
 try:
