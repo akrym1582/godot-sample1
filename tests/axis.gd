@@ -1,14 +1,16 @@
 extends "res://tests/posture.gd"
 
 # Track a patch in each of three horizontal bands of the same rest mesh.
-# Select by position and sleeve ancestry, never by the new helper's weight.
-func bands(side: String) -> Array:
+# Dominant influences may change with skinning. Compare the ordered rest
+# identities of both the candidates and the actual samples before comparing runs.
+func bands(side: String, near: bool) -> Array:
 	var part := actor.meshes[0]
 	var a := part.mesh.surface_get_arrays(0)
 	var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
 	var j: PackedInt32Array = a[Mesh.ARRAY_BONES]
 	var w: PackedFloat32Array = a[Mesh.ARRAY_WEIGHTS]
 	var skin := part.skin
+	var identity := [[],[],[]]
 	var rows := [[],[],[]]
 	for i in v.size():
 		var band := -1
@@ -17,21 +19,34 @@ func bands(side: String) -> Array:
 		if v[i].y<.62: band = 2
 		if band<0 or String(skin.get_bind_name(j[4*i])) not in ["Elbow"+side,"Drape"+side,"Fold"+side,"Cuff"+side]:
 			continue
+		identity[band].append([i,v[i]])
 		var row := []
 		for k in range(i*4,i*4+4):
 			if w[k]>.0:
 				row.append([actor.rig.find_bone(skin.get_bind_name(j[k])),skin.get_bind_pose(j[k])*v[i],w[k]])
 		rows[band].append(row)
-	for patch: Array in rows:
+	for band in rows.size():
+		var patch: Array = rows[band]
 		check(patch.size()>10,"sleeve patch "+side+" "+str(patch.size()))
+		var step := maxi(1,patch.size()/48)
+		rows[band] = patch.slice(0,patch.size(),step)
+		var items: Array = identity[band]
+		var subset := items.slice(0,items.size(),step)
+		print("PATCH ",["near" if near else "far",side,band,items.size(),subset.size(),fingerprint(items),fingerprint(subset)])
 	return rows
+
+func fingerprint(items: Array) -> String:
+	var ctx := HashingContext.new()
+	ctx.start(HashingContext.HASH_SHA256)
+	ctx.update(var_to_bytes(items))
+	return ctx.finish().hex_encode()
 
 func centre(patch: Array, poses: Array[Transform3D]) -> Vector3:
 	var total := Vector3.ZERO
-	for i in range(0,patch.size(),maxi(1,patch.size()/48)):
-		for b in patch[i]:
+	for row in patch:
+		for b in row:
 			total += (poses[b[0]]*b[1])*b[2]
-	return total/ceilf(float(patch.size())/maxi(1,patch.size()/48))
+	return total/maxi(1,patch.size())
 
 func run() -> void:
 	change_scene_to_file("res://main.tscn")
@@ -45,7 +60,7 @@ func run() -> void:
 		if near: current_scene.change_distance(-200)
 		await frames(80)
 		var samples := []
-		var cloth := [bands("L"),bands("R")]
+		var cloth := [bands("L",near),bands("R",near)]
 		touch(stick+Vector2.UP*65,true,1)
 		for t in 200:
 			if t==126: touch(stick,false,1)
