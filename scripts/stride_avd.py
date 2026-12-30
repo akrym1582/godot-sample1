@@ -36,8 +36,12 @@ last = frames()[-1]
 adb("shell", "input", "tap", *last["plaza"])
 home = wait(last["frame"], lambda s: abs(s["pos"][2]) < .03 and not s["moving"], "plaza")
 x, y = home["jump"]
-adb("shell", f"input tap {x} {y}; sleep .28; input tap {x} {y}")
-air = wait(home["frame"], lambda s: s["air_used"] and s["pos"][1] > 1.45, "second impulse")
+# SwiftShader can present fewer than two frames per second. A wall-clock
+# delay may deliver both taps in one input batch before a physics step.
+adb("shell", "input", "tap", x, y)
+first = wait(home["frame"], lambda s: not s["air_used"] and s["pos"][1] > .65, "first impulse")
+adb("shell", "input", "tap", x, y)
+air = wait(first["frame"], lambda s: s["air_used"] and s["pos"][1] > 1.45, "second impulse")
 wait(air["frame"], lambda s: not s["air_used"] and s["pos"][1] < .04, "landed")
 x, y = home["walk"]
 adb("shell", "input", "motionevent", "DOWN", x, y-16)
