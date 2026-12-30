@@ -6,7 +6,7 @@ import json
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from cloth_contacts import ROOT, pieces
+from cloth_contacts import ROOT, pieces, AUDIT
 
 
 def poses(path, n):
@@ -21,11 +21,14 @@ def cuff(path, version):
 
 
 args = sys.argv[sys.argv.index('--')+1:]
-a,b = poses(args[0],719),poses(args[1],744)
+a,b = poses(args[0],(719,)),poses(args[1],(744,761))
 assert np.allclose(a[:, :80], b[:, :80], atol=1e-6, rtol=0)
 for m in (a,b):
     m[:, [4,22,23,52]] = m[:, -4:]
-b[:,55] = b[:,-5]
+if b.shape[1]==761:
+    b[:,AUDIT] = b[:,-len(AUDIT):]
+else:
+    b[:,55] = b[:,-5]
 for name in ('Traveler.glb', 'TravelFar.glb'):
     old,new = [cuff(ROOT/'avatar'/name,i) for i in (2,3)]
     assert np.array_equal(old[0],new[0])

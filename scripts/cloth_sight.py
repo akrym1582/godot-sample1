@@ -28,8 +28,11 @@ def crossing(a,b):
 
 def inspect(parts,m,lod,frame):
     cloth=m.copy()
-    if len(m) in (557,563,719,744):
+    if len(m) in (557,563,719,744,761):
         cloth[[4,22,23,52]]=m[-4:]
+        if len(m)==761:
+            from cloth_contacts import AUDIT
+            cloth[AUDIT]=m[-len(AUDIT):]
         if len(m)==744: cloth[55]=m[-5]
     trees=[]
     for key,side,p,t,w,j in parts:
@@ -75,7 +78,7 @@ for lod in ['Traveler','TravelFar']:
         if line.startswith('POSE '):
             _,frame,m=line.split(' ',2)
             matrices=np.asarray(json.loads(m))
-            assert (len(matrices)==744)==("--ring" in sys.argv)
+            assert (len(matrices) in (744,761))==("--ring" in sys.argv)
             assert (len(matrices)==719)==("--bag" in sys.argv)
             assert (len(matrices)==563)==("--gusset" in sys.argv)
             inspect(parts,matrices,lod,frame)

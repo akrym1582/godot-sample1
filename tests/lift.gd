@@ -14,7 +14,8 @@ func run() -> void:
 	coat.pos.clear()
 	actor.tube.pos.clear()
 	var args:=OS.get_cmdline_user_args()
-	var wrist:=args.has("--wrist")
+	var roll:=args.has("--twist")
+	var wrist:=args.has("--wrist") or roll
 	var record:=args.has("--poses")
 	var far:=args.has("--far")
 	actor.update_detail(4.55 if far else 2.5)
@@ -33,6 +34,7 @@ func run() -> void:
 		eye.look_at(focus)
 		eye.force_update_transform()
 	var folder:=("res://build/wrist" if wrist else "res://build/raise")+("far" if far else "near")
+	if roll: folder="res://build/turn"+("far" if far else "near")
 	if not record: DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(folder))
 	for joint in ["ArmR","ElbowR","HandR","ArmL","ElbowL","HandL"]:
 		print("BIND ",joint," ",actor.motion.rest[joint])
@@ -51,6 +53,14 @@ func run() -> void:
 				var bend:=.54*(smoothstep(24.,32.,f)-2.*smoothstep(35.,45.,f)+smoothstep(46.,52.,f))
 				bend+=.54*(smoothstep(78.,89.,f)-2.*smoothstep(91.,108.,f)+smoothstep(110.,120.,f))
 				rig.set_bone_pose_rotation(rig.find_bone("HandR"),Quaternion(Vector3.RIGHT,bend))
+			if roll:
+				var angle:=1.26*smoothstep(0.,18.,f)
+				var turn:=smoothstep(31.,47.,f)-2.*smoothstep(51.,76.,f)+smoothstep(81.,96.,f)
+				var twist:=smoothstep(103.,119.,f)-2.*smoothstep(122.,153.,f)+smoothstep(156.,172.,f)
+				var axis:Vector3=(actor.motion.rest.HandR-actor.motion.rest.ElbowR).normalized()
+				rig.set_bone_pose_rotation(arm,Quaternion(Vector3.FORWARD,angle))
+				rig.set_bone_pose_rotation(rig.find_bone("HandR"),Quaternion(Vector3.DOWN,turn*1.00))
+				rig.set_bone_pose_rotation(rig.find_bone("ElbowR"),Quaternion(axis,twist*.94))
 			actor.tube.step(actor.motion,1./hz)
 			coat.step(actor.motion,actor.tube,actor.meshes[0].skin,1./hz)
 			t+=1
@@ -75,7 +85,7 @@ func run() -> void:
 				var extra:Array=current_scene.model.coat.frames.slice(80)
 				if current_scene.model.coat.garment:
 					# Garment-only supports must not move the arm in the audit.
-					for joint in [55,4,22,23,52]: extra.append(current_scene.model.coat.frames[joint])
+					for joint in current_scene.model.coat.Cuff.AUDIT: extra.append(current_scene.model.coat.frames[joint])
 				for a: Transform3D in extra:
 					var rows := []
 					for v in [a.basis.x,a.basis.y,a.basis.z,a.origin]:

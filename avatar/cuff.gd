@@ -53,16 +53,50 @@ func edge(a:int,b:int,strength:float):
 	points[a]+=corr
 	points[b]-=corr
 
+# Transport the cuff's section along the sleeve. A round forearm turning
+# inside the opening supplies no torque in the absence of friction.
+# Garment-only copies, in the fixed export bind order. The original
+# arm, hand and fingers are still animated by the main skeleton.
+const PANELS := [[24,41,55,56,58,70,68,60,69,67],[5,22,52,53,59,79,77,61,78,76]]
+const AUDIT := [24,41,56,58,70,68,60,69,67,5,53,59,79,77,61,78,76,55,4,22,23,52]
+var sleeve: Array[Transform3D]=[]
+var mitten: Array[Transform3D]=[]
+
+func transport(frames:Array[Transform3D]):
+	sleeve.clear()
+	mitten.clear()
+	for s in 2:
+		var upper:=frames[23 if s==0 else 4]
+		var fore:=frames[24 if s==0 else 5]
+		var hand:=frames[25 if s==0 else 6]
+		var axis:Vector3=(WRIST[s]-ELBOW[s]).normalized()
+		var wrist:Vector3=fore*WRIST[s]
+		# Preserve the authored elbow hinge. Parallel transport only
+		# the residual swing, so pronation stays inside the sleeve.
+		var target:=fore.basis*axis
+		var local:=upper.basis.transposed()*target
+		var hinge:=atan2(axis.y*local.z-axis.z*local.y,axis.y*local.y+axis.z*local.z)
+		var bent:=upper.basis*Basis(Vector3.RIGHT,hinge)
+		var rest:=Basis(Quaternion((bent*axis).normalized(),target.normalized()))*bent
+		sleeve.append(Transform3D(rest,wrist-rest*WRIST[s]))
+		# Only the finger direction is needed for the round contact
+		# volumes. Never use the palm normal as a fabric direction.
+		var undo:Transform3D=sleeve[s]*fore.affine_inverse()
+		for k in PANELS[s]:
+			frames[k]=undo*frames[k]
+		var bend:=Basis(Quaternion(-rest.y.normalized(),-hand.basis.y.normalized()))*rest
+		mitten.append(Transform3D(bend,wrist-bend*WRIST[s]))
+
 func solve(frames:Array[Transform3D],dt:float,reset:bool,move:Transform3D,down:Vector3):
 	var count:=clampi(ceili(dt*120.),1,12)
 	var h:=clampf(dt/count,.001,.01)
 	hit.fill(0)
 	for s in 2:
-		var fore:=frames[24 if s==0 else 5]
-		var hand:=frames[25 if s==0 else 6]
+		var fore:=sleeve[s]
+		var hand:=mitten[s]
 		var wrist:Vector3=fore*WRIST[s]
 		var elbow:Vector3=fore*ELBOW[s]
-		var palm:Vector3=hand*(WRIST[s]+(WRIST[s]-ELBOW[s]).normalized()*.079)
+		var palm:Vector3=wrist-hand.basis.y*.079
 		var axis:=(elbow-wrist).normalized()
 		var start:=N*s
 		var reach:=smoothstep(.65,.98,axis.slide(down).length())
@@ -106,7 +140,7 @@ func solve(frames:Array[Transform3D],dt:float,reset:bool,move:Transform3D,down:V
 # Right opening sits beside the thumb. Protect the raised thumb pad
 # and the opposite inner facing when the fingers flex into the pocket.
 func facing(frames:Array[Transform3D]):
-	var hand:=frames[6]
+	var hand:=mitten[1]
 	var thumb:=hand*Vector3(-.289,.916,.035)
 	for c in [1,2,3]:
 		var i:int=N+c
@@ -125,7 +159,7 @@ func facing(frames:Array[Transform3D]):
 	var tip:=hand*Vector3(-.298,.831,-.022)
 	var lip:=frames[52]*Vector3(-.303,.842,-.050)
 	var normal:=-hand.basis.z
-	var flex:=maxf(0.,(frames[5].basis.y-hand.basis.y).dot(normal))
+	var flex:=maxf(0.,(sleeve[1].basis.y-hand.basis.y).dot(normal))
 	var depth:=clampf(.045-(lip-tip).dot(normal),0.,.080)
 	frames[52].origin+=normal*depth*smoothstep(.0,.12,flex)
 	# Palm side spans two arcs beside the middle fingers. Correct the
@@ -147,14 +181,14 @@ func facing(frames:Array[Transform3D]):
 func left_facing(frames:Array[Transform3D]):
 	# The left hand sits forward of the facing. Keep the inner lip
 	# outside the fingers without changing the body's bind transform.
-	var hand:=frames[25]
+	var hand:=mitten[0]
 	var q:=Vector3(.299,.845,.122)
 	var sample:Vector3=(frames[55]*q)*.32+(frames[24]*q)*.22+(frames[41]*q)*.19+(frames[START+7]*q)*.08+(frames[90]*q)*.11+(frames[START+8]*q)*.08
 	var gap:=sample-hand*Vector3(.294,.874,.153)
 	var n:=-hand.basis.z
 	var shift:=clampf(.033-gap.dot(n),0.,.030)*(1.-smoothstep(.022,.060,gap.slide(n).length()))
 	frames[55].origin+=n*shift/.32
-	var fore:=frames[24]
+	var fore:=sleeve[0]
 	var axis:Vector3=fore*Vector3(.260,1.02,.13)
 	for j in [3,4,5]:
 		var p:=Vector3(.246,.997,.182)

@@ -404,12 +404,18 @@ func step(m,tube,skin: Skin,dt:float) -> void:
 		pins.resize(2*W)
 		old_h=0.
 	previous_pins=pins.duplicate()
+	if garment: cuff_ring.transport(frames)
 	var hands: Array[Transform3D]=[]
 	for side in 2:
 		var tag := "L" if side==0 else "R"
 		var fore: Transform3D = m.rig.get_bone_global_pose(m.ids["Elbow"+tag])*Transform3D(Basis.IDENTITY,-m.rest["Elbow"+tag])
 		var drape: Transform3D = m.rig.get_bone_global_pose(m.ids["Drape"+tag])*Transform3D(Basis.IDENTITY,-m.rest["Drape"+tag])
-		hands.append(m.rig.get_bone_global_pose(m.ids["Hand"+tag]))
+		var palm_pose:Transform3D=m.rig.get_bone_global_pose(m.ids["Hand"+tag])
+		if garment:
+			palm_pose.basis=cuff_ring.mitten[side].basis
+			fore=cuff_ring.sleeve[side]
+			drape=frames[41 if side==0 else 22]
+		hands.append(palm_pose)
 
 		for c in W:
 			var q := rest[side*COUNT+c]
@@ -554,11 +560,11 @@ func palm(belt:Transform3D) -> void:
 	for i in 4:
 		var j:int=GRID[i]
 		sample+=(pos[j]+belt.basis*(EDGE-rest[j]))*MIX[i]
-	var delta:=frames[6].affine_inverse()*sample-PALM
+	var delta:=cuff_ring.mitten[1].affine_inverse()*sample-PALM
 	var d:=delta.dot(NORMAL)
 	if d>=.006 or d<-.018: return
 	var edge:=1.-smoothstep(.009,.025,(delta-NORMAL*d).length())
-	var push:=frames[6].basis*NORMAL*(.006-d)*edge/.433524
+	var push:=cuff_ring.mitten[1].basis*NORMAL*(.006-d)*edge/.433524
 	for j in GRID:
 		pos[j]+=push
 		last[j]+=push*.94

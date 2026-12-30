@@ -175,12 +175,16 @@ def pieces(path, tube=False, whole=False, coat=False, wrap=False, gusset=False):
         yield kind, side, p, indices.reshape(-1,3).tolist(), weights, joints
 
 
+AUDIT = [24,41,56,58,70,68,60,69,67,5,53,59,79,77,61,78,76,55,4,22,23,52]
+
+
 def measure(parts, matrices, label, frame):
     trees = {}
     cloth = matrices
-    if len(matrices) in (557,563,719,744):
+    if len(matrices) in (557,563,719,744,761):
         cloth = matrices.copy()
         cloth[[4,22,23,52]]=matrices[-4:]
+        if len(matrices)==761: cloth[AUDIT]=matrices[-len(AUDIT):]
         if len(matrices)==744: cloth[55]=matrices[-5]
     for key, side, p, triangles, w, j in parts:
         xyz = np.einsum('ni,nijk,nj->nk', w, (cloth if key=="sleeve" else matrices)[j], p)
@@ -232,7 +236,7 @@ if __name__ == '__main__':
                     continue
                 _, frame, values = line.split(' ', 2)
                 matrices = np.asarray(json.loads(values))
-                expected = ((744,) if gusset==3 else (719,) if gusset==2 else (563,) if gusset else (553,557)) if wrap else (392 if coat else 296 if tube else 80,)
+                expected = ((744,761) if gusset==3 else (719,) if gusset==2 else (563,) if gusset else (553,557)) if wrap else (392 if coat else 296 if tube else 80,)
                 assert len(matrices) in expected and matrices.shape[1:]==(4,3) and np.isfinite(matrices).all()
                 assert int(frame)==frames
                 measure(parts, matrices, name+'@'+Path(log).name, frame)

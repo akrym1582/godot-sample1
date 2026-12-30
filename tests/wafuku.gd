@@ -215,3 +215,30 @@ func check_cuff(actor,hz:int) -> void:
 		drop=mean
 	print("RIM ",hz," drop ",drop," settle ",settle," contact ",supported," slack ",loose)
 	check(valid and supported and loose and drop>.003 and settle<.001,"rim rests on arm with free lower arc")
+	# Isolate wrist roll, then pronation. The rim must not rotate like
+	# a rigid extension of the hand while the centreline is stationary.
+	var elbow:=rig.find_bone("ElbowR")
+	var axis:Vector3=(actor.motion.rest.HandR-actor.motion.rest.ElbowR).normalized()
+	for only_hand in [true,false]:
+		var initial:=Vector3.ZERO
+		var palm:=Vector3.ZERO
+		var arc:=0.
+		var turn:=0.
+		for tick in hz:
+			var twist:=.94*cos(PI*smoothstep(.05,.80,float(tick)/hz))
+			rig.set_bone_pose_rotation(hand,Quaternion(Vector3.DOWN,twist) if only_hand else Quaternion.IDENTITY)
+			rig.set_bone_pose_rotation(elbow,Quaternion.IDENTITY if only_hand else Quaternion(axis,twist))
+			actor.tube.step(actor.motion,1./hz)
+			coat.step(actor.motion,actor.tube,actor.meshes[0].skin,1./hz)
+			var edge:=Vector3.ZERO
+			for k in [12,18]:
+				edge+=(coat.frames[ring.START+k]*ring.base[k])*(1. if k==12 else -1.)
+			var normal:=rig.get_bone_global_pose(hand).basis.z
+			if tick==int(hz*.15):
+				initial=edge
+				palm=normal
+			if tick==hz-1:
+				arc=initial.angle_to(edge)
+				turn=palm.angle_to(normal)
+		print("TWIST ",hz," hand only ",only_hand," palm ",rad_to_deg(turn)," edge ",rad_to_deg(arc))
+		check(turn>1.6 and arc<.23,"hand rotates freely inside cuff")
