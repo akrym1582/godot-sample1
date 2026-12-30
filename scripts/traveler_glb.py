@@ -163,7 +163,7 @@ def local_controls(obj, m, xyz, joints, weights):
             rim = .119 if side=='L' else -.055-.20*taper
             width = .19-.52*taper if side=='L' else .17-.43*taper
             u = np.clip((rim+y)/width,0,1)
-            ridge = (4*u*(1-u))**2*free
+            ridge = (4*u*(1-u))**1.3*free
             for name in ('Fold','Cuff','Rib','Leaf'):
                 mask = joints==names.index(name+side)
                 transfer = mask*weights*ridge[:,None]
@@ -195,7 +195,9 @@ def geometry(obj):
         # For continuous gait let each half follow its thigh towards the hem.
         # Match the thigh to pelvis falloff under the cloth. A rigid
         # rear fold otherwise rolls into the hip during a long stride.
-        hem = np.clip((1.006-xyz[:, 2])/.25, 0, 1)
+        hem = np.clip((1.034-xyz[:, 2])/.258, 0, 1)
+        # Retain the fixed waistband while matching the leg below it.
+        hem = np.minimum(hem,np.clip((1.006-xyz[:, 2])/.134, 0, 1))
         hem = hem*hem*(3-2*hem)
         left = np.clip(.5+(xyz[:, 0]+.012)*10, 0, 1)
         joints[:, :3] = [names.index(k) for k in ('Pelvis', 'ThighL', 'ThighR')]
@@ -204,7 +206,7 @@ def geometry(obj):
     # Split only the parent influence. Smooth free-edge falloff in posed
     # metres gives both LODs identical response without simulation meshes.
     if 'knife pleats' in obj.name:
-        drivers = [('ThighL', .88, .73), ('ThighR', .88, .73)]
+        drivers = [('ThighL', .956, .786), ('ThighR', .956, .786)]
     elif batch(obj.name) == 1:
         drivers = [('Ponytail', 1.57, 1.39)]
     elif 'folded shoulders' in obj.name:
@@ -278,6 +280,7 @@ def geometry(obj):
 
 
 def export(filename, objects):
+    spans = {}
     payload = bytearray()
     accessors, views, meshes, instances = [], [], [], []
 
@@ -303,6 +306,7 @@ def export(filename, objects):
             if batch(obj.name) != i:
                 continue
             attrs, tri = geometry(obj)
+            spans[obj.name] = (i,offset,len(attrs['POSITION']))
             indices.append(tri+offset)
             offset += len(attrs['POSITION'])
             for key, a in attrs.items():
@@ -317,6 +321,10 @@ def export(filename, objects):
             mesh.update(extras=dict(targetNames=['Blink']), weights=[0.])
         meshes.append(mesh)
         instances.append(dict(name=label, mesh=i, skin=0))
+    if '--contact-map' in sys.argv:
+        folder = root/'build'
+        folder.mkdir(exist_ok=True)
+        (folder/(filename+'.json')).write_text(json.dumps(spans))
     skin = dict(joints=list(range(len(names))), skeleton=0, inverseBindMatrices=put(inv.reshape(-1,16)))
     materials = [dict(name=n, doubleSided=True, pbrMetallicRoughness=dict(metallicFactor=0., roughnessFactor=rough[i])) for i,n in enumerate(groups)]
     doc = dict(asset=dict(version='2.0'), scene=0, scenes=[dict(nodes=[0]+list(range(len(names), len(names)+len(groups))))], nodes=nodes+instances,

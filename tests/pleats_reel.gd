@@ -2,9 +2,14 @@ extends "res://tests/movement.gd"
 
 # Keep the camera parallel to the path, never to the moving hand.
 func run() -> void:
+	var args := OS.get_cmdline_user_args()
+	var record := args.size()==3 and args[0]=="--poses"
+	var rate := int(args[1]) if record else 60
+	assert(rate in [30,60,90])
+	Engine.physics_ticks_per_second = rate
 	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
 	await scene_changed
-	await frames(40)
+	await frames(rate*2/3+(int(args[2]) if record else 0))
 	var hud: Control = current_scene.controls
 	var origin: Vector2 = hud.center()
 	var eye := Camera3D.new()
@@ -23,7 +28,19 @@ func run() -> void:
 			105: touch(hud.jump_center(),false,3)
 			118: touch(hud.dash_center(),false,2)
 			168: drag(origin+Vector2.RIGHT*65,1)
-		await frames(2)
+		await frames(rate/30)
+		if record:
+			var table := []
+			var rig: Skeleton3D = current_scene.model.rig
+			var skin: Skin = current_scene.model.meshes[0].skin
+			for k in skin.get_bind_count():
+				var a := rig.get_bone_global_pose(rig.find_bone(skin.get_bind_name(k)))*skin.get_bind_pose(k)
+				var rows := []
+				for v in [a.basis.x,a.basis.y,a.basis.z,a.origin]:
+					rows.append([v.x,v.y,v.z])
+				table.append(rows)
+			print("POSE ",i," ",JSON.stringify(table))
+			continue
 		var aim: Vector3 = current_scene.player.position+Vector3.UP*.79
 		var offset := Vector3(-.14,.06,-1.63)
 		if i>=70: offset = Vector3(-1.84,.04,.07)

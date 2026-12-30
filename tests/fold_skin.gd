@@ -18,16 +18,26 @@ func patches() -> Dictionary:
 			result[key] = []
 			var id := actor.rig.find_bone(key)
 			check(actor.rig.get_bone_name(actor.rig.get_bone_parent(id))==key.substr(4) and actor.rig.get_bone_rest(id).is_equal_approx(Transform3D.IDENTITY),"coincident "+key)
+	var upper := Vector2i.ZERO
 	for i in v.size():
+		# Count the actual second set of influences above the old tip
+		# region. The Pin preview alone cannot guarantee a moving skin.
+		var local := 0.
+		for k in range(8*i+4,8*i+8): local += w[k]
 		var slot := 8*i+4
 		for k in range(slot+1,slot+4):
 			if w[k]>w[slot]: slot = k
+		if v[i].y>.84 and local>.01:
+			if names[j[slot]].begins_with("Tuck"): upper.x += 1
+			else: upper.y += 1
 		if w[slot]<.20: continue
 		var row := []
 		for k in range(8*i,8*i+8):
 			if w[k]>.0:
 				row.append([actor.rig.find_bone(names[j[k]]),skin.get_bind_pose(j[k])*v[i],w[k]])
 		result[names[j[slot]]].append(row)
+	print("UPPER sleeve/skirt ",upper)
+	check(upper.x>400 and upper.y>100,"local deformation extends above hem and cuff")
 	check(result.size()==18,"all local controls")
 	for key in result:
 		var patch: Array = result[key]

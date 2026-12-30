@@ -714,6 +714,20 @@ func sleeves(side: String, sign_x: float, pitch: float, drag: float, guard: floa
 		rig.set_bone_pose_rotation(child,rotation)
 		rig.set_bone_pose_position(child,parent.basis.transposed()*shape*free+pivot-rotation*pivot)
 
+	# Measure approach in the forearm frame. The bent right hand sits
+	# in front of the hanging panel. Guide the ridge along the
+	# inside of the hand. Compensate at the next joint so the free
+		# end retains its swing with only a small tug from the cloth.
+	if side=="R":
+		var knuckle := Vector3(-.31,.8,-.064)
+		var ridge_pose := rig.get_bone_global_pose(ids.FoldR)
+		var palm_point: Vector3 = elbow.affine_inverse()*(ridge_pose*(knuckle-rest.FoldR))+rest.ElbowR
+		var over := maxf(0.,palm_point.z-knuckle.z-.009)
+		var engage := smoothstep(0.,.065,over)
+		var shift := elbow.basis*Vector3(-.102,0.,minf(over*.3,.06))*engage
+		rig.set_bone_pose_position(ids.FoldR,rig.get_bone_pose_position(ids.FoldR)-drape.basis.transposed()*shift)
+		rig.set_bone_pose_position(ids.CuffR,rig.get_bone_pose_position(ids.CuffR)+ridge_pose.basis.transposed()*(shift-elbow.basis.z*.012*engage))
+
 func escape(point: Vector3, start: Vector3, end: Vector3) -> float:
 	var gap := point.distance_to(Geometry3D.get_closest_point_to_segment(point,start,end))
 	return .043*(1.-smoothstep(.032,.112,gap))
@@ -768,6 +782,11 @@ func pleats(side: String, dt: float) -> void:
 	# The shared hem already carries their mean. A crest meeting the
 	# rising knee can open before the following crease catches up.
 	var hem := frame*rig.get_bone_global_pose(id)
+	var axis := pelvis.basis.z
+	var stride := axis.dot(knee.origin-frame*rig.get_bone_global_pose(ids["Knee"+other]).origin)
+	var open := clampf(stride*3.,-1.,1.)
+	var closing := smoothstep(.08,.24,absf(sway))
+	var gait := amount*(1.-maxf(air,run))
 	for k in 5:
 		var current := inv*(sheet.points[20+k]-guide[20+k])
 		var above := inv*(sheet.points[15+k]-guide[15+k])
@@ -777,9 +796,26 @@ func pleats(side: String, dt: float) -> void:
 		var spread := clampf(.006+strain*.36,-.003,.023)
 		var lift_edge := clampf(local_drift.y*.57+(current.y-above.y)*.23,-.021,.019)
 		var key := "Fan"+str(k)+"Hem"+side
-		var bend := follow(key,radial*spread+Vector3.UP*lift_edge,29.-k*2.,.7,dt)
+		# The back and side release successively as the knee passes.
+		# Use opposing pleat pressure rather than a periodic flutter.
+		var alternating := 1. if k%2==0 else -1.
+		var release := follow("Crease"+key,Vector3(open*gait,0.,0.),26.-k*2.7,.68,dt).x
+		var across := Vector3(radial.z*outward,0.,-radial.x*outward)
+		var local_fold := (across*.013+Vector3.UP*.009)*release*alternating
+		var bend := follow(key,radial*spread+Vector3.UP*lift_edge+local_fold,29.-k*2.,.7,dt)
 		var tilt := clampf((above.y-current.y)*1.9,-.135,.135)*freedom
 		var rotation := Quaternion(radial.cross(Vector3.UP).normalized(),tilt)
 		var pivot := Vector3(0.,-.11,0.)+radial*.11
 		rig.set_bone_pose_rotation(ids[key],rotation)
-		rig.set_bone_pose_position(ids[key],hem.basis.inverse()*thigh.basis*bend*freedom+pivot-rotation*pivot)
+		# A fast turn can pull the centre seam through the other leg.
+		# Preserve clearance in pelvis space. The back opens in the
+		# opposite direction to the front as the legs cross.
+		var relief := Vector3.ZERO
+		if k<=1:
+			var midline := Vector3(-.012,.73,.15)
+			var edge: Vector3 = pelvis.affine_inverse()*(hem*(midline-rest["Hem"+side]))+rest.Pelvis
+			var folded_in := clampf((midline.x-edge.x)*outward-.014,0.,.031)
+			relief = pelvis.basis.x*(outward*folded_in*closing)
+		elif k>=3:
+			relief = (pelvis.basis.x*clampf(sway*.07,-.024,.024)-axis*.016)*closing
+		rig.set_bone_pose_position(ids[key],hem.basis.inverse()*(thigh.basis*bend*freedom+relief)+pivot-rotation*pivot)

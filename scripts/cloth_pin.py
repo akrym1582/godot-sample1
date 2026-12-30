@@ -11,7 +11,7 @@ path = Path(__file__).with_name('cloth_pin.json')
 def default(obj, v):
     # No extra motion above the waistband or on the fitted wrist rim.
     skirt = TARGETS[0] in obj.name
-    t = ((v.co.z-.735)/.112 if skirt else (v.co.z-.73)/.19)
+    t = ((v.co.z-.823)/.17 if skirt else (v.co.z-.865)/.305)
     u = max(0., min(1., t))
     return u*u*(3.-2.*u)
 
