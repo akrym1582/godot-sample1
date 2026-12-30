@@ -553,6 +553,8 @@ class DrapePanel:
 			leaf.y = maxf(leaf.y,-.026)
 			rib.y = maxf(rib.y,-.021)
 
+const Sheet = preload("res://avatar/sheet.gd")
+var sheets := [Sheet.new(),Sheet.new()]
 var panels := [DrapePanel.new(),DrapePanel.new()]
 
 func sleeves(side: String, sign_x: float, pitch: float, drag: float, guard: float, dt: float) -> void:
@@ -606,12 +608,42 @@ func sleeves(side: String, sign_x: float, pitch: float, drag: float, guard: floa
 	rotate("Fold"+side,clampf(bend-send*.65+trail*.65,-.61,.57),-.35*twist,lower.z*.29+.063*guard+side_pull*.42-.46*spill)
 	rotate("Cuff"+side,clampf(curl-send*.38+trail*.38,-.53,.48),.35*twist,edge.z*.48+.17*guard+.30*(lower.x-edge.x)*sign_x+clampf(tip.x*2.,-.1,.1))
 
+	# Restore guide translations before sampling this frame.
+	for key in ["Fold"+side,"Cuff"+side]:
+		rig.set_bone_pose_position(ids[key],rig.get_bone_rest(ids[key]).origin)
 	var fold := rig.get_bone_global_pose(ids["Fold"+side])
 	var cuff := rig.get_bone_global_pose(ids["Cuff"+side])
+	var elbow := rig.get_bone_global_pose(ids["Elbow"+side])
+	var hip_pose := rig.get_bone_global_pose(ids.Pelvis)
+	var start_world: Vector3 = frame*hip_pose*(Vector3(.243,.9,-.014)-rest.Pelvis)
+	var end_world: Vector3 = frame*hip_pose*(Vector3(.517,.46,-.407)-rest.Pelvis)
+	var sheet: Sheet = sheets[0 if side=="L" else 1]
+	var guide := PackedVector3Array()
+	var centre := frame*(elbow.origin.lerp(wrist,.55)+Vector3.DOWN*.045)
+	var top := frame.basis*elbow.basis
+	var middle := frame.basis*fold.basis
+	var bottom := frame.basis*cuff.basis
+	for p in sheet.pattern:
+		var t := -p.y/.4
+		var row := centre-middle.y*minf(.2,-p.y)-bottom.y*maxf(0.,-p.y-.2)
+		var width := top.z.lerp(middle.z,minf(1.,2.*t)).lerp(bottom.z,maxf(0.,2.*t-1.))
+		guide.append(row+p.z*width.normalized())
+	sheet.solve(frame,guide,frame*elbow.origin,frame*wrist,frame*hip_pose.origin,start_world,end_world,side=="L",dt)
+	# Transfer curvature, not root travel. The guide is already moving
+	# with the wrist, so remove the centreline motion shared by each row.
+	var middle_drift := sheet.points[12]-guide[12]
+	var hem_drift := sheet.points[22]-guide[22]
+	var rib := local*(sheet.points[10]-guide[10]-middle_drift*.78).limit_length(.05)
+	var leaf := local*(sheet.points[20]-guide[20]-hem_drift*.78).limit_length(.06)
+	var bow := local*(sheet.points[14]-guide[14]-middle_drift*.78).limit_length(.045)
+	var point := local*(sheet.points[24]-guide[24]-hem_drift*.78).limit_length(.05)
 	var across := frame.basis*fold.basis*Vector3.FORWARD
 	panel.edge(frame.basis*(fold.origin-.08*fold.basis.z),across,frame.basis.y,dt)
-	var rib := local*panel.rib
-	var leaf := local*panel.leaf
+	var mix := lerpf(.67,.19,forward)*(1.-fast)*(1.-pivot_load)
+	rib = (local*panel.rib).lerp(rib,mix)
+	leaf = (local*panel.leaf).lerp(leaf,mix)
+	bow *= mix
+	point *= mix
 	# The scabbard passes behind the left wrist. Limit the inward
 	# excursion only on its side and ease out flutter while sprinting.
 	var scale_edge := 1.-.68*fast
@@ -624,10 +656,18 @@ func sleeves(side: String, sign_x: float, pitch: float, drag: float, guard: floa
 		rib.x = maxf(rib.x,escape(back+rib,start,end))
 		leaf.x = maxf(leaf.x,escape(corner+leaf,start,end))
 	else:
-		rib.x = minf(.012,rib.x)
+		# Keep the fold outside the trunk while recovering from a right pivot.
+		var clearance_x := .012*smoothstep(.08,.22,-sway)
+		bow.x -= clearance_x
+		rib.x = minf(.012,rib.x)-clearance_x
 		leaf.x = minf(.018,leaf.x)
-	rig.set_bone_pose_position(ids["Rib"+side],fold.basis.transposed()*rib*scale_edge)
-	rig.set_bone_pose_position(ids["Leaf"+side],cuff.basis.transposed()*leaf*scale_edge)
+	var drape := rig.get_bone_global_pose(ids["Drape"+side])
+	bow *= .36
+	point *= .34
+	rig.set_bone_pose_position(ids["Fold"+side],rig.get_bone_rest(ids["Fold"+side]).origin+drape.basis.transposed()*bow*scale_edge)
+	rig.set_bone_pose_position(ids["Cuff"+side],rig.get_bone_rest(ids["Cuff"+side]).origin+fold.basis.transposed()*(point-bow)*scale_edge)
+	rig.set_bone_pose_position(ids["Rib"+side],fold.basis.transposed()*(rib-bow)*scale_edge)
+	rig.set_bone_pose_position(ids["Leaf"+side],cuff.basis.transposed()*(leaf-point)*scale_edge)
 
 func escape(point: Vector3, start: Vector3, end: Vector3) -> float:
 	var gap := point.distance_to(Geometry3D.get_closest_point_to_segment(point,start,end))

@@ -9,6 +9,9 @@ func run() -> void:
 		Engine.physics_ticks_per_second = rate
 		for near in [false,true]:
 			await measure_turn(rate,near)
+			for sheet in actor.motion.sheets:
+				check(sheet.points.size()==25 and sheet.last_h>0., "both sleeve grids active")
+		probe_sheet(1./rate)
 	# HOME or relocation must not stretch the panel across the old world.
 	if not "panels" in actor.motion:
 		check(false,"world-space panels available")
@@ -137,3 +140,31 @@ func measure_turn(rate: int, near: bool) -> void:
 	check(gaps.x>.024 and gaps.y>.026 and gaps.z>.10,"mid and tip clearance from inner volumes")
 	check(peak.x<46. and peak.y<32. and peak.y>gravity.y+5.,"free panel lifts and falls without flipping")
 	check(gravity.is_finite() and maxf(gravity.x,gravity.y)<14.,"hanging after stop")
+
+func probe_sheet(dt: float) -> void:
+	var sheet := preload("res://avatar/sheet.gd").new()
+	var guide := sheet.pattern.duplicate()
+	var far := Vector3.ONE*3.
+	# Pin and release a moving seam above a stationary blade.
+	var blade := Vector3(0.,-.3,0.)
+	var peak := 0.
+	var safe := true
+	for tick in roundi(2./dt):
+		for i in 5:
+			guide[i].z = sheet.pattern[i].z+(.04 if tick*dt<.18 and tick>0 else 0.)
+		sheet.solve(Transform3D.IDENTITY,guide,far,far+Vector3.UP,far,blade,blade+Vector3.FORWARD,true,dt)
+		if tick==0: continue
+		for i in 5: safe = safe and sheet.points[i].is_equal_approx(guide[i])
+		for i in range(5,25):
+			var p := sheet.points[i]
+			var hit := Geometry3D.get_closest_point_to_segment(p,blade,blade+Vector3.FORWARD)
+			safe = safe and p.is_finite() and p.distance_to(hit)>.0519
+		peak = maxf(peak,absf(sheet.points[22].z-guide[2].z))
+	check(safe and peak>.01 and peak<.3,"seam pins, moving hem and scabbard projection")
+	for pause in [dt,.4]:
+		if pause==dt:
+			for i in 25: guide[i].x += 10.
+		else:
+			guide[24].z += .01
+		sheet.solve(Transform3D.IDENTITY,guide,far,far+Vector3.UP,far,blade,blade+Vector3.FORWARD,true,pause)
+		check(sheet.points==guide and sheet.prev==guide,"sheet resets without impulse on teleport or long frame")
