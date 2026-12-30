@@ -481,6 +481,7 @@ class DrapePanel:
 		var travel := frame.origin-origin
 		var delta := seam-pin
 		if not ready or dt>.1 or delta.length_squared()>.45:
+			attached = false
 			mid = .19*Vector3.DOWN
 			tip = .24*Vector3.DOWN
 			mid_v = Vector3.ZERO
@@ -508,6 +509,50 @@ class DrapePanel:
 			tip = (tip+tip_v*h-.72*(mid-prior+pull)).normalized()*.24
 			tip_v = tip_v.slide(tip.normalized())
 
+	# The rear edge is a second rail. Residuals are world vectors relative
+	# to the skinned guide, so turning cannot rotate stored momentum.
+	var rib := Vector3.ZERO
+	var leaf := Vector3.ZERO
+	var velocity := Vector3.ZERO
+	var trailing := Vector3.ZERO
+	var previous := Vector3.ZERO
+	var attached := false
+
+	func edge(anchor: Vector3, across: Vector3, up: Vector3, dt: float) -> void:
+		var step := anchor-previous
+		previous = anchor
+		if not attached or dt<=0. or dt>.1 or step.length_squared()>.16:
+			attached = true
+			rib = Vector3.ZERO
+			leaf = Vector3.ZERO
+			velocity = Vector3.ZERO
+			trailing = Vector3.ZERO
+			return
+		# Move the leading seam, constrain width and bind the
+		# free corner to the middle with a shorter tether.
+		var count := ceili(dt*120.)
+		var h := dt/count
+		var pull := step.limit_length(3.*dt)*.25/count
+		var down := Vector3.DOWN*9.81
+		# The pattern is already hanging at bind. Keep the lower edge
+		# from stretching; sweeping the fold through air lifts it.
+		var pressure := minf(absf(step.dot(across))/dt,2.5)
+		var lift := up*(pressure*pressure*3.8)
+		var normal := up.cross(across)
+		var billow := normal*clampf(step.dot(across)/dt*4.,-9.,9.)
+		for i in count:
+			var old := rib
+			velocity = (velocity+h*(down+lift+billow-rib*480.))/(1.+24.*h)
+			rib += velocity*h-pull
+			rib += ((across*.17+rib).limit_length(.18)-across*.17-rib)*.55
+			rib = rib.limit_length(.057)
+			trailing = (trailing+h*(down+lift*.72-leaf*315.+(rib-leaf)*160.))/(1.+20.*h)
+			leaf += trailing*h-.54*pull+.32*(rib-old)
+			leaf = rib+(leaf-rib).limit_length(.042)
+			leaf = leaf.limit_length(.064)
+			leaf.y = maxf(leaf.y,-.026)
+			rib.y = maxf(rib.y,-.021)
+
 var panels := [DrapePanel.new(),DrapePanel.new()]
 
 func sleeves(side: String, sign_x: float, pitch: float, drag: float, guard: float, dt: float) -> void:
@@ -527,10 +572,10 @@ func sleeves(side: String, sign_x: float, pitch: float, drag: float, guard: floa
 	var edge := follow("Cuff"+side,lower,17.,.72,dt)
 	# Keep the opening moving with the forearm. In a sprint the panel
 	# streams back from the elbow rather than wrapping around the wrist.
-	var hang := .44*upper.x+.42*a-pitch
+	var hang := lerpf(.15,.86,amount)*upper.x+.42*a-pitch
 	var stream := 1.12*upper.y-.39*upper.x
 	var root_angle := clampf(lerpf(hang,stream,fast),-.44,1.08)
-	var bend := lerpf(.65*a-.32*upper.x+.09*(lower.x-pitch),.27*(lower.x-pitch)+.19*lower.y,fast)
+	var bend := lerpf(.65*a-.20*upper.x+.09*(lower.x-pitch),.27*(lower.x-pitch)+.19*lower.y,fast)
 	var curl := lerpf(.61*b-.55*a+.11*(edge.x-upper.x),.25*(edge.x-upper.x)+.14*edge.y,fast)
 	var twist := clampf(a-b,-.24,.24)*sign_x
 	# As the trailing panel drops, the elbow can already be closing.
@@ -538,8 +583,35 @@ func sleeves(side: String, sign_x: float, pitch: float, drag: float, guard: floa
 	var blade_guard := smoothstep(.0,.18,a)*(.14-.08*fast) if side=="L" else 0.
 	# The free edge hangs in from the flared rest pose. Leave room
 	# on the sword side, particularly during the return stroke.
-	var hang_in := .115*(1.-fast) if side=="R" else 0.
+	var hang_in := (.115 if side=="R" else -.138*shoulder_open)*(1.-fast)
 	var spill := sign_x*.17*absf(lower.x-upper.x)
 	rotate("Drape"+side,root_angle,.18*twist,upper.z+.26*guard+side_pull*.55+blade_guard*(1.-shoulder_open)+spill+hang_in-.13*shoulder_open)
 	rotate("Fold"+side,clampf(bend,-.33,.33),-.35*twist,lower.z*.29+.063*guard+side_pull*.42-.46*spill)
 	rotate("Cuff"+side,clampf(curl,-.34,.34),.35*twist,edge.z*.48+.17*guard+.30*(lower.x-edge.x)*sign_x+clampf(tip.x*2.,-.1,.1))
+
+	var fold := rig.get_bone_global_pose(ids["Fold"+side])
+	var cuff := rig.get_bone_global_pose(ids["Cuff"+side])
+	var across := frame.basis*fold.basis*Vector3.FORWARD
+	panel.edge(frame.basis*(fold.origin-.08*fold.basis.z),across,frame.basis.y,dt)
+	var rib := local*panel.rib
+	var leaf := local*panel.leaf
+	# The scabbard passes behind the left wrist. Limit the inward
+	# excursion only on its side and ease out flutter while sprinting.
+	var scale_edge := 1.-.68*fast
+	if side=="L":
+		var hip := rig.get_bone_global_pose(ids.Pelvis)
+		var start: Vector3 = hip*(Vector3(.243,.9,-.014)-rest.Pelvis)
+		var end: Vector3 = hip*(Vector3(.517,.46,-.407)-rest.Pelvis)
+		var back: Vector3 = fold*(Vector3(.318,.80,-.052)-rest.FoldL)
+		var corner: Vector3 = cuff*(Vector3(.326,.60,.035)-rest.CuffL)
+		rib.x = maxf(rib.x,escape(back+rib,start,end))
+		leaf.x = maxf(leaf.x,escape(corner+leaf,start,end))
+	else:
+		rib.x = minf(.012,rib.x)
+		leaf.x = minf(.018,leaf.x)
+	rig.set_bone_pose_position(ids["Rib"+side],fold.basis.transposed()*rib*scale_edge)
+	rig.set_bone_pose_position(ids["Leaf"+side],cuff.basis.transposed()*leaf*scale_edge)
+
+func escape(point: Vector3, start: Vector3, end: Vector3) -> float:
+	var gap := point.distance_to(Geometry3D.get_closest_point_to_segment(point,start,end))
+	return .043*(1.-smoothstep(.032,.112,gap))

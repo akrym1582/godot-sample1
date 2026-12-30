@@ -17,7 +17,7 @@ func bands(side: String, near: bool) -> Array:
 		if absf(v[i].y-.94)<.02: band = 0
 		if absf(v[i].y-.80)<.02: band = 1
 		if v[i].y<.62: band = 2
-		if band<0 or String(skin.get_bind_name(j[4*i])) not in ["Elbow"+side,"Drape"+side,"Fold"+side,"Cuff"+side]:
+		if band<0 or String(skin.get_bind_name(j[4*i])) not in ["Elbow"+side,"Drape"+side,"Fold"+side,"Cuff"+side,"Rib"+side,"Leaf"+side]:
 			continue
 		identity[band].append([i,v[i]])
 		var row := []
@@ -122,6 +122,10 @@ func assess(samples: Array) -> void:
 	# Each wrist is followed by three (rig Z, elbow-local Z) pairs.
 	for j in [11,18]:
 		var lag := delay(samples,j)
+		var wrist_span := span(samples,j,25,110)
+		var sweep := span(samples,j+5,25,110)
+		print("Rig Z wrist and tip spans m ",wrist_span," ",sweep)
+		check(sweep>.9*wrist_span and sweep<1.3*wrist_span,"sweep carries through without whipping")
 		var mid := span(samples,j+4)
 		var tip := span(samples,j+6)
 		print("Sleeve lag ticks, mid/tip travel relative to elbow m ",[lag,mid,tip])

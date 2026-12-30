@@ -64,7 +64,11 @@ for side, sign in [('R', -1), ('L', 1)]:
     tips['Drape'+side] = ('Fold'+side, [.020*sign, -.112, -.007])
     tips['Fold'+side] = ('Cuff'+side, [.018*sign, -.133, -.007])
     tips['Thigh'+side] = ('Hem'+side, [0, -.171, 0])
-for parent, (name, offset) in tips.items():
+# Coincident children displace the back selvage with no change at bind.
+for side in ('L', 'R'):
+    tips['Cuff'+side] = ('Leaf'+side, [0, 0, 0])
+for parent, (name, offset) in list(tips.items()) + [
+        ('Fold'+s, ('Rib'+s, [0, 0, 0])) for s in ('L', 'R')]:
     base = names.index(parent)
     nodes[base].setdefault('children', []).append(len(nodes))
     names.append(name)
@@ -167,6 +171,21 @@ def geometry(obj):
             u = np.clip((depth-.035)/.405, 0, 1)
             blend = np.stack([pair-cloth, cloth*(1-u)**3, cloth*3*u*(1-u), cloth*u**3], axis=1)
             chain = [elbow, drape, names.index('Fold'+side), names.index('Cuff'+side)]
+            # Taper the width coordinate with the pattern. Keep the
+            # wrist lip pinned and shift the back edge onto its own rail.
+            # The authored arms are not symmetric in the standing pose.
+            taper = np.clip(.8-xyz[:, 2], 0, .26)
+            rim = .119 if side == 'L' else -.055-.20*taper
+            span = .19-.52*taper if side == 'L' else .17-.43*taper
+            back = np.clip((rim + xyz[:, 1]) / span, 0, 1)
+            back = back*back*(3-2*back)*free
+            # The common four-weight pass below trims small residuals.
+            rib = blend[:, 2]*back
+            leaf = blend[:, 3]*back
+            blend[:, 2] -= rib
+            blend[:, 3] -= leaf
+            blend = np.column_stack([blend, rib, leaf])
+            chain.extend([names.index('Rib'+side), names.index('Leaf'+side)])
             weights = np.column_stack([weights, blend])
             joints = np.column_stack([joints, np.broadcast_to(np.array(chain, np.uint8), blend.shape)])
     else:

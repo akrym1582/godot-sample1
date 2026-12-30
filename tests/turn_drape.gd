@@ -17,6 +17,10 @@ func run() -> void:
 	for panel in actor.motion.panels:
 		panel.advance(Vector3.ONE*200.,Transform3D.IDENTITY,Vector3.ZERO,1.,.4)
 		check(panel.mid.is_equal_approx(Vector3.DOWN*.19) and panel.tip.is_equal_approx(Vector3.DOWN*.24) and panel.tip_v.is_zero_approx(),"long frame resets suspended cloth")
+		panel.edge(Vector3.ONE,Vector3.FORWARD,Vector3.UP,.016)
+		check(panel.rib.is_zero_approx() and panel.leaf.is_zero_approx() and panel.trailing.is_zero_approx(),"edge reattaches without stale momentum")
+		panel.edge(Vector3.ONE*30.,Vector3.FORWARD,Vector3.UP,.016)
+		check(panel.rib.is_zero_approx() and panel.velocity.is_zero_approx(),"no edge impulse on teleport")
 	quit(1 if failed else 0)
 
 func measure_turn(rate: int, near: bool) -> void:
@@ -27,6 +31,22 @@ func measure_turn(rate: int, near: bool) -> void:
 	var stick: Vector2 = hud.center()
 	var cloth := [bands("L",near),bands("R",near)]
 	var rows := edges()
+	# Split the same middle patch along its rest width. Measure the
+	# skinned contribution of the new rail relative to its parent.
+	var strips := []
+	var peak_wave := Vector2.ZERO
+	var settled := Vector2.ZERO
+	var low := Vector2(INF,INF)
+	var high := -low
+	for slot in 2:
+		var pair := [[],[]]
+		for row in cloth[slot][1]:
+			var z: float = actor.rig.get_bone_global_rest(row[0][0]).origin.z+row[0][1].z
+			if slot==1: z += .168
+			if z<.01: pair[0].append(row)
+			if z>.08: pair[1].append(row)
+		check(not pair[0].is_empty() and not pair[1].is_empty(),"both edges sampled")
+		strips.append(pair)
 	cache_boots()
 	var prev := {}
 	var before := {}
@@ -59,6 +79,10 @@ func measure_turn(rate: int, near: bool) -> void:
 		var poses: Array[Transform3D] = []
 		for k in actor.rig.get_bone_count():
 			poses.append(actor.rig.get_bone_global_pose(k))
+		var guide := poses.duplicate()
+		for side in ["L","R"]:
+			guide[actor.rig.find_bone("Rib"+side)] = bone("Fold"+side)
+			guide[actor.rig.find_bone("Leaf"+side)] = bone("Cuff"+side)
 		var pelvis := bone("Pelvis").affine_inverse()
 		var chest := bone("Spine").affine_inverse()
 		for row: Array in rows:
@@ -73,6 +97,17 @@ func measure_turn(rate: int, near: bool) -> void:
 			skirt = skirt.min(Vector2(Vector2(thigh.x,thigh.z).length(),local.distance_to(blade)))
 		for slot in 2:
 			var side := "L" if slot==0 else "R"
+			var back: Array = strips[slot][0]
+			var lip: Array = strips[slot][1]
+			var wave := centre(back,poses)-centre(lip,poses)-centre(back,guide)+centre(lip,guide)
+			peak_wave[slot] = maxf(peak_wave[slot],wave.length())
+			if i<80:
+				low[slot] = minf(low[slot],wave.z)
+				high[slot] = maxf(high[slot],wave.z)
+			elif i==100:
+				settled[slot] = wave.z
+			elif i==109:
+				settled[slot] = absf(wave.z-settled[slot])
 			var wrist := bone("Hand"+side).origin
 			var elbow := bone("Elbow"+side).origin
 			var drop := actor.rig.global_basis*(centre(cloth[slot][2],poses)-centre(cloth[slot][0],poses))
@@ -88,6 +123,9 @@ func measure_turn(rate: int, near: bool) -> void:
 					var arm := Geometry3D.get_closest_point_to_segment(pt,elbow,wrist)
 					var p := chest*pt
 					gaps = gaps.min(Vector3(pt.distance_to(arm),local.distance_to(blade),Vector2(p.x,p.z).length()))
+	print("Width differential peak/Z span/rest drift mm ",peak_wave*1000.," ",(high-low)*1000.," ",settled*1000.)
+	check((high-low).x>.005 and (high-low).y>.005 and peak_wave.length()<.1,"graded edge deformation")
+	check(settled.length()<.003,"selvage settles after release")
 	check(slip.size()>500,"persistent boot contact samples")
 	if slip.is_empty(): return
 	slip.sort()

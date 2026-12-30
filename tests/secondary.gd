@@ -14,6 +14,7 @@ func edges() -> Array:
 		var selected := {}
 		for i in v.size():
 			var key := String(skin.get_bind_name(j[4*i]))
+			key = key.replace("Rib","Fold").replace("Leaf","Cuff")
 			if key not in TIPS or w[4*i]<.6:
 				continue
 			selected[key] = selected.get(key,0)+1
