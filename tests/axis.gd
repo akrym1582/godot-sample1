@@ -80,6 +80,7 @@ func run() -> void:
 					var c := centre(patch,poses)
 					sample.append(c.z)
 					sample.append((frame*c).z)
+			sample.append(shoulders.z)
 			samples.append(sample)
 			if "--trace" in OS.get_cmdline_user_args():
 				print("AX ",JSON.stringify(sample))
@@ -114,6 +115,26 @@ func delay(samples: Array, wrist: int) -> int:
 			peak = r
 	return best
 
+# Check actual forward carry at each wrist reversal. Measuring only the
+# overall range also rewards a sleeve trailing too far behind the arm.
+func forward_peaks(samples: Array, wrist: int) -> void:
+	var hand := PackedFloat32Array()
+	var tip := PackedFloat32Array()
+	for s: Array in samples:
+		hand.append(s[wrist]-s[25])
+		tip.append(s[wrist+5]-s[25])
+	var count := 0
+	for i in range(28,101):
+		if hand[i]<=hand[i-1] or hand[i]<hand[i+1]: continue
+		var peak := i-3
+		for k in range(i-2,i+9):
+			if tip[k]>tip[peak]: peak = k
+		print("Forward wrist tick, wrist/chest, tip/chest peak, lead at wrist, lead at tip (mm), lag ticks ",[i,hand[i]*1000.,tip[peak]*1000.,(tip[i]-hand[i])*1000.,(tip[peak]-hand[peak])*1000.,peak-i])
+		check(tip[i]>hand[i] and tip[i]-hand[i]<.08,"tip sweeps ahead with the hand")
+		check(peak>i and peak<=i+5 and tip[peak]-hand[peak]<.12,"short follow-through at reversal")
+		count += 1
+	check(count>=2,"multiple forward swings")
+
 func assess(samples: Array) -> void:
 	var hip := span(samples,4)
 	print("X ranges m (pelvis/shoulders/head), chest roll degrees ",[hip,span(samples,6),span(samples,7),span(samples,9)])
@@ -121,6 +142,7 @@ func assess(samples: Array) -> void:
 	check(hip>.03 and hip<.065 and span(samples,6)<.06 and span(samples,7)<hip and span(samples,9)<5.,"weight transfer without amplifying head travel")
 	# Each wrist is followed by three (rig Z, elbow-local Z) pairs.
 	for j in [11,18]:
+		forward_peaks(samples,j)
 		var lag := delay(samples,j)
 		var wrist_span := span(samples,j,25,110)
 		var sweep := span(samples,j+5,25,110)
