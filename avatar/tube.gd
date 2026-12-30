@@ -9,6 +9,9 @@ var normals := PackedVector3Array()
 var edges := PackedVector4Array()
 var faces := PackedVector4Array()
 var prev := Transform3D.IDENTITY
+const Pattern = preload("res://avatar/wrap_pattern.gd")
+var support := PackedFloat32Array()
+var return_load := 0.
 var prev_step := 0.
 var mesh := MeshInstance3D.new()
 var skins: Array[ArrayMesh] = []
@@ -30,6 +33,9 @@ func init() -> void:
 		for c in W:
 			var a := TAU*c/W
 			var p := Vector3(-.013+(.169+.048*v)*sin(a),1.006-.30*v,-.004+.014*v+(.122+.028*v)*cos(a))
+			var edit:Vector4=Pattern.RING.get(rest.size(),Vector4.ZERO)
+			p+=Vector3(edit.x,edit.y,edit.z)
+			support.append(edit.w)
 			rest.append(p)
 			normals.append(Vector3(sin(a)*.71,0.,cos(a)).normalized())
 			add_bone("Ring%d"%(r*W+c))
@@ -178,6 +184,7 @@ func step(m,dt: float) -> void:
 		pos=rest.duplicate()
 		last=rest.duplicate()
 		prev_step=0.
+		return_load=0.
 	elif prev_step>0.:
 		for i in range(W,N):
 			var rel := pos[i]-rest_hip
@@ -193,7 +200,7 @@ func step(m,dt: float) -> void:
 		for i in range(W,N):
 			var v := (pos[i]-last[i])*(h/maxf(h*.25,prev_step))
 			last[i]=pos[i]
-			var force := gravity+(rest[i]-pos[i])*470.
+			var force := gravity+(rest[i]-pos[i])*(470.+support[i]*1400.)
 			pos[i]+=v.limit_length(4.*h)*exp(-11.*h)+force*h*h
 		for repeat in 2:
 			for e in edges:
@@ -215,6 +222,7 @@ func step(m,dt: float) -> void:
 				# Let the outer pleats yield under the right sleeve before enforcing leg clearance.
 				if n.x<-.55:
 					var yield_m: float = .029*m.hip_pressure*smoothstep(.55,.94,-n.x)
+					yield_m+=.10*return_load*smoothstep(.80,.99,-n.x)*smoothstep(.73,.89,rest[i].y)
 					var inset := maxf(0.,rest[i].x+yield_m-pos[i].x)
 					pos[i].x+=inset*.66
 					last[i].x+=inset*.60

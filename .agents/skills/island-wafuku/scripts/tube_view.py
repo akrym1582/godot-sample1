@@ -20,9 +20,23 @@ if log == "rest":
 else:
     line = next(s for s in Path(log).read_text().splitlines() if s.startswith("POSE "+frame+" "))
     m = np.array(json.loads(line.split(" ", 2)[2]))
-assert m.shape in ((296,4,3),(392,4,3),(553,4,3))
+assert m.shape in ((296,4,3),(392,4,3),(553,4,3),(557,4,3))
 coat = len(m)>=392
-full = len(m)==553
+full = len(m)>=553
+guides,stitches=pattern.guides()
+
+def bind_edit(name,i,point):
+    return np.asarray(point)+guides.get(name,{}).get(str(i),[0,0,0,0])[:3]
+
+def properties(obj,name,width):
+    group=obj.vertex_groups.new(name="SoftPin")
+    attr=obj.data.attributes.new("Unedited","FLOAT_VECTOR","POINT")
+    for v in obj.data.vertices:
+        edit=guides.get(name,{}).get(str(v.index),[0,0,0,0])
+        x,y,z=v.co
+        attr.data[v.index].vector=(x-edit[0],z-edit[1],-y-edit[2])
+        if v.index>=width and edit[3]: group.add([v.index],edit[3],"REPLACE")
+
 bpy.ops.wm.read_factory_settings(use_empty=True)
 
 
@@ -42,12 +56,13 @@ for i in range(216):
     v = (i//24)/8
     a = i%24*np.pi/12
     p = [-.013+(.169+.048*v)*np.sin(a), 1.006-.30*v, -.004+.014*v+(.122+.028*v)*np.cos(a), 1]
-    q.append(p @ m[80+i])
+    q.append(np.append(bind_edit("Tube",i,p[:3]),1) @ m[80+i])
     if i>=24:
         j = i-23 if i%24==23 else i+1
         faces.append((i-24, i, j, j-24))
 tube = surface("Cloth.Tube", q, faces, (.1,.8,.7,1))
 tube.vertex_groups.new(name="WaistPin").add(list(range(24)), 1, 'REPLACE')
+properties(tube,"Tube",24)
 tube.display_type = "WIRE"
 tube.show_in_front = True
 if coat:
@@ -63,11 +78,12 @@ if coat:
                 x, z = (.286+.046*u)*(1-v)+.359*v, -.068+.12*a+(.235-.171*a)*u
             else:
                 x, z = -(.222+.098*u)*(1-v)-.353*v, -.225+.073*a+(.232-.174*a)*u
-            points.append(np.array([x,y,z,1]) @ m[296+48*side+i])
+            points.append(np.append(bind_edit("Pocket."+"LR"[side],i,[x,y,z]),1) @ m[296+48*side+i])
             if i>=6 and i%6:
                 quads.append((i-7,i-1,i,i-6))
         pocket = surface("Cloth.Pocket."+"LR"[side],points,quads,(.2,.75,1,1))
         pocket.vertex_groups.new(name="SeamPin").add(list(range(6)),1,'REPLACE')
+        properties(pocket,"Pocket."+"LR"[side],6)
         pocket.display_type = "WIRE"
         pocket.show_in_front = True
 if full:
@@ -81,6 +97,8 @@ if full:
                      ('OkumiOuter',range(0,147,21)),('OkumiInner',range(20,147,21)),
                      ('BackCentre',range(10,147,21))]:
         body.vertex_groups.new(name=name).add(list(ids),1,'REPLACE')
+    for side,indices in [('L',stitches[:2]),('R',stitches[2:])]:
+        body.vertex_groups.new(name="Sodetsuke."+side).add(indices,1,"REPLACE")
     for i in [0,1]:
         cord = surface("Cloth.Himo."+"LR"[i],q[147+7*i:154+7*i],[],(.8,.4,.2,1))
         cord.data.edges.add(6)
@@ -96,7 +114,11 @@ if full:
 for k, side, p, tri, w, j in pieces(root/"avatar"/(lod+".glb"), True, True, coat, full):
     if not full and k not in ("sleeve","skirt","leg","weapon"):
         continue
-    xyz = np.einsum("ni,nijk,nj->nk",w,m[j],p)
+    cloth=m
+    if k=="sleeve" and len(m)==557:
+        cloth=m.copy()
+        cloth[[4,22,23,52]]=m[553:]
+    xyz = np.einsum("ni,nijk,nj->nk",w,cloth[j],p)
     obj = surface(k+side,xyz,tri,(.08,.16,.4,1) if k=="skirt" else (.8,.5,.32,1))
     if full:
         for part,mask in [("WrapShare",j>=392),("PocketShare",(j>=296)&(j<392)),

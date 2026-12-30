@@ -121,3 +121,14 @@ blender -b --factory-startup -Y --python-exit-code 1 -P scripts/cloth_contacts.p
 検査用 Blender コピーは可動範囲と接触の点検用。頭髪、顔、撮影用スタジオや原本の材質は複製しない。姿勢の比較には Godot で tests/wafuku_reel.gd を 960×540、--fixed-fps 60 --disable-render-loop で実行する。末尾の -- --kosode と -- --wafuku を切り替え、build/wafuku を都度別名にして保存する。
 
 参考にした構造は [Victoria and Albert Museum](https://www.vam.ac.uk/articles/kimono) の左右の重なりと帯、[着物の部分名称](https://www.kimonoculture.com/elearning/104_bubunmeisho/) の衽・袖付・袖口、[精選版 日本国語大辞典ほか「行灯袴」](https://kotobank.jp/word/%E8%A1%8C%E7%81%AF%E8%A2%B4-429624) の股仕切りのない形。寸法・型紙・画像・コードは転載していない。
+
+#### 袖付けと袴のガイドを戻す手順（1c9824e の次の版）
+
+上記手順の4を拡張。新しい rest コピーで作業する。袖と袴も座標・補助固定を戻せる。
+
+1. Cloth.Migoro の Sodetsuke.L と Sodetsuke.R が身頃と袖の張力を交換する点。左右とも前後各1点。既定は88・90、98・100。同じ列で上下1段まで動かせる。元の点をグループから外し、隣の段に割り当てる。既定の左前の点なら88→67。強さは0.5を超えるものを採用する。
+2. Cloth.Tube の WaistPin 24点、各 Cloth.Pocket の SeamPin 6点は位置を5 mm未満調整可能。固定列の所属は維持する。自由点は元位置から9 mm未満。SoftPin を0〜0.85の範囲で塗ると、自由点が休止形状に戻る力が増える。体の骨に固定はしない。Unedited 属性と頂点順・点数を保持する。ガイド面と表示用の布の距離を見て調整する。
+3. 新規フォルダに別名保存し、オブジェクトモードで上記の export_wrap.py を実行する。出力の wrap_edit.json と guide_edit.json を確認し、それぞれ scripts/ に置いて python3 scripts/wrap_pattern.py を実行。既存ファイルは上書きしない。出力の avatar/wrap_pattern.gd と両 LOD の画像、BVH を再確認する。rest 以外のコピーからは書き戻せない。手順確認では右袖9番を3 mm移動して SoftPin 0.3、腰22番を1 mm移動し、88→67とともに生成結果を確認。これらは取り込みテスト専用で既定版には含めない。
+4. 固定列の増減や格子の分割数、接触面や縫い代の変更は引き続きコード側で行う。表示用の三角形を切り直す工程とは別。体の原本は変更しない。
+
+`blender -b --factory-startup -Y --python-exit-code 1 -P scripts/cloth_sight.py -- build/poses.log` は60 Hz開始0の確認用。四方からの SIGHT と、連続メッシュの縫い合わせ帯を除外した身頃と袖の BOUNDS を出力。カメラ遮蔽や見え方はゲームの録画で別途点検する。肩上げ単独の撮影は `godot --disable-render-loop --fixed-fps 60 --resolution 960x540 --script tests/wafuku.gd -- --wafuku --inspect` で build/shoulder*.jpg に保存。

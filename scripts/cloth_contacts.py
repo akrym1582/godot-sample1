@@ -117,8 +117,12 @@ def pieces(path, tube=False, whole=False, coat=False, wrap=False):
 
 def measure(parts, matrices, label, frame):
     trees = {}
+    cloth = matrices
+    if len(matrices)==557:
+        cloth = matrices.copy()
+        cloth[[4,22,23,52]]=matrices[553:]
     for key, side, p, triangles, w, j in parts:
-        xyz = np.einsum('ni,nijk,nj->nk', w, matrices[j], p)
+        xyz = np.einsum('ni,nijk,nj->nk', w, (cloth if key=="sleeve" else matrices)[j], p)
         tree = BVHTree.FromPolygons(xyz.tolist(), triangles, all_triangles=True)
         trees.setdefault(key, []).append((tree, side, triangles, p))
     checks=[('sleeve', ('arm','weapon','hips','skirt')), ('skirt', ('leg','weapon'))]
@@ -162,7 +166,8 @@ if __name__ == '__main__':
                     continue
                 _, frame, values = line.split(' ', 2)
                 matrices = np.asarray(json.loads(values))
-                assert matrices.shape==(553 if wrap else 392 if coat else 296 if tube else 80,4,3) and np.isfinite(matrices).all()
+                expected = (553,557) if wrap else (392 if coat else 296 if tube else 80,)
+                assert len(matrices) in expected and matrices.shape[1:]==(4,3) and np.isfinite(matrices).all()
                 assert int(frame)==frames
                 measure(parts, matrices, name+'@'+Path(log).name, frame)
                 frames += 1

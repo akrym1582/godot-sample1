@@ -7,6 +7,7 @@ const COUNT := W*H
 const FIT := 80
 var mesh := MeshInstance3D.new()
 var skins: Array[ArrayMesh] = []
+var support := PackedFloat32Array()
 var rest := PackedVector3Array()
 var pos := PackedVector3Array()
 var last := PackedVector3Array()
@@ -35,7 +36,9 @@ func init(full := false) -> void:
 				var rail := span(y,side)
 				var x := lerpf(.286+.046*u,.359,v) if side==0 else -lerpf(.222+.098*u,.353,v)
 				var i := rest.size()
-				rest.append(Vector3(x,y,rail.x+u*rail.y))
+				var edit:Vector4=(Wrap.P.LEFT if side==0 else Wrap.P.RIGHT).get(i%COUNT,Vector4.ZERO)
+				support.append(edit.w)
+				rest.append(Vector3(x,y,rail.x+u*rail.y)+Vector3(edit.x,edit.y,edit.z))
 				if r==0: continue
 				link(i,i-W,.91)
 				if c>0:
@@ -241,7 +244,7 @@ func solve(tube,dt:float,belt:Transform3D,move:Transform3D,reset:bool,hands:Arra
 			var drift := inv.basis*(center-belt*mid)
 			var carry := .24 if i<COUNT else .66
 			shape+=belt.basis.z*clampf(drift.z*carry,-.012,.175)*f
-			var force := Vector3.DOWN*9.81+(shape-pos[i])*245.
+			var force := Vector3.DOWN*9.81+(shape-pos[i])*(245.+support[i]*1250.)
 			var pin_v := (pins[k]-previous_pins[k])/maxf(.004,dt)
 			force.z+=clampf(pin_v.z,-2.2,2.2)*10.
 			pos[i]+=v.limit_length(6.*h)*exp(-17.*h)+force*h*h

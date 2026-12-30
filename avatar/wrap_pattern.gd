@@ -167,6 +167,13 @@ const REST := [
 	Vector3(-0.1051667,0.8978333,0.1608333),
 	Vector3(-0.1180000,0.8480000,0.1660000),
 ]
+const STITCHES := [88, 90, 98, 100]
+const RING := {
+}
+const LEFT := {
+}
+const RIGHT := {
+}
 const NEAR := [
 	[2130,3789,COLLAR],
 	[3789,5429,UNDER],

@@ -119,5 +119,52 @@ func step(tube,dt:float,move:Transform3D,reset:bool,frames:Array[Transform3D]) -
 					pos[i]=belt*p
 				last[i]+=(pos[i]-before)*.86
 		old_h=h
+	sew(frames)
+	separate(tube,dt,inv,frames,reset)
 	for i in COUNT:
 		frames[FIRST+i].origin=pos[i]-frames[FIRST+i].basis*P.REST[i]
+
+# The shoulder seam is part of the continuous kosode mesh. Its two
+# stitches per side share the panel nodes. Tension pulls the body panel,
+# while the displacement of that panel travels back into the sleeve.
+const STITCHES := P.STITCHES
+var strain := PackedVector3Array()
+var pressure := 0.
+
+func sew(frames:Array[Transform3D]) -> void:
+	strain.resize(4)
+	for k in 4:
+		var i:int=STITCHES[k]
+		var arm := 23 if k<2 else 4
+		var seam:Vector3=P.REST[i]
+		var pull:Vector3=frames[arm]*seam-pos[i]
+		strain[k]=pull.limit_length(.021)*.18
+		var q := pos[i]
+		pos[i]=targets[i]+(q+strain[k]-targets[i]).limit_length(.008)
+		last[i]+=(pos[i]-q)*.87
+	for side in 2:
+		var offset := Vector3.ZERO
+		for k in range(side*2,side*2+2):
+			var i:int=STITCHES[k]
+			offset+=pos[i]-targets[i]-strain[k]
+		frames[23 if side==0 else 4].origin+=offset*.5
+
+# Two material samples at the right underarm return. Estimate compression
+# in belt space against the live side of the hakama, before applying the
+# reaction to garment joints only. Never move the wearer's arm.
+func separate(tube,dt:float,inv:Transform3D,frames:Array[Transform3D],reset:bool) -> void:
+	var depth := 0.
+	for p in [Vector3(-.174,.999,-.184),Vector3(-.268,.894,-.04)]:
+		var a:Vector3=frames[22]*p
+		var b:Vector3=frames[52]*p
+		var q:Vector3=inv*(a*.59+b*.19+(frames[5]*p)*.22 if p.y>.95 else a*.28+b*.68+(frames[5]*p)*.04)
+		var r := clampi(roundi((1.006-q.y)/.0375),1,8)
+		var rail:Vector3=tube.pos[r*24+18]
+		var proximity := (1.-smoothstep(.035,.135,absf(q.z-rail.z)))*smoothstep(.7,.82,q.y)*(1.-smoothstep(.965,1.045,q.y))
+		depth=maxf(depth,clampf(q.x-rail.x+.021,0.,.036)*proximity)
+	if reset: pressure=0.
+	pressure=maxf(depth,pressure*exp(-32.*dt))
+	var d := inv.basis.inverse().x*pressure
+	frames[22].origin-=d*.78
+	frames[52].origin-=d
+	tube.return_load=pressure
