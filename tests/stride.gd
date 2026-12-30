@@ -1,5 +1,9 @@
 extends "res://tests/movement.gd"
 
+func tap(p: Vector2, id: int = 5) -> void:
+	touch(p,true,id)
+	touch(p,false,id)
+
 func run() -> void:
 	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
 	await scene_changed
@@ -9,9 +13,30 @@ func run() -> void:
 	var stride := current_scene.stride as RefCounted
 	var stick: Vector2 = hud.center()
 	var jump: Vector2 = hud.jump_center()
+	var mode: Vector2 = hud.mode_button().get_center()
+	var reel := "--reel" in OS.get_cmdline_user_args()
+	if not "--stride" in OS.get_cmdline_user_args():
+		check(not hud.automatic,"legacy by default")
+		await frames(30)
+		touch(stick+Vector2.UP*66,true,1)
+		await frames(60)
+		check(is_equal_approx(-body.velocity.z,2.15),"legacy sustained walk")
+		touch(hud.dash_center(),true,3)
+		await frames(44)
+		check(-body.velocity.z > 7.9,"legacy Dash")
+		touch(jump,true,2)
+		touch(hud.size*Vector2(.62,.39),true,4)
+		tap(mode)
+		drag(stick+Vector2.UP*66,1)
+		await frames(20)
+		check(hud.automatic and not hud.jump and hud.jump_id < 0 and hud.stick_id < 0
+			and hud.dash_id < 0 and hud.fingers.is_empty() and body.is_on_floor()
+			and not current_scene.moving,"switch clears movement, orbit and pending jump")
+		tap(Vector2(hud.size.x-108,50))
+		await frames(44)
 	check(hud.automatic,"stride enabled")
 	touch(stick+Vector2.UP*30,true,1)
-	await frames(60)
+	await frames(110 if reel else 60)
 	check(-body.velocity.z > .7 and -body.velocity.z < 1.,"gentle walk")
 	drag(stick+Vector2.UP*66,1)
 	await frames(18)
@@ -20,6 +45,8 @@ func run() -> void:
 	check(stride.sprinting and -body.velocity.z < 9.,"accelerating")
 	await frames(20)
 	check(-body.velocity.z > 10.8,"full sprint")
+	if reel:
+		await frames(36)
 	touch(jump,true,2)
 	await frames(17)
 	touch(jump,true,3)
@@ -42,7 +69,11 @@ func run() -> void:
 	touch(stick,false,1)
 	await frames(55)
 	check(body.is_on_floor() and not stride.air_used and not current_scene.moving,"land and stop")
-	if "--reel" in OS.get_cmdline_user_args():
+	if reel:
+		await frames(42)
+		tap(mode)
+		await frames(48)
+		check(not hud.automatic,"back to legacy")
 		quit(int(failed))
 		return
 	current_scene.home()
@@ -74,4 +105,29 @@ func run() -> void:
 		touch(jump,false,2)
 	await frames(3)
 	check(stride.air_used and not hud.jump,"two complete taps in one input batch")
+	var vertical := body.velocity.y
+	tap(mode)
+	tap(jump)
+	tap(mode)
+	check(hud.automatic and not hud.jump and body.velocity.y == vertical,"switch preserves vertical motion only")
+	tap(jump)
+	await frames(4)
+	check(stride.air_used and body.velocity.y < vertical,"switch cannot recharge air jump")
+	await frames(60)
+	check(body.is_on_floor() and not stride.air_used,"landing restores charge")
+	touch(stick+Vector2.UP*66,true,1)
+	await frames(50)
+	tap(mode)
+	await frames(2)
+	check(not hud.automatic and not stride.sprinting and not current_scene.moving,"switch stops sprint")
+	current_scene.ui.place(Rect2(24,15,440,900))
+	await frames(2)
+	var button: Rect2 = hud.mode_button()
+	check(button.position.y > hud.STATS.end.y and button.end.x <= hud.size.x,"narrow HUD layout")
+	tap(hud.get_global_transform_with_canvas()*button.get_center())
+	check(hud.automatic,"portrait toggle")
+	hud.notification(NOTIFICATION_APPLICATION_PAUSED)
+	current_scene.ui.place(Rect2(0,0,960,540))
+	await frames(4)
+	check(hud.automatic and not current_scene.moving and not hud.jump,"mode survives HOME and resize")
 	quit(int(failed))

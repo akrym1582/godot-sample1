@@ -33,8 +33,12 @@ def wait(after, predicate, label):
 
 
 last = frames()[-1]
-adb("shell", "input", "tap", *last["plaza"])
-home = wait(last["frame"], lambda s: abs(s["pos"][2]) < .03 and not s["moving"], "plaza")
+if last["automatic"]:
+    raise RuntimeError("expected legacy controls at startup")
+adb("shell", "input", "tap", *last["mode"])
+enabled = wait(last["frame"], lambda s: s["automatic"], "Auto run on")
+adb("shell", "input", "tap", *enabled["plaza"])
+home = wait(enabled["frame"], lambda s: s["automatic"] and abs(s["pos"][2]) < .03 and not s["moving"], "plaza")
 x, y = home["jump"]
 # SwiftShader can present fewer than two frames per second. A wall-clock
 # delay may deliver both taps in one input batch before a physics step.
@@ -49,4 +53,13 @@ try:
     run = wait(air["frame"], lambda s: s["sprint"] and s["speed"] > 10, "automatic sprint")
 finally:
     adb("shell", "input", "motionevent", "UP", x, y-16)
-wait(run["frame"], lambda s: not s["moving"] and s["stick"] == -1, "braked")
+stopped = wait(run["frame"], lambda s: not s["moving"] and s["stick"] == -1, "braked")
+adb("shell", "input", "tap", *stopped["mode"])
+legacy = wait(stopped["frame"], lambda s: not s["automatic"] and not s["sprint"], "Auto run off")
+adb("shell", "input", "motionevent", "DOWN", x, y-16)
+try:
+    walk = wait(legacy["frame"]+6, lambda s: s["stick"] >= 0 and 2 < s["speed"] < 2.2
+                and not s["sprint"], "sustained legacy walk")
+finally:
+    adb("shell", "input", "motionevent", "UP", x, y-16)
+wait(walk["frame"], lambda s: not s["moving"] and s["stick"] == -1, "legacy stopped")

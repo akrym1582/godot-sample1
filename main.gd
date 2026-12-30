@@ -41,9 +41,9 @@ func _ready() -> void:
 	var layer := CanvasLayer.new()
 	add_child(layer)
 	layer.add_child(ui)
-	controls.automatic = OS.has_feature("avd") or "--stride" in OS.get_cmdline_user_args()
-	if controls.automatic:
-		controls.cleared.connect(stop_stride)
+	controls.automatic = "--stride" in OS.get_cmdline_user_args()
+	controls.cleared.connect(stop_stride)
+	controls.mode_requested.connect(toggle_mode)
 	ui.add_child(controls)
 	controls.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	controls.orbit.connect(rotate_view)
@@ -73,6 +73,12 @@ func reset_contacts() -> void:
 		print("IslandLife reset ",ui.position," ",ui.size," ",controls.fingers.size())
 	controls.clear()
 	update_zoom()
+
+func toggle_mode() -> void:
+	controls.automatic = not controls.automatic
+	controls.clear()
+	# A switch during flight cannot grant another impulse before landing.
+	stride.air_used = not player.is_on_floor()
 
 func stop_stride() -> void:
 	stride.stop()
@@ -200,7 +206,7 @@ func probe() -> void:
 	var safe := screen*Rect2(Vector2.ZERO,controls.size)
 	var hud := controls
 	var status := {
-		"sprint":stride.sprinting,"air_used":stride.air_used,"speed":Vector2(player.velocity.x,player.velocity.z).length(),
+		"automatic":hud.automatic,"sprint":stride.sprinting,"air_used":stride.air_used,"speed":Vector2(player.velocity.x,player.velocity.z).length(),
 		"wall":player.is_on_wall(),"ms":controls.average_ms,"stats":controls.stats,"eco":controls.eco,"frame":Engine.get_frames_drawn(),"size":[get_window().size.x,get_window().size.y],
 		"safe":[safe.position.x,safe.position.y,safe.size.x,safe.size.y],
 		"pos":[player.position.x,player.position.y,player.position.z],
@@ -211,11 +217,12 @@ func probe() -> void:
 		"bones":model.rig.get_bone_count(),"pose":model.motion.state,"near":model.close,
 		"licenses":ui.get_node("Notices").visible
 	}
-	for key in ["walk","jump","license","view","tree","plaza","meter","detail"]:
+	for key in ["walk","jump","license","view","tree","plaza","meter","detail","mode"]:
 		var point: Vector2
 		match key:
 			"tree": point = hud.center()+Vector2(55,-55)
 			"plaza": point = Vector2(hud.size.x-108,50)
+			"mode": point = hud.mode_button().get_center()
 			"meter": point = hud.STATS.get_center()
 			"detail": point = Vector2(hud.size.x-270,50)
 			"walk": point = hud.center()+Vector2.UP*54

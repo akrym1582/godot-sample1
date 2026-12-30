@@ -1,5 +1,6 @@
 extends Control
 
+signal mode_requested
 signal cleared
 var automatic := false
 
@@ -69,6 +70,12 @@ func take_jump(delta: float, grounded: bool) -> bool:
 	jump_time = maxf(0.,jump_time-delta)
 	released_time = maxf(0.,released_time-delta)
 	return false
+
+func mode_button() -> Rect2:
+	# The narrow safe frame has no space between Stats and Detail.
+	if size.x < 824:
+		return Rect2(size.x-182,88,150,52)
+	return Rect2(size.x-514,24,150,52)
 
 func center() -> Vector2:
 	return Vector2(124,size.y-118)
@@ -144,6 +151,8 @@ func _input(event: InputEvent) -> void:
 				jump_time = .12
 		elif not automatic and p.distance_to(dash_center()) <= 52 and dash_id < 0:
 			dash_id = id
+		elif mode_button().has_point(p):
+			mode_requested.emit()
 		elif STATS.has_point(p):
 			stats = not stats
 			reset_stats()
@@ -229,3 +238,8 @@ func _draw() -> void:
 		draw_style_box(style,Rect2(32,88,263,49))
 		var label := "%.1f fps   %.1f ms"%[1000./average_ms,average_ms] if average_ms>0 else "Sampling..."
 		draw_string(ThemeDB.fallback_font,Vector2(32,120),label,HORIZONTAL_ALIGNMENT_CENTER,263,19)
+	var button := mode_button()
+	style.bg_color = Color("17604cef") if automatic else Color("172f42d9")
+	draw_style_box(style,button)
+	draw_string(ThemeDB.fallback_font,button.position+Vector2(0,33),
+		"Auto run: On" if automatic else "Auto run: Off",HORIZONTAL_ALIGNMENT_CENTER,button.size.x,18)
