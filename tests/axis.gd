@@ -17,11 +17,11 @@ func bands(side: String, near: bool) -> Array:
 		if absf(v[i].y-.94)<.02: band = 0
 		if absf(v[i].y-.80)<.02: band = 1
 		if v[i].y<.62: band = 2
-		if band<0 or String(skin.get_bind_name(j[4*i])) not in ["Elbow"+side,"Drape"+side,"Fold"+side,"Cuff"+side,"Rib"+side,"Leaf"+side]:
+		if band<0 or String(skin.get_bind_name(j[8*i])) not in ["Elbow"+side,"Drape"+side,"Fold"+side,"Cuff"+side,"Rib"+side,"Leaf"+side]:
 			continue
 		identity[band].append([i,v[i]])
 		var row := []
-		for k in range(i*4,i*4+4):
+		for k in range(i*8,i*8+8):
 			if w[k]>.0:
 				row.append([actor.rig.find_bone(skin.get_bind_name(j[k])),skin.get_bind_pose(j[k])*v[i],w[k]])
 		rows[band].append(row)

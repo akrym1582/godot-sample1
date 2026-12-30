@@ -103,6 +103,8 @@ func measure_turn(rate: int, near: bool) -> void:
 			var bind := actor.rig.get_bone_rest(id)
 			bind.basis = Basis.from_euler(Vector3(spring.x,0.,spring.z))
 			unforced[id] = bone("Thigh"+side)*bind
+			for k in 5:
+				unforced[actor.rig.find_bone("Fan"+str(k)+key)] = unforced[id]
 			var panel = actor.motion.skirts[slot]
 			var pin: Vector3 = actor.rig.global_transform*waist*(panel.pattern[2]-actor.motion.rest.Pelvis)
 			safe = safe and panel.points[2].distance_to(pin)<.0001

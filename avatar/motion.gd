@@ -590,8 +590,8 @@ func sleeves(side: String, sign_x: float, pitch: float, drag: float, guard: floa
 	var sweep := 1.-smoothstep(-.045,.142,reach) if side=="L" else 1.-smoothstep(-.19,.034,reach)
 	var recovery := sweep*amount*(1.-fast)*(1.-.75*pivot_load)
 	var wave := follow("Sweep"+side,Vector3(catch,recovery,0.),42.,.74,dt)
-	var trail := (.21 if side=="L" else .184)*wave.y
-	var send := (.216 if side=="L" else .439)*wave.x
+	var trail := (.220 if side=="L" else .191)*wave.y
+	var send := (.228 if side=="L" else .460)*wave.x
 	var hang := lerpf(.15,.86,amount)*upper.x+.42*a-pitch
 	var stream := 1.12*upper.y-.39*upper.x
 	var root_angle := clampf(lerpf(hang,stream,fast)-send*.42+trail*.42,-.78,1.08)
@@ -684,6 +684,36 @@ func sleeves(side: String, sign_x: float, pitch: float, drag: float, guard: floa
 	rig.set_bone_pose_position(ids["Rib"+side],fold.basis.transposed()*(rib-bow)*scale_edge)
 	rig.set_bone_pose_position(ids["Leaf"+side],cuff.basis.transposed()*(leaf-point)*scale_edge)
 
+	# Pull the centre ridge separately from the two boundary rails.
+	# A limb reversal changes both the sign of the lag and the side
+	# under pressure. The distal fold responds later than the middle.
+	var pressure := local*(sheet.points[12]-(sheet.points[10]+sheet.points[14])*.5)
+	var load := clampf(pitch-upper.x,-.4,.4)
+	var swell := sign_x*clampf(.012+pressure.x*sign_x*.47+absf(load)*.045,-.008,.033)
+	var crease := follow("Tuck"+side,Vector3(swell,.009+load*.033,load*.066),30.,.68,dt)
+	var tip_fold := follow("TuckEnd"+side,Vector3(-crease.x*.42,crease.z*.64,crease.z*.75),19.,.62,dt)
+	var free := pleat_drive*(1.-.76*pivot_load)
+	for rail in ["Fold","Rib","Cuff","Leaf"]:
+		var key: String = rail+side
+		var upper_ridge: bool = rail=="Fold" or rail=="Rib"
+		var shape := crease if upper_ridge else tip_fold
+		# A reversal compresses one edge and opens the other. Orient
+		# the ridge as well as translating it so its shading can roll.
+		var edge_sign := 1. if rail=="Fold" or rail=="Cuff" else -1.
+		var pinch := clampf((crease.z-tip_fold.z)*14.,-.43,.43)
+		var roll_fold := (pinch*edge_sign+.08)*free
+		shape.y += edge_sign*pinch*.036
+		shape.z += edge_sign*(.011+absf(pinch)*.021)
+		if not upper_ridge: shape.z -= tip_fold.y*.28
+		if side=="L" and shape.x<0.: shape.x *= .25
+		var parent := rig.get_bone_global_pose(ids[key])
+		var child: int = ids["Tuck"+key]
+		var rotation := Quaternion.from_euler(Vector3(roll_fold*.28,sign_x*roll_fold*.51,-sign_x*roll_fold*.19))
+		# Centre each twist on the cloth instead of its upper bind pivot.
+		var pivot := Vector3(0.,-.082 if upper_ridge else -.058,0.)
+		rig.set_bone_pose_rotation(child,rotation)
+		rig.set_bone_pose_position(child,parent.basis.transposed()*shape*free+pivot-rotation*pivot)
+
 func escape(point: Vector3, start: Vector3, end: Vector3) -> float:
 	var gap := point.distance_to(Geometry3D.get_closest_point_to_segment(point,start,end))
 	return .043*(1.-smoothstep(.032,.112,gap))
@@ -731,5 +761,25 @@ func pleats(side: String, dt: float) -> void:
 	# During a crossover the inner pleat is weighted to both legs.
 	# Reduce the extra flare as the base pose takes up its clearance.
 	var freedom := pleat_drive*(1.-smoothstep(.035,.22,absf(sway)))
-	rig.set_bone_pose_position(id,rig.get_bone_rest(id).origin+Vector3.UP*arc.y*freedom)
-	rig.set_bone_pose_rotation(id,rig.get_bone_pose_rotation(id)*Quaternion.from_euler(Vector3(arc.x,twist,arc.z)*freedom))
+	rig.set_bone_pose_position(id,rig.get_bone_rest(id).origin+Vector3.UP*arc.y*freedom*.44)
+	rig.set_bone_pose_rotation(id,rig.get_bone_pose_rotation(id)*Quaternion.from_euler(Vector3(arc.x,twist,arc.z)*freedom*.47))
+
+	# Project the residual shape of the five free columns separately.
+	# The shared hem already carries their mean. A crest meeting the
+	# rising knee can open before the following crease catches up.
+	var hem := frame*rig.get_bone_global_pose(id)
+	for k in 5:
+		var current := inv*(sheet.points[20+k]-guide[20+k])
+		var above := inv*(sheet.points[15+k]-guide[15+k])
+		var local_drift := current-drift
+		var radial := Vector3(outward*sin(k*PI/4.),0.,cos(k*PI/4.))
+		var strain := local_drift.dot(radial)
+		var spread := clampf(.006+strain*.36,-.003,.023)
+		var lift_edge := clampf(local_drift.y*.57+(current.y-above.y)*.23,-.021,.019)
+		var key := "Fan"+str(k)+"Hem"+side
+		var bend := follow(key,radial*spread+Vector3.UP*lift_edge,29.-k*2.,.7,dt)
+		var tilt := clampf((above.y-current.y)*1.9,-.135,.135)*freedom
+		var rotation := Quaternion(radial.cross(Vector3.UP).normalized(),tilt)
+		var pivot := Vector3(0.,-.11,0.)+radial*.11
+		rig.set_bone_pose_rotation(ids[key],rotation)
+		rig.set_bone_pose_position(ids[key],hem.basis.inverse()*thigh.basis*bend*freedom+pivot-rotation*pivot)

@@ -11,11 +11,23 @@ func edges() -> Array:
 		var j: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
 		var w: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
 		var skin: Skin = part.skin
+		var stride := 8 if part==actor.meshes[0] else 4
 		var selected := {}
+		var parent := PackedInt32Array()
+		for k in skin.get_bind_count():
+			var key := String(skin.get_bind_name(k))
+			parent.append(actor.rig.get_bone_parent(actor.rig.find_bone(key)) if key.begins_with("Tuck") or key.begins_with("Fan") else actor.rig.find_bone(key))
 		for i in v.size():
-			var key := String(skin.get_bind_name(j[4*i]))
+			# The exporter splits the original first influence among
+			# coincident children. Sum it before selecting the patch.
+			var first := parent[j[stride*i]]
+			var key := String(actor.rig.get_bone_name(first))
 			key = key.replace("Rib","Fold").replace("Leaf","Cuff")
-			if key not in TIPS or w[4*i]<.6:
+			if key not in TIPS: continue
+			var total := 0.
+			for k in range(i*stride,i*stride+stride):
+				if parent[j[k]]==first: total += w[k]
+			if total<.6:
 				continue
 			selected[key] = selected.get(key,0)+1
 			# Check every strongly weighted left sleeve vertex against
@@ -23,7 +35,7 @@ func edges() -> Array:
 			if key not in ["FoldL","CuffL"] and (selected[key]-1)%11:
 				continue
 			var row := [key]
-			for k in range(i*4,i*4+4):
+			for k in range(i*stride,i*stride+stride):
 				if w[k]>.0:
 					row.append([actor.rig.find_bone(skin.get_bind_name(j[k])),skin.get_bind_pose(j[k])*v[i],w[k]])
 			rows.append(row)

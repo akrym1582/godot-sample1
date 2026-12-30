@@ -17,6 +17,7 @@ run --fixed-fps 60 --script res://tests/movement.gd
 run --fixed-fps 60 --script res://tests/rotation.gd
 run --fixed-fps 60 --script res://tests/rig.gd
 run --fixed-fps 60 --script res://tests/secondary.gd
+run --fixed-fps 60 --script res://tests/fold_skin.gd
 run --fixed-fps 60 --script res://tests/pivots.gd
 run --fixed-fps 60 --script res://tests/posture.gd
 run --fixed-fps 60 --script res://tests/axis.gd

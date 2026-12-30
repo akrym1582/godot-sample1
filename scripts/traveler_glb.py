@@ -3,6 +3,8 @@ import hashlib
 import json
 from pathlib import Path
 import struct
+import runpy
+import sys
 import bpy
 import numpy as np
 
@@ -48,6 +50,13 @@ def closed_eyes():
     return closed
 
 
+pin = runpy.run_path(str(root/'scripts/cloth_pin.py'))
+pin['prepare'](parts)
+if '--paint-copy' in sys.argv:
+    dest = Path(sys.argv[sys.argv.index('--paint-copy')+1]).resolve()
+    assert dest.suffix == '.blend' and not dest.exists()
+    bpy.ops.wm.save_as_mainfile(filepath=str(dest), compress=True)
+
 closed = closed_eyes()
 pivots = axes(np.array([b.head[:] for b in bones], np.float32))
 nodes = []
@@ -74,6 +83,16 @@ for parent, (name, offset) in list(tips.items()) + [
     names.append(name)
     pivots = np.vstack([pivots, pivots[base]+np.array(offset, np.float32)])
     nodes.append(dict(name=name, translation=offset))
+# Local controls ride the existing cloth joints at their bind origins.
+for side in ('L','R'):
+    for parent, prefix in [('Hem', 'Fan'+str(i)) for i in range(5)] + [
+            (name, 'Tuck') for name in ('Fold','Cuff','Rib','Leaf')]:
+        base = names.index(parent+side)
+        nodes[base].setdefault('children', []).append(len(nodes))
+        names.append(prefix+parent+side)
+        pivots = np.vstack([pivots,pivots[base]])
+        nodes.append(dict(name=names[-1],translation=[0,0,0]))
+assert len(names)==80
 inv = np.repeat(np.eye(4, dtype=np.float32)[None], len(names), axis=0)
 inv[:, 3, :3] = -pivots
 # One material per batch. Original painted point colors include the iris
@@ -110,6 +129,49 @@ def pigment(m, name):
         mask = np.clip((1.-r)*16, 0, 1)[:, None]
         paint[:, :3] += mask*(iris-paint[:, :3])
     return paint
+
+
+def local_controls(obj, m, xyz, joints, weights):
+    # Preserve all four original influences. The additional four slots
+    # split one weight between coincident parent and child controls.
+    extra = np.zeros_like(joints)
+    share = np.zeros_like(weights)
+    if pin['GROUP'] not in obj.vertex_groups:
+        return extra,share
+    group = obj.vertex_groups[pin['GROUP']].index
+    free = np.array([1.-next((g.weight for g in v.groups if g.group==group),0.)
+                     for v in m.vertices], np.float32)
+    x,y,h = xyz.T
+    if 'knife pleats' in obj.name:
+        # Front to back on each half of the flared pattern.
+        u = np.arctan2(abs(x+.012)/.21,(-y-.01)/.15)*4/np.pi
+        low = np.clip(np.floor(u).astype(int),0,3)
+        t = u-low
+        for side, k in [('L',0),('R',2)]:
+            mask = joints==names.index('Hem'+side)
+            w = (weights*mask).sum(axis=1)*free
+            weights -= mask*w[:,None]
+            controls = np.array([names.index('Fan'+str(i)+'Hem'+side) for i in range(5)])
+            extra[:,k] = controls[low]
+            extra[:,k+1] = controls[low+1]
+            share[:,k] = w*(1-t)
+            share[:,k+1] = w*t
+    else:
+        for side in ('L','R'):
+            # A soft inner ridge, fading at both existing boundary rails.
+            taper = np.clip(.8-h,0,.26)
+            rim = .119 if side=='L' else -.055-.20*taper
+            width = .19-.52*taper if side=='L' else .17-.43*taper
+            u = np.clip((rim+y)/width,0,1)
+            ridge = (4*u*(1-u))**2*free
+            for name in ('Fold','Cuff','Rib','Leaf'):
+                mask = joints==names.index(name+side)
+                transfer = mask*weights*ridge[:,None]
+                extra[mask] = names.index('Tuck'+name+side)
+                share += transfer
+                weights -= transfer
+    assert np.allclose(weights.sum(axis=1)+share.sum(axis=1),1.,atol=1.e-6)
+    return extra,share
 
 
 def geometry(obj):
@@ -208,6 +270,8 @@ def geometry(obj):
     # 16-bit linear paint preserves soft dark hair gradients.
     attrs = dict(POSITION=axes(xyz), NORMAL=axes(normal), COLOR_0=np.rint(color.clip(0, 1)*65535).astype(np.uint16),
                  JOINTS_0=joints, WEIGHTS_0=weights)
+    if batch(obj.name)==0:
+        attrs['JOINTS_1'],attrs['WEIGHTS_1'] = local_controls(obj,m,xyz,joints,weights)
     if obj.name in closed:
         attrs['blink'] = axes(read(m.attributes['LidTravel'].data, 'vector', 3))
     return attrs, tri
