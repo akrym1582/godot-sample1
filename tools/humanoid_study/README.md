@@ -62,10 +62,10 @@ ACCAD歩行の近い位相同士を切り出すと、初回の試し区間に比
 
 ## 手首の違和感を抑える別 Action
 
-ACCAD の試走では、旅人の手指軸に対する手首の曲げが左88°・右77°近くまで達した。名前変更による差ではなく、入力手首の回転と旅人の腕・手の基準姿勢を合わせた結果。wrist_guard.py は #35 の編集用 .blend から別 Action を作る。旅人の手首から中指基部への軸で回転を分け、ねじりと曲げを別々に制限する。既定はねじり20°、曲げ35°で、試走のねじりは制限内だった。これは汎用の解剖学的制約ではなく、比較用のキャリブレーション。
+ACCAD の試走では、最初の計測では旅人のレストに対する手首の曲げが左88°・右77°近くまで達した。名前変更による差ではなく、入力手首の回転と旅人の腕・手の基準姿勢を合わせた結果。wrist_guard.py は #35 の編集用 .blend から別 Action を作る。前腕に対して中指側の軸がまっすぐな状態を基準に回転を分け、ねじりと曲げを別々に制限する。既定はねじり20°、曲げ25°。これは汎用の解剖学的制約ではなく、比較用のキャリブレーション。
 
 ```sh
-blender -b /tmp/accad-run/ACCADRunCycle.blend --disable-autoexec --python-exit-code 1 \
+blender -b --factory-startup --disable-autoexec /tmp/accad-run/ACCADRunCycle.blend --python-exit-code 1 \
   -P tools/humanoid_study/wrist_guard.py -- \
   --metadata /tmp/accad-run/ACCADRunCycle.json --name ACCADRunWrist \
   --out /tmp/accad-run-wrist

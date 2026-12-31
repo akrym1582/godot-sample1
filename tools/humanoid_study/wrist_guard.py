@@ -36,7 +36,7 @@ def main():
     parser.add_argument("--out",type=Path,required=True)
     parser.add_argument("--name",required=True)
     parser.add_argument("--twist",type=float,default=20.,help="Maximum local twist in degrees.")
-    parser.add_argument("--swing",type=float,default=35.,help="Maximum local swing in degrees.")
+    parser.add_argument("--swing",type=float,default=25.,help="Maximum hand-to-forearm bend in degrees.")
     args = parser.parse_args(sys.argv[sys.argv.index("--")+1:])
     if bpy.app.version!=(4,3,2) or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{0,63}",args.name):
         raise ValueError("Use Blender 4.3.2 and a valid ASCII clip name.")
@@ -59,7 +59,13 @@ def main():
     for side in ("L","R"):
         hand = rig.pose.bones["Hand"+side]
         base = rig.data.bones["Middle.01."+side].head_local
-        axis = hand.bone.matrix_local.to_quaternion().inverted() @ (base-hand.bone.head_local).normalized()
+        inverse_rest = hand.bone.matrix_local.to_quaternion().inverted()
+        axis = inverse_rest @ (base-hand.bone.head_local).normalized()
+        forearm = inverse_rest @ (hand.bone.head_local-hand.parent.bone.head_local).normalized()
+        # Treat collinearity with the actual posed forearm as neutral. The
+        # target bind has a wrist angle of its own, so limiting rotation from
+        # the bind alone can leave the wrist bent at the limit.
+        neutral = axis.rotation_difference(forearm)
         path = hand.path_from_id("rotation_quaternion")
         channels = [action.fcurves.find(path,index=i) for i in range(4)]
         if any(channel is None or len(channel.keyframe_points)!=frames for channel in channels):
@@ -71,12 +77,12 @@ def main():
             points = [channel.keyframe_points[n] for channel in channels]
             if any(abs(point.co.x-n)>.0001 for point in points):
                 raise ValueError("This tool expects dense frame-zero-based wrist keys.")
-            swing, twist = decompose(Quaternion([point.co.y for point in points]),axis)
+            swing, twist = decompose(neutral.inverted() @ Quaternion([point.co.y for point in points]),axis)
             before[0] = max(before[0], abs(twist))
             before[1] = max(before[1],swing.angle)
             clamped_twist = max(-limits[0],min(limits[0],twist))
             amount = min(1.,limits[1]/max(swing.angle,1e-7))
-            result = (Quaternion().slerp(swing,amount) @ Quaternion(axis,clamped_twist)).normalized()
+            result = (neutral @ Quaternion().slerp(swing,amount) @ Quaternion(axis,clamped_twist)).normalized()
             if previous is not None and previous.dot(result)<0:
                 result.negate()
             previous = result
@@ -84,7 +90,7 @@ def main():
                 point.co.y = value
                 point.interpolation = "LINEAR"
             after[0] = max(after[0],abs(clamped_twist))
-            after[1] = max(after[1],swing.angle*amount)
+            after[1] = max(after[1],(result @ axis).angle(forearm))
         for channel in channels:
             channel.update()
         report[hand.name] = {"peak_before_deg":[math.degrees(v) for v in before],
