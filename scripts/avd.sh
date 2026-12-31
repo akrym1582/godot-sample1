@@ -2,10 +2,6 @@
 set -euo pipefail
 export PATH="$ANDROID_HOME/platform-tools:$PATH"
 adb version
-mkdir -p build
-touch build/.gdignore
-godot --headless --import
-godot --headless --script res://tests/write_notices.gd
 apk="$PWD/build/CI.apk"
 godot --headless --export-debug "Android CI" "$apk"
 "$ANDROID_HOME/build-tools/36.1.0/apksigner" verify "$apk"

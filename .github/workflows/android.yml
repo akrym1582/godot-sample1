@@ -28,7 +28,6 @@ jobs:
           persist-credentials: false
       - run: APK=true bash scripts/install-ci.sh
       - name: Verify signed ARM64 package
-        if: github.head_ref != 'gameplay/analog-sprint-jump'
         run: scripts/check.sh apk
       - name: Exercise x86_64 package on API 35
         run: bash scripts/avd.sh
