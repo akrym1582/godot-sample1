@@ -198,6 +198,8 @@ func run() -> void:
 	print("LAB poses at far/near detail ",JSON.stringify(measurements))
 	check(measurements.size()==lab.catalog.clips.size() and measurements.size()>=54,"all licensed and authored clips sampled in both LODs")
 
+	root.size = Vector2i(540,960)
+	await wait_layout()
 	click(lab.game)
 	await scene_changed
 	await frames(14)

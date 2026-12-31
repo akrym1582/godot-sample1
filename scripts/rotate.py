@@ -303,7 +303,18 @@ def exercise_lab(s,size):
     s = lab_frame(landscape,s["frame"],lambda v:v["clip"]=="UALWalk" and v["angle"]==1 and not v["near"])
     capture("motion-lab-landscape",landscape)
     turn(size)
-    return lab_frame(size,s["frame"],lambda v:v["clip"]=="UALWalk")
+    # Godot can render the new size before Android finishes rotating the
+    # input window. Wait for Android first, then read fresh button bounds.
+    rotation = 0 if size == portrait else 1
+    deadline = time.monotonic()+20
+    while time.monotonic()<deadline:
+        win = shell("dumpsys","window","displays")
+        if (re.search(r"mCurrentFocus=.*"+re.escape(pkg)+"/",win)
+                and f"mRotation={rotation} mDeferredRotationPauseCount=0" in win
+                and "no ScreenRotationAnimation" in win):
+            return lab_frame(size,s["frame"],lambda v:v["clip"]=="UALWalk")
+        time.sleep(.25)
+    raise RuntimeError("Motion Lab input window did not settle after rotation")
 
 
 def cold(size,check_lab=False):
