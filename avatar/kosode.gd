@@ -69,7 +69,7 @@ func limit(a:int,b:int,length:float,ratio:float) -> void:
 		net[a]+=excess*.5
 		net[b]-=excess*.5
 
-func hang(dt:float,down:Vector3,reset:bool,move:Transform3D) -> void:
+func hang(dt:float,down:Vector3,reset:bool,move:Transform3D,draft:float,frame_lift:float) -> void:
 	var steps:=clampi(ceili(dt*90.),1,9)
 	var h:=clampf(dt/steps,.001,.012)
 	var inv:=frames[0].affine_inverse()
@@ -128,7 +128,16 @@ func hang(dt:float,down:Vector3,reset:bool,move:Transform3D) -> void:
 					var row:=(i-first)/C
 					var tucked:=net[first+i%C]+down*.083*row
 					dv+=(tucked-net[i])*185.*(.5-open)*h*h
-				net[i]+=dv.limit_length(4.*h)*exp(-(11.+13.*(1.-open))*h)+down*9.81*h*h
+				var force := down*9.81
+				if draft>.002:
+					var row := (i-first)/C
+					var slack := smoothstep(.11,1.,float(row)/(ROWS-1))
+					var column := (i-first)%C
+					var rise := .100*row-(net[i]-contact_line[start+column]).dot(down)
+					var vent := 1.-smoothstep(.045,.125,rise)
+					var speed := clampf(draft+dv.dot(down)/h*.60,0.,6.8)
+					force += ((.76*speed*speed*vent+frame_lift)*-down-inward*.42*speed*speed)*slack
+				net[i]+=dv.limit_length(4.*h)*exp(-(11.+13.*(1.-open))*h)+force*h*h
 			for repeat in 4:
 				for r in range(1,ROWS):
 					for c in C:
@@ -479,6 +488,9 @@ func solve(tube,dt:float,belt:Transform3D,move:Transform3D,reset:bool,hands:Arra
 			wake[side]=lerpf(wake[side],flow,1.-exp(-dt*15.))
 	var sub := clampi(ceili(90.*dt),1,9)
 	var h := clampf(dt/sub,.001,.012)
+	var up := prev.basis.inverse()*Vector3.UP
+	var draft: float = tube.draft if garment and tube.extra_airflow else 0.
+	var frame_lift: float = tube.frame_lift if draft>0. else 0.
 	for iteration in sub:
 		for i in rest.size():
 			var k := (i/COUNT)*W+i%W
@@ -501,6 +513,14 @@ func solve(tube,dt:float,belt:Transform3D,move:Transform3D,reset:bool,hands:Arra
 			var force := Vector3.DOWN*9.81+(shape-pos[i])*(245.+support[i]*1250.)
 			var pin_v := (pins[k]-previous_pins[k])/maxf(.004,dt)
 			force.z+=clampf(pin_v.z,-2.2,2.2)*10.
+			if draft>.002:
+				# Wind enters the free lower pocket from below. The sewn
+				# edge and fitted cuff remain on the arm; clearance runs below.
+				var opening := smoothstep(.16,1.,f)
+				var outward := belt.basis.x*(1. if i<COUNT else -1.)
+				var advance := clampf(draft-v.dot(up)/h*.62,0.,7.5)
+				var vent := 1.-smoothstep(.058,.128,(pos[i]-shape).dot(up))
+				force += (up*(2.1*advance*advance*vent+frame_lift)+outward*.82*advance*advance)*opening
 			pos[i]+=v.limit_length(6.*h)*exp(-17.*h)+force*h*h
 		for iteration2 in 3:
 			for e in links:
@@ -567,7 +587,7 @@ func solve(tube,dt:float,belt:Transform3D,move:Transform3D,reset:bool,hands:Arra
 	if garment:
 		garment.step(tube,dt,move,reset,frames,wake)
 		shell.step(frames,dt,reset,move,prev.basis.inverse()*Vector3.DOWN)
-		hang(dt,prev.basis.inverse()*Vector3.DOWN,reset,move)
+		hang(dt,-up,reset,move,draft,frame_lift)
 		if contact: palm(belt)
 		cuff_ring.solve(frames,dt,reset,move,prev.basis.inverse()*Vector3.DOWN)
 	for i in rest.size():

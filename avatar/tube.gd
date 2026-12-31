@@ -179,6 +179,9 @@ func project(i: int,plane: Vector4) -> void:
 # A skirt traps some of the relative airflow through the hem. Work in
 # belt space. Surface incidence and local velocity control each pleat.
 var draft := 0.
+var extra_airflow := true
+var frame_lift := 0.
+var prior_descent := 0.
 var up := Vector3.UP
 
 func wind(i:int,v:Vector3,h:float) -> Vector3:
@@ -190,7 +193,13 @@ func wind(i:int,v:Vector3,h:float) -> Vector3:
 	var opening := smoothstep(.24,1.,float(i/W)/(H-1))
 	var speed := clampf(draft-v.dot(up)/h*.45,0.,9.)
 	var pressure := speed*speed*(.38+.62*exposure)*opening
-	return (face*2.25+up*1.55)*pressure
+	if not extra_airflow:
+		return (face*2.25+up*1.55)*pressure
+	# The open hem vents as it rises. Let the lower pleats fill first,
+	# with limited lift near the original hem and no lift at the waist.
+	var rise := (pos[i]-rest[i]).dot(up)
+	var lift := 2.35*(1.-smoothstep(.062,.124,rise))
+	return (face*2.58+up*lift)*pressure+up*frame_lift*opening
 
 func step(m,dt: float,descent:=0.) -> void:
 	var belt: Transform3D = m.pose_space.get_bone_global_pose(m.ids.Pelvis)
@@ -203,6 +212,8 @@ func step(m,dt: float,descent:=0.) -> void:
 		prev_step=0.
 		return_load=0.
 		draft=0.
+		frame_lift=0.
+		prior_descent=descent
 	elif prev_step>0.:
 		for i in range(W,N):
 			var rel := pos[i]-rest_hip
@@ -215,12 +226,19 @@ func step(m,dt: float,descent:=0.) -> void:
 	var h := clampf(dt/sub,.001,.012)
 	up=world.basis.inverse()*Vector3.UP
 	var gravity := -up*9.81
+	var acceleration := clampf((descent-prior_descent)/maxf(dt,.004),-24.,24.)
+	prior_descent=descent
 	for it in sub:
 		# Pressure vents through the open hem at high descent
 		# speeds. Keep long falls from inverting the pleats.
 		var target := clampf(descent,0.,5.9)
 		draft=lerpf(draft,target,1.-exp(-h*(21. if target>draft else 12.)))
 		if draft<.002: draft=0.
+		if extra_airflow:
+			# In the falling character frame, the cloth briefly lags a
+			# change in vertical speed, then settles as the airflow decays.
+			var inertial := .25*acceleration*smoothstep(.12,2.20,draft)
+			frame_lift=lerpf(frame_lift,inertial,1.-exp(-h*19.))
 		for i in range(W,N):
 			var v := (pos[i]-last[i])*(h/maxf(h*.25,prev_step))
 			last[i]=pos[i]

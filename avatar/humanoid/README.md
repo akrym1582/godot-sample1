@@ -12,6 +12,8 @@
 
 `Female1Flight.res` and `Female1Touchdown.res` use `Female1_C20_RunToJumpToWalk.bvh` from the same dataset, author and CC BY 3.0 license. The [source manifest](../../tools/humanoid_study/sources.json) records the source hash and exact cuts. These are the airborne and early touchdown portions, retargeted and wrist-corrected at 60 Hz. Capsule physics supplies all root travel. Existing takeoff, fall, and landing poses blend with the C20 rotations. The second jump blends from its current pose into the new flight phase. The gameplay trajectory, two-impulse limit, and ground contact solver are shared by both paths. Use `--authored-air` for the same-speed comparison.
 
+On descent, the character's vertical movement drives vented airflow at the lower hakama pleats and the free sleeve pockets. The waistband, sewn sleeve edges, existing collision projections, and gameplay trajectory still use their ordinary solver paths. Use `--calm-cloth` to compare the previous airflow response on the same animation and controls.
+
 To reproduce, install Godot 4.8, Blender 4.3.2, NumPy 2.3.5 and SciPy 1.17.0. Retrieve the BVH from the linked dataset and run from this checkout. The script validates the source hash and emits the intermediate and final resources outside the tracked assets. The runtime never downloads any material.
 
 ```sh

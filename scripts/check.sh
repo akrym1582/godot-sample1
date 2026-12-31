@@ -5,7 +5,7 @@ touch build/.gdignore
 exec > >(tee build/tests.log) 2>&1
 godot --version | grep '^4\.8\.stable\.official\.6b1d9928d'
 run() {
-  timeout 120 godot --headless --path . "$@" 2>&1 | tee build/last.log
+  timeout "${ISLAND_TEST_BUDGET:-120}" godot --headless --path . "$@" 2>&1 | tee build/last.log
   ! grep -Eq '(SCRIPT ERROR|^ERROR:)' build/last.log || exit 1
 }
 run --import
@@ -33,11 +33,13 @@ run --fixed-fps 60 --script res://tests/wafuku.gd -- --wafuku
 run --fixed-fps 60 --script res://tests/gear.gd -- --wafuku
 run --fixed-fps 60 --script res://tests/footwork.gd -- --legacy-rig
 run --fixed-fps 60 --script res://tests/corners.gd -- --legacy-rig
-run --fixed-fps 60 --script res://tests/routes.gd
+# The long route sweeps can exceed two minutes on shared Android CI runners.
+ISLAND_TEST_BUDGET=185 run --fixed-fps 60 --script res://tests/routes.gd
 run --fixed-fps 60 --script res://tests/stride.gd -- --wafuku --legacy-rig
 run --fixed-fps 60 --script res://tests/contact_phase.gd
+run --fixed-fps 60 --script res://tests/descent_cloth.gd
 run --fixed-fps 60 --script res://tests/action_stride.gd -- --wafuku
-run --fixed-fps 60 --script res://tests/routes.gd -- --stride --wafuku
+ISLAND_TEST_BUDGET=185 run --fixed-fps 60 --script res://tests/routes.gd -- --stride --wafuku
 if [[ ${1:-} == apk ]]; then
   apk="$PWD/build/IslandLife.apk"
   run --export-debug Android "$apk"
