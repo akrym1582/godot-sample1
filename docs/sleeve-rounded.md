@@ -12,7 +12,7 @@ The original Blender Kosode mesh contains the outer, return and lining surfaces.
 
 ## Reproduce a comparison
 
-Open the `traveler-woven-shaped` collection in `art/cloth/TravelerCloth.blend` to inspect the authored seam, proxy shape and material properties. It exports the original viscous response with the `woven-shaped` preset for the Godot adapter. These are solver values for somewhat heavy woven fabric, with no material measurement assumed. The renderer's rounded silhouette adjustment belongs to the adapter. The original five collections still produce identical JSON.
+Open the `traveler-woven-shaped` collection in `art/cloth/TravelerCloth.blend` to inspect the authored seam, proxy shape and material properties. It exports the `woven-shaped` preset for the Godot adapter. The pocket wind gain is 0.36 so the thicker panel still opens in descent and settles after landing. The Woven profile uses 0.55. The hakama and the remaining garment regions use the same coefficients as Woven. These are solver values for somewhat heavy woven fabric, with no material measurement assumed. The renderer's rounded silhouette adjustment belongs to the adapter. The original five collections still produce identical JSON.
 
 ```sh
 blender -b --factory-startup --disable-autoexec art/cloth/TravelerCloth.blend \
@@ -21,4 +21,4 @@ godot --headless --fixed-fps 60 --script tests/sleeve_fabric.gd -- 60 near 7 /tm
 godot --headless --fixed-fps 60 --script tests/sleeve_fabric.gd -- 60 near 8 /tmp/rounded.jsonl
 ```
 
-Use `far` or matching 30/90 physics and frame rates to compare other conditions. The traces include the pocket cage vertices in waist space, cage cells and 256 paired render triangle samples per region. The render sample includes the current-to-rest ratio of the shared edge and the edge's vertical component in rest space. For a material-path comparison, find a shortest route from each sewn corner to each hem point along adjacent rest edges. Sum the lengths of those same edges in the posed cage, and compare that ratio separately from the direct distance between the endpoints. The latter can increase when a sleeve merely trails backward.
+Use `far` or matching 30/90 physics and frame rates to compare other conditions. The traces include the pocket cage vertices in waist space, cage cells and 256 paired render triangle samples per region. Each render sample includes the shared edge's current-to-rest ratio, its vertical component as a fraction of its rest length, and the rest length itself. For a material-path comparison, find a shortest route from each sewn corner to each hem point along adjacent rest edges. Sum the lengths of those same edges in the posed cage, and compare that ratio separately from the direct distance between the endpoints. The latter can increase when a sleeve merely trails backward.

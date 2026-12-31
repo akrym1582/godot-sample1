@@ -40,6 +40,7 @@ ISLAND_TEST_BUDGET=185 run --fixed-fps 60 --script res://tests/routes.gd
 run --fixed-fps 60 --script res://tests/stride.gd -- --wafuku --legacy-rig
 run --fixed-fps 60 --script res://tests/contact_phase.gd
 run --fixed-fps 60 --script res://tests/descent_cloth.gd
+run --fixed-fps 60 --script res://tests/descent_cloth.gd -- --rounded
 run --fixed-fps 60 --script res://tests/cloth_profiles.gd
 run --fixed-fps 60 --script res://tests/sleeve_inertia.gd
 run --fixed-fps 60 --script res://tests/sleeve_fabric.gd -- 60 near 8 build/rounded-fabric.jsonl

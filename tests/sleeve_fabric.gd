@@ -94,7 +94,8 @@ func readout(coat: Coat, selected: Array) -> Array:
 				var min_area := minf((b-a).cross(c-a).length()/old_a,(b-a).cross(d-a).length()/old_b)
 				var fold := bend(a,b,c,d) if min_area>=.04 else -1.
 				var rest_edge: Vector3 = edge[1][0]-edge[0][0]
-				rendered[g].append([fold,base,min_area,b.distance_to(a)/rest_edge.length(),absf(rest_edge.normalized().y)])
+				rendered[g].append([fold,base,min_area,b.distance_to(a)/rest_edge.length(),
+					absf(rest_edge.normalized().y),rest_edge.length()])
 	return [net_shape,rendered]
 
 func pocket_positions(coat: Coat) -> Array:

@@ -19,9 +19,19 @@ func hems() -> Vector4:
 	return Vector4(rise/tube.W,lateral.y-lateral.x,sleeve.x,sleeve.y)
 
 func take(enhanced: bool, sprint: bool) -> Array:
-	change_scene_to_file("res://main.tscn")
+	if "--rounded" in OS.get_cmdline_user_args():
+		var scene := preload("res://main.tscn").instantiate()
+		for entry: Dictionary in preload("res://motion_lab/model_registry.gd").read().models:
+			if entry.id=="traveler-woven-shaped":
+				scene.model.registration=entry
+				break
+		change_scene_to_node(scene)
+	else:
+		change_scene_to_file("res://main.tscn")
 	await scene_changed
 	actor = current_scene.model
+	if "--rounded" in OS.get_cmdline_user_args():
+		check(actor.coat.shaped_sleeve,"rounded sleeve uses the registered solver on the island")
 	var game := current_scene
 	var hud = game.controls
 	game.set_process(false)
