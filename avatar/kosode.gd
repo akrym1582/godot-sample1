@@ -204,8 +204,11 @@ func hang(dt:float,down:Vector3,reset:bool,move:Transform3D,draft:float,frame_li
 							var excess:=join-join.limit_length(.036)
 							var pull:=excess.limit_length(.02)*open
 							net[i]+=pull*.35
+							if woven_sleeve:
+								memory[i]+=pull*.315
 							pos[edge]-=pull*.13
 							last[edge]-=pull*.116
+						var before_contact := net[i]
 						var joint:=Geometry3D.get_closest_point_to_segment(net[i],shoulder,elbow)
 						var other:=Geometry3D.get_closest_point_to_segment(net[i],elbow,cuff)
 						if net[i].distance_squared_to(other)<net[i].distance_squared_to(joint): joint=other
@@ -216,8 +219,13 @@ func hang(dt:float,down:Vector3,reset:bool,move:Transform3D,draft:float,frame_li
 						if side == 0:
 							var offset := Aoi.push(local)
 							local += offset
-							memory[i] += frames[0].basis*offset*.8
+							if not woven_sleeve:
+								memory[i]+=frames[0].basis*offset*.8
 						net[i]=frames[0]*local
+						if woven_sleeve:
+							# Projecting a trapped fold is a positional correction.
+							# Avoid injecting the displacement as a new velocity.
+							memory[i]+=(net[i]-before_contact)*.86
 				if inertial:
 					for i in range(first,first+PANEL):
 						if not sewn(i,C,PANEL):
