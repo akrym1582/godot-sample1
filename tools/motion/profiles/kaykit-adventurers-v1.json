@@ -1,0 +1,23 @@
+{
+  "schema": "islandlife.humanoid/1",
+  "bones": {
+    "Root": "root",
+    "Hips": "hips",
+    "Spine": "chest",
+    "Head": "head",
+    "LeftUpperArm": "upperarm.l",
+    "LeftLowerArm": "lowerarm.l",
+    "LeftHand": "wrist.l",
+    "LeftUpperLeg": "upperleg.l",
+    "LeftLowerLeg": "lowerleg.l",
+    "LeftFoot": "foot.l",
+    "RightUpperArm": "upperarm.r",
+    "RightLowerArm": "lowerarm.r",
+    "RightHand": "wrist.r",
+    "RightUpperLeg": "upperleg.r",
+    "RightLowerLeg": "lowerleg.r",
+    "RightFoot": "foot.r"
+  },
+  "forward": "-Y",
+  "alignment": "direction"
+}
