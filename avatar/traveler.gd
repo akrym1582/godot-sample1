@@ -10,6 +10,8 @@ var close := false
 var meshes: Array[MeshInstance3D] = []
 var near_mesh: Array[Mesh] = []
 var far_mesh: Array[Mesh] = []
+const Profiles = preload("res://avatar/cloth/profile.gd")
+var cloth_profile: Profiles
 const Tube = preload("res://avatar/tube.gd")
 var tube: Tube
 const Kosode = preload("res://avatar/kosode.gd")
@@ -28,12 +30,27 @@ func fit_mount() -> void:
 func drive_body(dt: float, speed: float, vertical: float, grounded: bool, normal: Vector3, turn: float) -> void:
 	motion.update(dt,speed,vertical,grounded,normal,turn)
 
+func body_pair_error(_far: Node3D, _near: Node3D) -> String:
+	return ""
+
 func _ready() -> void:
+	if not cloth_profile:
+		cloth_profile = Profiles.standard()
+	if not cloth_profile:
+		get_tree().quit(1)
+		return
 	var body := load_body(false)
 	var detailed := load_body(true)
 	if body==null or detailed==null:
 		if body: body.free()
 		if detailed: detailed.free()
+		return
+	var mismatch := body_pair_error(body,detailed)
+	if not mismatch.is_empty():
+		push_error(mismatch)
+		body.free()
+		detailed.free()
+		get_tree().quit(1)
 		return
 	add_child(body)
 	rig = body.get_node("Skeleton3D")
@@ -52,14 +69,14 @@ func _ready() -> void:
 	if full or "--kosode" in OS.get_cmdline_user_args():
 		coat=Kosode.new()
 		add_child(coat)
-		coat.init(full,meshes[0].skin.get_bind_count())
+		coat.init(full,meshes[0].skin.get_bind_count(),cloth_profile)
 	if not coat and "--tube" not in OS.get_cmdline_user_args():
 		return
 	tube = Tube.new()
 	tube.extra_airflow = "--calm-cloth" not in OS.get_cmdline_user_args()
 	motion.detached = true
 	add_child(tube)
-	tube.init()
+	tube.init(cloth_profile)
 	for i in 2:
 		meshes[0].mesh=far_mesh[0] if i==0 else near_mesh[0]
 		var split := tube.split(meshes[0])

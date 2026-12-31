@@ -5,7 +5,7 @@ revision=$(git rev-parse HEAD)
 apk=$(realpath -m "${1:?Provide an APK output path}")
 case "${2:-walk}" in
   walk) suffix=walktrial; label='IslandLife Walk Trial'; code=22; version=0.22-walk.1 ;;
-  motion) suffix=motiontrial; label='IslandLife Motion Trial'; code=25; version=0.24-motion-lab.1 ;;
+  motion) suffix=motiontrial; label='IslandLife Motion Trial'; code=26; version=0.25-cloth-profiles.1 ;;
   *) echo "Expected walk or motion trial" >&2; exit 2 ;;
 esac
 stage=$(mktemp -d "${TMPDIR:-/tmp}/island-walk.XXXXXXXX")
@@ -35,8 +35,11 @@ for resource in TravelFar.scn Traveler.scn Female1Walk.res Female1Flight.res Fem
   grep -Fx "assets/avatar/humanoid/$resource" build/contents.txt
 done
 if grep -Ei '\.(bvh|fbx)$|ACCADRun|KayKit' build/contents.txt; then exit 1; fi
-for resource in catalog.json ExternalMotions.res; do
+for resource in catalog.json models.json ExternalMotions.res; do
   grep -Fx "assets/motion_lab/$resource" build/contents.txt
+done
+for profile in contract traveler-default traveler-soft-study; do
+  grep -Fx "assets/avatar/cloth/$profile.json" build/contents.txt
 done
 unzip -p "$apk" assets/GodotNotices.txt | cmp - GodotNotices.txt
 sha256sum "$apk"

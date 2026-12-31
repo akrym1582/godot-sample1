@@ -19,6 +19,12 @@ var old_h := 0.
 var contact := true
 var bind_ids := PackedInt32Array()
 
+const Profiles = preload("res://avatar/cloth/profile.gd")
+var pocket: Dictionary
+var bag: Dictionary
+var bag_stretch := 1.
+var drape_weights: PackedFloat32Array
+var bag_rest: PackedVector3Array
 const Wrap = preload("res://avatar/wrap.gd")
 var garment: Wrap
 
@@ -51,10 +57,7 @@ func underarm(p:Vector3) -> Vector3:
 func make_bag():
 	for side in 2:
 		for c in C:
-			var u:=float(c)/(C-1)
-			var y:=1.345-.415*u
-			var x:=.15+.235*(1.413-y)+.165*maxf(1.19-y,0.)
-			rail.append(Vector3(x-.01 if side==0 else -x,y,lerpf(.02,.14,u) if side==0 else -.03))
+			rail.append(bag_rest[side*PANEL+c])
 	net.resize(PANEL*2)
 	memory.resize(net.size())
 	contact_line.resize(rail.size())
@@ -63,7 +66,7 @@ func limit(a:int,b:int,length:float,ratio:float) -> void:
 	var d:=net[b]-net[a]
 	var magnitude:=d.length()
 	if magnitude<=length: return
-	var excess:=d*((magnitude-length)*ratio/magnitude)
+	var excess:=d*((magnitude-length)*minf(1.,ratio*bag_stretch)/magnitude)
 	if a%PANEL<C: net[b]-=excess
 	else:
 		net[a]+=excess*.5
@@ -73,6 +76,10 @@ func hang(dt:float,down:Vector3,reset:bool,move:Transform3D,draft:float,frame_li
 	var steps:=clampi(ceili(dt*90.),1,9)
 	var h:=clampf(dt/steps,.001,.012)
 	var inv:=frames[0].affine_inverse()
+	var wind_gain: float = bag.wind_gain/bag.mass_ratio
+	var damping: float = bag.damping_per_s
+	var inertia: float = bag.inertia_gain
+	var arm_radius: float = bag.arm_radius_m
 	for side in 2:
 		var first:=side*PANEL
 		var sign_x:=1. if side==0 else -1.
@@ -95,11 +102,12 @@ func hang(dt:float,down:Vector3,reset:bool,move:Transform3D,draft:float,frame_li
 			if reset:
 				for row in ROWS:
 					var i:=first+row*C+c
-					net[i]=contact_line[start+c]+down*.045*row
+					var delta := bag_rest[i]-bag_rest[first+c]
+					net[i]=contact_line[start+c]-down*delta.y+upper.basis*Vector3(delta.x,0.,delta.z)
 					memory[i]=net[i]
 		if not reset:
 			for i in range(first+C,first+PANEL):
-				var travel:=((move*net[i]-net[i])*.18).limit_length(.03)
+				var travel:=((move*net[i]-net[i])*(.18*inertia)).limit_length(.03)
 				net[i]+=travel
 				memory[i]+=travel
 		# Capsule projection on the entire wrist sheet as well as
@@ -136,8 +144,8 @@ func hang(dt:float,down:Vector3,reset:bool,move:Transform3D,draft:float,frame_li
 					var rise := .100*row-(net[i]-contact_line[start+column]).dot(down)
 					var vent := 1.-smoothstep(.045,.125,rise)
 					var speed := clampf(draft+dv.dot(down)/h*.60,0.,6.8)
-					force += ((.76*speed*speed*vent+frame_lift)*-down-inward*.42*speed*speed)*slack
-				net[i]+=dv.limit_length(4.*h)*exp(-(11.+13.*(1.-open))*h)+force*h*h
+					force += ((.76*speed*speed*vent+frame_lift)*-down-inward*.42*speed*speed)*(slack*wind_gain)
+				net[i]+=dv.limit_length(4.*h)*exp(-(damping+13.*(1.-open))*h)+force*h*h
 			for repeat in 4:
 				for r in range(1,ROWS):
 					for c in C:
@@ -168,7 +176,7 @@ func hang(dt:float,down:Vector3,reset:bool,move:Transform3D,draft:float,frame_li
 						var other:=Geometry3D.get_closest_point_to_segment(net[i],elbow,cuff)
 						if net[i].distance_squared_to(other)<net[i].distance_squared_to(joint): joint=other
 						var delta:=net[i]-joint
-						if delta.length()<.066: net[i]=joint+delta.normalized()*.066
+						if delta.length()<arm_radius: net[i]=joint+delta.normalized()*arm_radius
 						var local:=inv*net[i]
 						local.x=sign_x*maxf(.167,local.x*sign_x)
 						if side == 0:
@@ -216,12 +224,21 @@ func hang(dt:float,down:Vector3,reset:bool,move:Transform3D,draft:float,frame_li
 var extra_bind_start := 0
 var body_bind_count := FIT
 
-func init(full := false, skin_binds := FIT) -> void:
+func init(full := false, skin_binds := FIT, profile: Profiles = null) -> void:
+	var source: Profiles = profile if profile else Profiles.standard()
+	var region: Dictionary = source.regions.sleeve_pockets
+	rest = region.rest
+	support = region.support
+	drape_weights = region.drape
+	pocket = region.material
+	bag = source.regions.sleeve_underarm.material
+	bag_stretch = bag.stretch_gain
+	bag_rest = source.regions.sleeve_underarm.rest
 	body_bind_count = skin_binds
 	if full:
-		garment=Wrap.new()
-		cuff_ring=Cuff.new()
-		shell=Shell.new()
+		garment=Wrap.new(source)
+		cuff_ring=Cuff.new(source)
+		shell=Shell.new(source)
 		make_bag()
 	var size := FIT+COUNT*2+(Wrap.COUNT+SUPPORT.size()*3*C+Cuff.N*2+4*Cuff.BANDS+Shell.EXTRA if full else 0)
 	extra_bind_start = size
@@ -229,26 +246,8 @@ func init(full := false, skin_binds := FIT) -> void:
 	for i in size:
 		add_bone("Cloth%d"%i)
 	frames.resize(size)
-	for side in 2:
-		for r in H:
-			for c in W:
-				var u := float(c)/(W-1)
-				var v := float(r)/(H-1)
-				var y := lerpf(seam(u),.546,v)
-				var rail := span(y,side)
-				var x := lerpf(.286+.046*u,.359,v) if side==0 else -lerpf(.222+.098*u,.353,v)
-				var i := rest.size()
-				var edit:Vector4=(Wrap.P.LEFT if side==0 else Wrap.P.RIGHT).get(i%COUNT,Vector4.ZERO)
-				support.append(edit.w)
-				rest.append(Vector3(x,y,rail.x+u*rail.y)+Vector3(edit.x,edit.y,edit.z))
-				if r==0: continue
-				link(i,i-W,.91)
-				if c>0:
-					link(i,i-1,.73)
-					link(i,i-W-1,.41)
-					link(i-1,i-W,.41)
-				if c>1: link(i,i-2,.32)
-				if r>1: link(i,i-2*W,.42)
+	for edge: Vector3 in region.links:
+		link(int(edge.x),int(edge.y),edge.z)
 	add_child(mesh)
 	mesh.skeleton=NodePath("..")
 	mesh.skin=create_skin_from_rest_transforms()
@@ -459,21 +458,28 @@ func step(m,tube,skin: Skin,dt:float) -> void:
 
 		for c in W:
 			var q := rest[side*COUNT+c]
-			var u := float(c)/(W-1)
-			pins[side*W+c]=(fore*q).lerp(drape*q,.91-.39*u)
+			pins[side*W+c]=(fore*q).lerp(drape*q,drape_weights[side*COUNT+c])
 	solve(tube,dt,belt,move,reset,hands)
 
 # The pins carry the sewn edge. No arm transform is applied to free rows.
 # For the fixed-seam test, the colliders can be swept independently.
 func solve(tube,dt:float,belt:Transform3D,move:Transform3D,reset:bool,hands:Array[Transform3D]) -> void:
 	var inv := belt.affine_inverse()
+	var mass_inverse: float = 1./pocket.mass_ratio
+	var wind_gain: float = pocket.wind_gain*mass_inverse
+	var inertia: float = pocket.inertia_gain
+	var damping: float = pocket.damping_per_s
+	var bend_strength: float = pocket.bend_strength
+	var body_width: float = pocket.torso_width_m
+	var left_clearance: float = pocket.left_palm_clearance_m
+	var right_clearance: float = pocket.right_palm_clearance_m
 	for i in rest.size():
 		var k := (i/COUNT)*W+i%W
 		if reset:
 			pos[i]=pins[k]+belt.basis*(rest[i]-rest[(i/COUNT)*COUNT+i%W])
 			last[i]=pos[i]
 		else:
-			var delta := ((move*pos[i]-pos[i])*.12).limit_length(.045)
+			var delta := ((move*pos[i]-pos[i])*(.12*inertia)).limit_length(.045)
 			pos[i]+=delta
 			last[i]+=delta
 	if reset:
@@ -510,7 +516,7 @@ func solve(tube,dt:float,belt:Transform3D,move:Transform3D,reset:bool,hands:Arra
 			var drift := inv.basis*(center-belt*mid)
 			var carry := .24 if i<COUNT else .66
 			shape+=belt.basis.z*clampf(drift.z*carry,-.012,.175)*f
-			var force := Vector3.DOWN*9.81+(shape-pos[i])*(245.+support[i]*1250.)
+			var force := Vector3.DOWN*9.81+(shape-pos[i])*((245.+support[i]*1250.)*mass_inverse)
 			var pin_v := (pins[k]-previous_pins[k])/maxf(.004,dt)
 			force.z+=clampf(pin_v.z,-2.2,2.2)*10.
 			if draft>.002:
@@ -520,8 +526,8 @@ func solve(tube,dt:float,belt:Transform3D,move:Transform3D,reset:bool,hands:Arra
 				var outward := belt.basis.x*(1. if i<COUNT else -1.)
 				var advance := clampf(draft-v.dot(up)/h*.62,0.,7.5)
 				var vent := 1.-smoothstep(.058,.128,(pos[i]-shape).dot(up))
-				force += (up*(2.1*advance*advance*vent+frame_lift)+outward*.82*advance*advance)*opening
-			pos[i]+=v.limit_length(6.*h)*exp(-17.*h)+force*h*h
+				force += (up*(2.1*advance*advance*vent+frame_lift)+outward*.82*advance*advance)*(opening*wind_gain)
+			pos[i]+=v.limit_length(6.*h)*exp(-damping*h)+force*h*h
 		for iteration2 in 3:
 			for e in links:
 				var i := int(e.x)
@@ -546,7 +552,7 @@ func solve(tube,dt:float,belt:Transform3D,move:Transform3D,reset:bool,hands:Arra
 					var arch := 4.*across*(1.-across)
 					var lag := wake[side]
 					line+=belt.basis*Vector3(s*arch*(.004+.010*absf(lag)),0.,-(.002+.007*arch)*lag)*(4.*row*(1.-row))*(1.-smoothstep(.05,1.,tube.draft))
-				var bend := (line-pos[i])*.32
+				var bend := (line-pos[i])*bend_strength
 				pos[i]+=bend
 				last[i]+=bend*.85
 				# Maintain pocket width without welding the two free edges.
@@ -560,7 +566,7 @@ func solve(tube,dt:float,belt:Transform3D,move:Transform3D,reset:bool,hands:Arra
 				last[i]+=unfold*.90
 				var p := inv*pos[i]
 				# Conservative trunk, live skirt side rail and scabbard limits.
-				var width := .282*(1.-smoothstep(.13,.38,absf(p.z)))*smoothstep(.48,.71,p.y)*(1.-smoothstep(.95,1.21,p.y))
+				var width := body_width*(1.-smoothstep(.13,.38,absf(p.z)))*smoothstep(.48,.71,p.y)*(1.-smoothstep(.95,1.21,p.y))
 				if p.y>.6 and p.y<1.05 and absf(p.z)<.4:
 					var row_id := clampi(roundi((1.006-p.y)/.0375),0,tube.H-1)
 					var outer: Vector3 = tube.pos[row_id*tube.W+(tube.W/4 if side==0 else 3*tube.W/4)]
@@ -580,7 +586,7 @@ func solve(tube,dt:float,belt:Transform3D,move:Transform3D,reset:bool,hands:Arra
 					var distance := pos[i].distance_to(Geometry3D.get_closest_point_to_segment(pos[i],hand.origin,end))
 					if distance<.238:
 						var n := -hand.basis.z
-						var push := maxf(0.,(.081 if side==0 else .108)-(pos[i]-hand.origin).dot(n))*(1.-smoothstep(.108,.211,distance))
+						var push := maxf(0.,(left_clearance if side==0 else right_clearance)-(pos[i]-hand.origin).dot(n))*(1.-smoothstep(.108,.211,distance))
 						pos[i]+=n*push
 						last[i]+=n*push*.89
 		old_h=h

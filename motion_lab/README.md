@@ -18,3 +18,11 @@ python3 tools/motion/build_lab.py --accad /local/Female1_bvh.zip \
 cmp motion_lab/ExternalMotions.res /tmp/ExternalMotions.res
 godot --headless --fixed-fps 60 --script tests/motion_lab.gd
 ```
+
+## Registered models and cloth
+
+Tap the displayed model name to switch registrations while holding the selected motion, playback phase, camera and detail. The cloth card names the active Blender-authored profile. Traveler and Traveler · Soft share the same body and outfit. Soft is a material comparison in Motion Lab; the island still uses Traveler's baseline.
+
+A compatible variant is added in [models.json](models.json) with a unique ID, near/far PackedScenes, cloth profile, collision binding and capabilities. This release's adapter expects the same Traveler bind transforms and hierarchy (56 humanoid + 35 auxiliary bones), dye/cloth mesh layout, and near/far skin bind order. Names alone are insufficient. The registry validates the supported version, roles, skeleton, LOD topology and paired bind transforms. A different topology or bind frame needs another adapter. Runtime loading is confined to packaged assets.
+
+See the [Blender cloth source guide](../art/cloth/README.md) for proxy editing and deterministic export.

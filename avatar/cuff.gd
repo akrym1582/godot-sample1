@@ -14,13 +14,15 @@ var last:=PackedVector3Array()
 var hit:=PackedByteArray()
 var step_time:=0.
 
-func _init():
-	for s in 2:
-		var y:Vector3=(ELBOW[s]-WRIST[s]).normalized()
-		var x:=y.cross(Vector3.BACK).normalized()
-		for c in N:
-			var theta:=TAU*(c+.5)/N
-			base.append(WRIST[s]+(x*cos(theta)+x.cross(y)*sin(theta))*(RADII[s][c]*.001))
+const Profiles = preload("res://avatar/cloth/profile.gd")
+var material: Dictionary
+var stretch: float
+
+func _init(profile: Profiles = null) -> void:
+	var proxy: Dictionary = (profile if profile else Profiles.standard()).regions.sleeve_cuffs
+	base = proxy.rest
+	material = proxy.material
+	stretch = material.stretch_gain/material.mass_ratio
 	points=base.duplicate()
 	last=base.duplicate()
 	hit.resize(2*N)
@@ -62,7 +64,7 @@ func bind_vertex(p:Vector3,ids:PackedInt32Array,weights:PackedFloat32Array,k:int
 
 func edge(a:int,b:int,strength:float):
 	var d:=points[b]-points[a]
-	var corr:=d*(.5*strength*(1.-base[a].distance_to(base[b])/maxf(.00001,d.length())))
+	var corr:=d*(.5*minf(1.,strength*stretch)*(1.-base[a].distance_to(base[b])/maxf(.00001,d.length())))
 	points[a]+=corr
 	points[b]-=corr
 
@@ -103,6 +105,8 @@ func transport(frames:Array[Transform3D]):
 func solve(frames:Array[Transform3D],dt:float,reset:bool,move:Transform3D,down:Vector3):
 	var count:=clampi(ceili(dt*120.),1,12)
 	var h:=clampf(dt/count,.001,.01)
+	var damping := exp(-float(material.damping_per_s)*h)
+	var arm_radius: float = material.arm_radius_m
 	hit.fill(0)
 	for s in 2:
 		var fore:=sleeve[s]
@@ -124,7 +128,7 @@ func solve(frames:Array[Transform3D],dt:float,reset:bool,move:Transform3D,down:V
 				last[i]=move*last[i]
 		for step in count:
 			for i in range(start,start+N):
-				var v:=(points[i]-last[i])*(h/maxf(.001,step_time if step==0 else h))*exp(-28.*h)
+				var v:=(points[i]-last[i])*(h/maxf(.001,step_time if step==0 else h))*damping
 				last[i]=points[i]
 				points[i]+=v.limit_length(h*2.2)+down*9.81*h*h
 			for iteration in 3:
@@ -143,7 +147,7 @@ func solve(frames:Array[Transform3D],dt:float,reset:bool,move:Transform3D,down:V
 					for end in [palm,elbow]:
 						var q:=Geometry3D.get_closest_point_to_segment(points[i],wrist,end)
 						var sep:=points[i]-q
-						var size:=.039+.009*smoothstep(.0,.052,q.distance_to(wrist))
+						var size:=arm_radius+.009*smoothstep(.0,.052,q.distance_to(wrist))
 						if sep.length()<size:
 							hit[i]=1
 							points[i]=q+sep.normalized()*size
