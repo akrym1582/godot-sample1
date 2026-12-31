@@ -13,6 +13,8 @@ func run() -> void:
 	human.erase(actor.tube)
 	check(human.size()==1 and actor.rig.get_bone_count()==91 and actor.coat!=null and actor.tube!=null,
 		"default 91-bone human, sleeve and hakama solvers")
+	check(actor.coat.woven_sleeve and actor.cloth_profile.id=="traveler-woven-sleeve",
+		"direct island startup uses woven Free sleeve")
 	if failed:
 		quit(1)
 		return

@@ -19,13 +19,15 @@ static func lab_credits() -> String:
 		var item: Dictionary = config.sources[file]
 		if item.kind=="IslandLife":
 			continue
-		lines.append("
-"+file+" • "+item.author+" • "+item.license)
+		lines.append("\n"+item.get("member",file)+" • "+item.author+" • "+item.license)
+		if item.get("archive","") in config.get("archives",{}):
+			var archive: Dictionary = config.archives[item.archive]
+			lines.append(archive.edition+" • upload "+archive.upload)
 		lines.append(item.url)
 		lines.append(item.license_url)
 		for clip: Dictionary in config.clips:
 			if clip.source==file and clip.has("action"):
-				lines.append(clip.action)
+				lines.append(clip.get("source_action",clip.action))
 	return "
 ".join(lines)
 

@@ -71,8 +71,10 @@ def frame(size, test=lambda s: True, label="", deadline=None):
 
 def capture(name,size):
     png = adb("exec-out","screencap","-p")
-    check(png.startswith(b"\x89PNG") and list(struct.unpack(">II",png[16:24]))==size
-          and len(png)>12000, f"{name} screenshot {size} {len(png)} bytes")
+    png_header = png.startswith(b"\x89PNG\r\n\x1a\n") and len(png)>=24
+    actual_size = list(struct.unpack(">II",png[16:24])) if png_header else None
+    check(actual_size==size and len(png)>12000,
+          f"{name} screenshot {actual_size}, expected {size}, {len(png)} bytes")
     (temp/(name+".png")).write_bytes(png)
 
 
@@ -93,7 +95,7 @@ def idle(s):
 
 
 def same(a,b):
-    for field in ["camera","hero","world","licenses","automatic","stats"]:
+    for field in ["camera","hero","world","licenses","automatic","stats","cloth_profile"]:
         check(a[field]==b[field],"retained "+field)
     check(math.dist(a["pos"],b["pos"])<.05 and idle(b),"stationary, no captured pointers")
 
@@ -135,7 +137,14 @@ def walk_turn(s,target):
     # display change here, then restore the sensor for the notices test.
     shell("wm","fixed-to-user-rotation","enabled")
     shell("wm","user-rotation","lock",1 if target==landscape else 0)
-    stopped = frame(target,idle,"rotated")
+    try:
+        stopped = frame(target,idle,"rotated")
+    except RuntimeError:
+        trace = adb("logcat","-d","--pid="+pid,"-v","raw","-s","godot:I").decode()
+        changes = ("IslandLife touch","IslandLife clear","IslandLife reset","IslandLife paused","IslandLife resumed")
+        print("Rotation input trace", target, [line for line in trace.splitlines()
+              if line.startswith(changes)][-40:], flush=True)
+        raise
     shell("input","motionevent","UP",*stopped["walk"])
     check(moving["world"]==stopped["world"] and moving["camera"]==stopped["camera"] and
           moving["hero"]==stopped["hero"] and math.dist(stopped["pos"],[0,0,0])>.15,
@@ -265,7 +274,10 @@ def lab_frame(size, after=0, test=lambda s: True):
 
 
 def exercise_lab(s,size):
-    check(s["model"]=="traveler" and s["profile"]=="traveler-default","default model and cloth profile")
+    check(s["model"]=="traveler-woven-sleeve" and s["profile"]=="traveler-woven-sleeve"
+          and s["free_sleeve"],"default woven Free sleeve on launch")
+    tap(s,"model_button")
+    s = lab_frame(size,s["frame"],lambda v:v["model"]=="traveler" and v["profile"]=="traveler-default")
     tap(s,"model_button")
     s = lab_frame(size,s["frame"],lambda v:v["model"]=="traveler-cloth-study"
                   and v["profile"]=="traveler-soft-study" and v["clip"]=="Female1Walk")
@@ -274,7 +286,28 @@ def exercise_lab(s,size):
     s = lab_frame(size,s["frame"],lambda v:v["model"]=="traveler-sleeve-study"
                   and v["profile"]=="traveler-sleeve-study" and v["clip"]=="Female1Walk")
     tap(s,"model_button")
-    s = lab_frame(size,s["frame"],lambda v:v["model"]=="traveler" and v["profile"]=="traveler-default")
+    s = lab_frame(size,s["frame"],lambda v:v["model"]=="traveler-inertial-study"
+                  and v["profile"]=="traveler-inertial-study" and v["clip"]=="Female1Walk")
+    check(s["near"],"inertial sleeve retains the near LOD")
+    tap(s,"model_button")
+    s = lab_frame(size,s["frame"],lambda v:v["model"]=="traveler-drape-study"
+                  and v["profile"]=="traveler-inertial-study" and v["clip"]=="Female1Walk")
+    check(s["near"] and s["underarm_drape"],"drape sleeve retains the clip and near LOD")
+    tap(s,"model_button")
+    s = lab_frame(size,s["frame"],lambda v:v["model"]=="traveler-hanging-study"
+                  and v["profile"]=="traveler-inertial-study" and v["clip"]=="Female1Walk")
+    check(s["near"] and s["hanging_sleeve"],"hanging sleeve retains the clip and near LOD")
+    tap(s,"model_button")
+    s = lab_frame(size,s["frame"],lambda v:v["model"]=="traveler-free-sleeve-study"
+                  and v["profile"]=="traveler-inertial-study" and v["clip"]=="Female1Walk")
+    check(s["near"] and s["free_sleeve"],"free sleeve retains the clip and near LOD")
+    tap(s,"model_button")
+    s = lab_frame(size,s["frame"],lambda v:v["model"]=="traveler-woven-sleeve" and v["free_sleeve"])
+    tap(s,"browse")
+    s = lab_frame(size,s["frame"],lambda v:v["browser_open"] and v["browse_count"]>=54)
+    check(s["browser_open"],"expanded Motion Lab catalog opened by touch")
+    tap(s,"browse_play")
+    s = lab_frame(size,s["frame"],lambda v:not v["browser_open"] and v["clip"]=="Female1Walk")
     tap(s,"next")
     s = lab_frame(size,s["frame"],lambda v:v["clip"]=="KayJump" and v["time"]>.05)
     tap(s,"next")
@@ -295,10 +328,40 @@ def exercise_lab(s,size):
     s = lab_frame(size,s["frame"],lambda v:not v["near"])
     capture("motion-lab-portrait",size)
     turn(landscape)
-    s = lab_frame(landscape,s["frame"],lambda v:v["clip"]=="UALWalk" and v["angle"]==1 and not v["near"])
+    s = settled_lab_rotation(landscape,s["frame"],
+                             lambda v:v["clip"]=="UALWalk" and v["angle"]==1 and not v["near"])
     capture("motion-lab-landscape",landscape)
     turn(size)
-    return lab_frame(size,s["frame"],lambda v:v["clip"]=="UALWalk")
+    s = settled_lab_rotation(size,s["frame"],lambda v:v["clip"]=="UALWalk")
+    capture("motion-lab-return-portrait",size)
+    return s
+
+
+def settled_lab_rotation(size, previous_frame, test):
+    wait_display_input(size)
+    return lab_frame(size,previous_frame,test)
+
+
+def wait_display_input(size):
+    # Godot can report the new viewport before Android presents it.
+    # One focus sample can arrive before Android applies the new input bounds.
+    # Require stable rotation and focus, then use a fresh frame for the tap.
+    rotation = 0 if size == portrait else 1
+    deadline = time.monotonic()+20
+    settled_since = None
+    while time.monotonic()<deadline:
+        win = shell("dumpsys","window","displays")
+        if (re.search(r"mCurrentFocus=.*"+re.escape(pkg)+"/",win)
+                and f"mRotation={rotation} mDeferredRotationPauseCount=0" in win
+                and "no ScreenRotationAnimation" in win):
+            if settled_since is None:
+                settled_since = time.monotonic()
+            elif time.monotonic()-settled_since>=.5:
+                return
+        else:
+            settled_since = None
+        time.sleep(.25)
+    raise RuntimeError(f"Android display and input did not settle at {size}")
 
 
 def cold(size,check_lab=False):
@@ -314,6 +377,8 @@ def cold(size,check_lab=False):
             lab = exercise_lab(lab,size)
         tap(lab,"game")
     s = frame(size,lambda v:idle(v) and v["frame"]>=5,"cold start through Game test")
+    if not preview_revision:
+        check(s["cloth_profile"]=="traveler-woven-sleeve","default island uses woven Free sleeve")
     if preview_revision:
         log = adb("logcat","-d","--pid="+pid,"-v","raw","-s","godot:I").decode()
         check(f"IslandLife preview {preview_revision} bones=91 human_skeletons=1" in log,
@@ -432,6 +497,7 @@ def run():
     tap(s,"license")
     s = frame(portrait,lambda v:v["licenses"],"open licenses")
     turn(landscape)
+    wait_display_input(landscape)
     rotated = frame(landscape,lambda v:v["licenses"],"landscape licenses")
     same(s,rotated)
     capture("notices",landscape)

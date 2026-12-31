@@ -1,6 +1,7 @@
 extends "res://tools/single_humanoid/single_traveler.gd"
 
 const Registry := preload("res://motion_lab/model_registry.gd")
+const JumpWrists := preload("res://avatar/jump_wrists.gd")
 var registration := {}
 const WALK := preload("res://avatar/humanoid/Female1Walk.res")
 const FLIGHT := preload("res://avatar/humanoid/Female1Flight.res")
@@ -17,7 +18,11 @@ func _ready() -> void:
 	if not cloth_profile:
 		get_tree().quit(1)
 		return
+	hanging_sleeve = cloth_profile.inertial_sleeve and registration.get("hanging_sleeve",false)
+	free_sleeve = hanging_sleeve and registration.get("free_sleeve",false)
 	super._ready()
+	if coat:
+		coat.underarm_drape = cloth_profile.inertial_sleeve and registration.get("underarm_drape",false)
 
 func load_body(near: bool) -> Node3D:
 	var path: String = registration["near" if near else "far"]
@@ -47,6 +52,7 @@ func body_pair_error(far: Node3D, near: Node3D) -> String:
 
 func make_motion() -> Motion:
 	var result := super.make_motion()
+	result.jump_wrists = JumpWrists.new(result.pose_space,result.ids)
 	if result.actions and "--authored-walk" not in OS.get_cmdline_user_args():
 		result.actions.add_clip(&"Female1Walk",WALK)
 	if result.actions and "--authored-air" not in OS.get_cmdline_user_args():

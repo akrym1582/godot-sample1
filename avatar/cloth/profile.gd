@@ -2,6 +2,7 @@ extends RefCounted
 
 const CONTRACT := "res://avatar/cloth/contract.json"
 const BASE_PATH := "res://avatar/cloth/traveler-default.json"
+const WOVEN_PATH := "res://avatar/cloth/traveler-woven-sleeve.json"
 
 static var baseline: RefCounted
 static var contract := {}
@@ -10,6 +11,8 @@ var id: String
 var label: String
 var regions := {}
 var collision_roles: Dictionary
+var inertial_sleeve := false
+var woven_sleeve := false
 
 static func standard() -> RefCounted:
 	if not baseline:
@@ -26,6 +29,9 @@ static func read(path: String) -> RefCounted:
 	profile.id = result.id
 	profile.label = result.label
 	profile.collision_roles = result.colliders
+	var sleeve_solver: String = result.get("sleeve_solver","fitted")
+	profile.inertial_sleeve = sleeve_solver in ["inertial","woven"]
+	profile.woven_sleeve = sleeve_solver=="woven"
 	for name: String in result.regions:
 		var raw: Dictionary = result.regions[name]
 		var area := {"rest":PackedVector3Array(),"support":PackedFloat32Array(),
@@ -52,6 +58,8 @@ static func error_for(data: Variant) -> String:
 		contract = schema
 	if not data is Dictionary:
 		return "invalid JSON"
+	if data.get("sleeve_solver","fitted") not in ["fitted","inertial","woven"]:
+		return "unsupported sleeve solver"
 	for field in ["schema","binding","unit","axes","colliders"]:
 		if data.get(field)!=contract[field]:
 			return "unsupported or missing "+field

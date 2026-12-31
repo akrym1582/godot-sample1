@@ -5,10 +5,12 @@ signal game_requested
 const Registry := preload("res://motion_lab/model_registry.gd")
 const Stage := preload("res://motion_lab/stage.gd")
 const SafeFrame := preload("res://safe_frame.gd")
-const CATEGORIES := ["All motions","Walk","Run / Dash","Jump / Land","Combat","Daily / Emote"]
+const CATEGORIES := ["All motions","Walk","Run / Dash","Jump / Land","Dodge / Parkour","Combat","Magic","Daily / Emote"]
 const REFERENCES := {"Walk":"Walk","Run / Dash":"Run","Jump / Land":"Launch","Daily / Emote":"Resting"}
 const RATE := [.25,.5,1.,1.5]
 const CATALOG := "res://motion_lab/catalog.json"
+const WRIST_STUDIES := [&"Female1Flight", &"Female1Touchdown", &"Female1RunningJump",
+	&"KayJump", &"Kay11_Jump_Full_Long", &"UAL2_NinjaJump_Start", &"UAL2_NinjaJump_Land"]
 
 var stage := Stage.new()
 var safe := SafeFrame.new()
@@ -18,12 +20,20 @@ var model_button := Button.new()
 var profile_caption := Label.new()
 var model_index := 0
 var models: Array
+var initial_registration := {}
 var category := OptionButton.new()
 var picker := OptionButton.new()
 var speeds := OptionButton.new()
 var camera_angles := Button.new()
 var game := Button.new()
 var next := Button.new()
+var browse := Button.new()
+var browser := ColorRect.new()
+var search := LineEdit.new()
+var origin_picker := OptionButton.new()
+var matches := ItemList.new()
+var browse_open := Button.new()
+var browse_close := Button.new()
 var play := Button.new()
 var loop := Button.new()
 var lod := Button.new()
@@ -47,6 +57,7 @@ func _ready() -> void:
 		get_tree().quit(1)
 		return
 	models = config.models
+	stage.initial_registration = initial_registration
 	create_layout()
 	if not stage.actor:
 		return
@@ -113,6 +124,8 @@ func create_layout() -> void:
 	picker.item_selected.connect(select_index)
 	prepare_button(selection,next,"Next",62)
 	next.pressed.connect(next_clip)
+	prepare_button(selection,browse,"Find",62)
+	browse.pressed.connect(show_browser)
 
 	prepare_button(options,source_text,"",0)
 	source_text.modulate = Color("f6e7bc")
@@ -162,6 +175,7 @@ func create_layout() -> void:
 	profile_caption.add_theme_font_size_override("font_size",14)
 	profile_caption.modulate = Color("f6e7bc")
 	options.add_child(profile_caption)
+	build_browser()
 
 	safe.reframed.connect(layout)
 	layout()
@@ -195,10 +209,115 @@ func layout() -> void:
 	stage.custom_minimum_size = Vector2(260,250 if body.vertical else 220)
 	picker.get_popup().max_size = Vector2i(0,mini(get_window().size.y-70,390))
 
+func source_group(entry: Dictionary) -> String:
+	var origin: Dictionary = catalog.sources[entry.source]
+	return origin.get("collection", {
+		"ACCAD":"ACCAD Female 1", "KayKit":"KayKit Adventures", "Quaternius":"Quaternius / KinemIQ"
+	}.get(origin.kind,origin.kind))
+
+func build_browser() -> void:
+	safe.add_child(browser)
+	browser.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	browser.color = Color("172c34")
+	var margin := MarginContainer.new()
+	browser.add_child(margin)
+	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	for edge in ["left","right","top","bottom"]:
+		margin.add_theme_constant_override("margin_"+edge,18)
+	var panel := VBoxContainer.new()
+	panel.add_theme_constant_override("separation",10)
+	margin.add_child(panel)
+	var header := HBoxContainer.new()
+	panel.add_child(header)
+	search.placeholder_text = "Search motions"
+	search.custom_minimum_size.y = 44
+	search.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header.add_child(search)
+	prepare_button(header,browse_close,"Close",72)
+	browse_close.pressed.connect(close_browser)
+	prepare_button(panel,origin_picker,"",0)
+	origin_picker.add_item("All sources")
+	var groups := PackedStringArray()
+	for entry: Dictionary in catalog.clips:
+		var name := source_group(entry)
+		if not name in groups:
+			groups.append(name)
+	groups.sort()
+	for name in groups:
+		origin_picker.add_item(name)
+	origin_picker.get_popup().max_size = Vector2i(0,300)
+	matches.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	matches.add_theme_constant_override("v_separation",12)
+	matches.add_theme_font_size_override("font_size",17)
+	matches.add_theme_stylebox_override("selected",panel_style(Color("305653"),6,0))
+	matches.add_theme_stylebox_override("selected_focus",panel_style(Color("426861"),6,0))
+	panel.add_child(matches)
+	prepare_button(panel,browse_open,"Play selected motion",0)
+	browse_open.pressed.connect(open_match)
+	matches.item_activated.connect(func(_index: int): open_match())
+	matches.item_selected.connect(func(_index: int): browse_open.disabled = false)
+	search.text_changed.connect(func(_query: String): refresh_matches())
+	search.text_submitted.connect(func(_query: String): open_match())
+	origin_picker.item_selected.connect(func(_index: int): refresh_matches())
+	browser.hide()
+
+func show_browser() -> void:
+	browser.show()
+	refresh_matches()
+
+func close_browser() -> void:
+	search.release_focus()
+	browser.hide()
+
+func refresh_matches() -> void:
+	matches.clear()
+	var query := search.text.strip_edges().to_lower()
+	var filter := origin_picker.get_item_text(origin_picker.selected)
+	for index in visible_clips.size():
+		var entry := visible_clips[index]
+		var origin := source_group(entry)
+		var text: String = "%s · %s" % [entry.label,origin]
+		var keywords: String = text+" "+entry.category+" "+entry.get("source_action",entry.id).replace("_"," ")
+		if (origin_picker.selected==0 or origin==filter) and (query.is_empty() or query in keywords.to_lower()):
+			var item := matches.add_item(text)
+			matches.set_item_metadata(item,index)
+	browse_open.disabled = matches.item_count==0
+	matches.get_v_scroll_bar().value = 0.
+	if matches.item_count>0:
+		matches.select(0)
+
+func open_match() -> void:
+	var chosen := matches.get_selected_items()
+	if not chosen.is_empty():
+		select_index(matches.get_item_metadata(chosen[0]))
+		close_browser()
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if browser.visible and event.is_action_pressed("ui_cancel"):
+		close_browser()
+		get_viewport().set_input_as_handled()
+
 func update_model_labels() -> void:
 	model_button.text = stage.actor.registration.label
 	model_button.disabled = models.size()<2
 	profile_caption.text = "Cloth: "+stage.actor.cloth_profile.label
+	if stage.actor.coat.free_sleeve:
+		if not stage.actor.cloth_profile.woven_sleeve:
+			profile_caption.text += " · Free sleeve"
+	elif stage.actor.coat.hanging_sleeve:
+		profile_caption.text += " · Hanging"
+	elif stage.actor.coat.underarm_drape:
+		profile_caption.text += " · Drape"
+	if game.text!="Back to game":
+		game.text = "Game test · Inertial" if stage.actor.cloth_profile.inertial_sleeve else "Game test"
+		if stage.actor.coat.underarm_drape:
+			game.text = "Game test · Drape"
+		if stage.actor.coat.hanging_sleeve:
+			game.text = "Game test · Hanging"
+		if stage.actor.coat.free_sleeve:
+			game.text = "Game test · Free sleeve"
+		if stage.actor.cloth_profile.woven_sleeve or not stage.actor.registration.capabilities.game_test:
+			game.text = "Game test · Woven"
 
 func next_model() -> void:
 	var next_index := (model_index+1)%models.size()
@@ -244,7 +363,7 @@ func get_clip(entry: Dictionary) -> Animation:
 
 func apply(entry: Dictionary, fraction: float) -> void:
 	var action := get_clip(entry)
-	stage.select(action,action.length*fraction,entry.loop,float(entry.get("stage_lift",0.)))
+	stage.select(action,action.length*fraction,entry.loop,float(entry.get("stage_lift",0.)),StringName(entry.id) in WRIST_STUDIES)
 	var origin: Dictionary = catalog.sources[entry.source]
 	source_text.text = origin.kind+"  ·  "+origin.license
 	note.text = entry.note
@@ -259,9 +378,13 @@ func show_source() -> void:
 	var details := AcceptDialog.new()
 	details.title = "Motion source"
 	details.name = "SourceAcceptDialog"
-	var lines := PackedStringArray([entry.label,origin.author,origin.license,entry.source])
+	var lines := PackedStringArray([entry.label,source_group(entry),origin.author,origin.license,origin.get("member",entry.source)])
 	if entry.has("action"):
-		lines.append(entry.action)
+		lines.append(entry.get("source_action",entry.action))
+	if origin.has("source_root"):
+		lines.append(origin.source_root+" · horizontal travel locked on stage")
+	if entry.get("study",false) and absf(entry.stage_lift)>.001:
+		lines.append("Fixed stage height adjustment   %+.0f mm" % (entry.stage_lift*1000.))
 	if origin.has("url"):
 		lines.append(origin.url)
 		lines.append(origin.license_url)
@@ -316,7 +439,12 @@ func probe() -> void:
 		"clip":current,"time":stage.clock,"playing":stage.playing,"loop":stage.looping,"angle":stage.angle,
 		"near":stage.actor.close,"bones":stage.actor.rig.get_bone_count(),"game":point(game),
 		"model":stage.actor.registration.id,"profile":stage.actor.cloth_profile.id,"model_button":point(model_button),
+		"underarm_drape":stage.actor.coat.underarm_drape,
+		"hanging_sleeve":stage.actor.coat.hanging_sleeve,
+		"free_sleeve":stage.actor.coat.free_sleeve,
 		"next":point(next),"play":point(play),"loop_button":point(loop),"lod":point(lod),
+		"browse":point(browse),"browser_open":browser.visible,"browse_play":point(browse_open),
+		"browse_close":point(browse_close),"browse_source":point(origin_picker),"browse_count":matches.item_count,
 		"compare":point(compare),"camera":point(camera_angles)}))
 
 func point(button: Control) -> Array:

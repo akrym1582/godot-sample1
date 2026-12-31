@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Profiles := preload("res://avatar/cloth/profile.gd")
 const MANIFEST := "res://motion_lab/models.json"
 const PARTS := ["Silk","Locks","Skin","Blink"]
 
@@ -31,6 +32,8 @@ static func error_for(data: Variant) -> String:
 	var extras: Variant = data.get("auxiliary_bones")
 	if not canonical is Array or canonical.size()!=56 or not extras is Array or extras.size()!=35:
 		return "invalid 56+35 rig contract"
+	if not data.get("rest_sha256") is String or data.rest_sha256.length()!=64:
+		return "missing canonical rest transform digest"
 	var ids := {}
 	var default_id: Variant = data.get("default")
 	var models: Variant = data.get("models")
@@ -51,6 +54,17 @@ static func error_for(data: Variant) -> String:
 			return id+": unsupported capabilities"
 		if model.get("rig")!="traveler_bind_v1" or model.get("collision_binding")!="traveler_cloth_v1":
 			return id+": unsupported rig or collision mapping"
+		var drape: Variant = model.get("underarm_drape",false)
+		var hanging: Variant = model.get("hanging_sleeve",false)
+		var cloth_path: Variant = model.get("cloth_profile")
+		var woven: bool = cloth_path==Profiles.WOVEN_PATH
+		if not drape is bool or not hanging is bool or ((drape or hanging) and not woven and cloth_path!="res://avatar/cloth/traveler-inertial-study.json"):
+			return id+": sleeve studies require an inertial cloth profile"
+		var free_sleeve: Variant = model.get("free_sleeve",false)
+		if not free_sleeve is bool or (free_sleeve and not hanging):
+			return id+": free sleeve requires the hanging sleeve constraints"
+		if woven and not (drape and hanging and free_sleeve):
+			return id+": woven cloth requires the full free sleeve constraints"
 		for key in ["near","far","cloth_profile"]:
 			var path: Variant = model.get(key)
 			var prefix := "res://avatar/cloth/" if key=="cloth_profile" else "res://avatar/humanoid/"
@@ -71,6 +85,8 @@ static func body_error(body: Node3D, near: bool, entry: Dictionary) -> String:
 		hierarchy.append("%s:%d"%[skeleton.get_bone_name(i),skeleton.get_bone_parent(i)])
 	if ";".join(hierarchy).sha256_text()!=catalog.hierarchy_sha256:
 		return "bone hierarchy does not match the animation and cloth adapter"
+	if rest_digest(skeleton)!=catalog.rest_sha256:
+		return "bone rest transforms do not match the animation and cloth adapter"
 	for bone: String in catalog.standard_bones+catalog.auxiliary_bones:
 		if skeleton.find_bone(bone)<0:
 			return "unmapped skeleton bone "+bone
@@ -90,6 +106,15 @@ static func body_error(body: Node3D, near: bool, entry: Dictionary) -> String:
 	if fabric.mesh.surface_get_array_len(0)!=int(layout.silk_vertices) or indices.to_byte_array().hex_encode().sha256_text()!=layout.indices_sha256:
 		return "cloth mesh topology does not match the registered LOD"
 	return ""
+
+static func rest_digest(skeleton: Skeleton3D) -> String:
+	var values := PackedInt32Array()
+	for i in skeleton.get_bone_count():
+		var rest := skeleton.get_bone_rest(i)
+		for axis: Vector3 in [rest.basis.x,rest.basis.y,rest.basis.z,rest.origin]:
+			for value: float in [axis.x,axis.y,axis.z]:
+				values.append(roundi(value*1000000.))
+	return values.to_byte_array().hex_encode().sha256_text()
 
 static func lod_bind_error(far: Node3D, near: Node3D) -> String:
 	for part: String in PARTS:

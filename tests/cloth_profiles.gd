@@ -20,7 +20,7 @@ func validation() -> void:
 	model_data.models[1].id = model_data.models[0].id
 	check(not Registry.error_for(model_data).is_empty(),"duplicate model ID rejected")
 
-func scenario(entry: Dictionary, double: bool) -> Array:
+func scenario(entry: Dictionary, double: bool, airflow := true) -> Array:
 	var old := current_scene
 	if old:
 		root.remove_child(old)
@@ -33,19 +33,21 @@ func scenario(entry: Dictionary, double: bool) -> Array:
 	var hud = game.controls
 	game.set_process(false)
 	actor.update_detail(2.7 if double else 4.8)
+	actor.tube.extra_airflow = airflow
+	var rate := Engine.physics_ticks_per_second/60.
 	if double:
 		touch(hud.mode_button().get_center(),true,4)
 		touch(hud.mode_button().get_center(),false,4)
-	await frames(14)
+	await frames(roundi(14*rate))
 	var rows := []
 	var valid: bool = actor.cloth_profile.id==entry.cloth_profile.get_file().get_basename()
-	for tick in 208:
-		if double and tick==6:
+	for tick in roundi(208*rate):
+		if double and tick==roundi(6*rate):
 			touch(hud.center()+Vector2.UP*68,true,1)
-		if tick==72 or (double and tick in [92,103]):
+		if tick==roundi(72*rate) or (double and tick in [roundi(92*rate),roundi(103*rate)]):
 			touch(hud.jump_center(),true,2)
 			touch(hud.jump_center(),false,2)
-		if tick==123 and double:
+		if tick==roundi(123*rate) and double:
 			touch(hud.center(),false,1)
 		await physics_frame
 		var shape := hems()

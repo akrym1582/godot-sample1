@@ -3,6 +3,7 @@ extends SubViewportContainer
 const Hero := preload("res://avatar/humanoid_traveler.gd")
 const ANGLES := [.48,0.,PI*.5,PI]
 var actor: Hero
+var initial_registration := {}
 var camera: Camera3D
 var space := Node3D.new()
 var clip: Animation
@@ -14,6 +15,7 @@ var angle := 0
 var near_view := true
 var bindings: Array[int] = []
 var prior_heading := Vector3.ZERO
+var jump_hands := false
 
 func _ready() -> void:
 	stretch = true
@@ -55,7 +57,7 @@ func _ready() -> void:
 	camera.size = 2.35
 	space.add_child(camera)
 	camera.make_current()
-	load_model({})
+	load_model(initial_registration)
 
 func load_model(registration: Dictionary) -> void:
 	var next := Hero.new()
@@ -77,8 +79,9 @@ func update_view() -> void:
 	camera.look_at(aim)
 	actor.update_detail(radius)
 
-func select(next: Animation, at: float, cycle: bool, lift: float) -> void:
+func select(next: Animation, at: float, cycle: bool, lift: float, relax_wrists := false) -> void:
 	clip = next
+	jump_hands = relax_wrists
 	clock = clampf(at,0.,clip.length)
 	looping = cycle
 	playing = true
@@ -107,7 +110,7 @@ func _physics_process(delta: float) -> void:
 			playing = false
 	draw_pose(delta)
 
-func draw_pose(dt: float) -> void:
+func sample_joints() -> void:
 	var pose = actor.motion.pose_space
 	for track in bindings.size():
 		var bone := bindings[track]
@@ -120,8 +123,15 @@ func draw_pose(dt: float) -> void:
 			var hips := clip.position_track_interpolate(track,clock)
 			var rest: Vector3 = pose.get_bone_rest(bone).origin
 			pose.set_bone_pose_position(bone,Vector3(rest.x,hips.y,rest.z))
+	if jump_hands and actor.motion.jump_wrists:
+		var phase := clock / clip.length
+		var weight := smoothstep(0.,.16,phase)*(1.-smoothstep(.80,1.,phase))
+		for side in ["L","R"]: actor.motion.jump_wrists.relax(side,weight)
 	actor.rig.force_update_all_bone_transforms()
 
+func draw_pose(dt: float) -> void:
+	sample_joints()
+	var pose = actor.motion.pose_space
 	# Keep the costume solvers on the keyed pose. No player capsule, foot
 	# placement or gameplay forces are running in this comparison viewport.
 	var heading: Vector3 = pose.get_bone_global_pose(actor.motion.ids.Head).basis.z

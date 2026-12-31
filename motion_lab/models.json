@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "default": "traveler",
+  "default": "traveler-woven-sleeve",
   "standard_bones": [
     "Root",
     "Hips",
@@ -97,6 +97,7 @@
     "TuckRibR"
   ],
   "hierarchy_sha256": "af3d287539c15526765af25ee4dc6f8b783235a5fc34814623eb2c26bef52292",
+  "rest_sha256": "faa392b93e7bcaa6fc6b12ee259047e33f4a9c59bd84b492f67cdface936ab27",
   "models": [
     {
       "id": "traveler",
@@ -139,6 +140,85 @@
         "cloth": true,
         "game_test": false
       }
+    },
+    {
+      "id": "traveler-inertial-study",
+      "label": "Traveler \u00b7 Inertial",
+      "rig": "traveler_bind_v1",
+      "near": "res://avatar/humanoid/Traveler.scn",
+      "far": "res://avatar/humanoid/TravelFar.scn",
+      "cloth_profile": "res://avatar/cloth/traveler-inertial-study.json",
+      "collision_binding": "traveler_cloth_v1",
+      "capabilities": {
+        "motion_lab": true,
+        "cloth": true,
+        "game_test": true
+      }
+    },
+    {
+      "id": "traveler-drape-study",
+      "label": "Traveler \u00b7 Drape",
+      "rig": "traveler_bind_v1",
+      "near": "res://avatar/humanoid/Traveler.scn",
+      "far": "res://avatar/humanoid/TravelFar.scn",
+      "cloth_profile": "res://avatar/cloth/traveler-inertial-study.json",
+      "collision_binding": "traveler_cloth_v1",
+      "capabilities": {
+        "motion_lab": true,
+        "cloth": true,
+        "game_test": true
+      },
+      "underarm_drape": true
+    },
+    {
+      "id": "traveler-hanging-study",
+      "label": "Traveler \u00b7 Hanging",
+      "rig": "traveler_bind_v1",
+      "near": "res://avatar/humanoid/Traveler.scn",
+      "far": "res://avatar/humanoid/TravelFar.scn",
+      "cloth_profile": "res://avatar/cloth/traveler-inertial-study.json",
+      "collision_binding": "traveler_cloth_v1",
+      "capabilities": {
+        "motion_lab": true,
+        "cloth": true,
+        "game_test": true
+      },
+      "underarm_drape": true,
+      "hanging_sleeve": true
+    },
+    {
+      "id": "traveler-free-sleeve-study",
+      "label": "Traveler \u00b7 Free sleeve",
+      "rig": "traveler_bind_v1",
+      "near": "res://avatar/humanoid/Traveler.scn",
+      "far": "res://avatar/humanoid/TravelFar.scn",
+      "cloth_profile": "res://avatar/cloth/traveler-inertial-study.json",
+      "collision_binding": "traveler_cloth_v1",
+      "capabilities": {
+        "motion_lab": true,
+        "cloth": true,
+        "game_test": true
+      },
+      "underarm_drape": true,
+      "hanging_sleeve": true,
+      "free_sleeve": true
+    },
+    {
+      "id": "traveler-woven-sleeve",
+      "label": "Traveler · Free sleeve (Woven)",
+      "rig": "traveler_bind_v1",
+      "near": "res://avatar/humanoid/Traveler.scn",
+      "far": "res://avatar/humanoid/TravelFar.scn",
+      "cloth_profile": "res://avatar/cloth/traveler-woven-sleeve.json",
+      "collision_binding": "traveler_cloth_v1",
+      "capabilities": {
+        "motion_lab": true,
+        "cloth": true,
+        "game_test": true
+      },
+      "underarm_drape": true,
+      "hanging_sleeve": true,
+      "free_sleeve": true
     }
   ],
   "lod_layout": {
