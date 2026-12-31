@@ -4,9 +4,6 @@ extends "res://avatar/traveler.gd"
 const Space := preload("res://avatar/pose_space.gd")
 const Bridge := preload("res://tools/humanoid_study/rig_bridge.gd")
 var folder := ""
-var external: Animation
-var phase_time := 0.
-var blend := 1.
 var active_joint := ""
 var joint_angle := 0.
 
@@ -38,17 +35,6 @@ func fit_mount() -> void:
 
 func drive_body(dt: float, speed: float, vertical: float, grounded: bool, normal: Vector3, turn: float) -> void:
 	super.drive_body(dt,speed,vertical,grounded,normal,turn)
-	if external:
-		for i in external.get_track_count():
-			var id := rig.find_bone(external.track_get_path(i).get_subname(0))
-			if id<0:
-				continue
-			if external.track_get_type(i)==Animation.TYPE_ROTATION_3D:
-				var q := external.rotation_track_interpolate(i,phase_time)
-				rig.set_bone_pose_rotation(id,rig.get_bone_pose_rotation(id).slerp(q,blend))
-			elif external.track_get_type(i)==Animation.TYPE_POSITION_3D:
-				var p := external.position_track_interpolate(i,phase_time)
-				rig.set_bone_pose_position(id,rig.get_bone_pose_position(id).lerp(p,blend))
 	if not active_joint.is_empty():
 		var id := rig.find_bone(active_joint)
 		if id>=0:
