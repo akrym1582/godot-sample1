@@ -204,13 +204,19 @@ func hang(dt:float,down:Vector3,reset:bool,move:Transform3D) -> void:
 					frames[GUSSET+(index*3+band)*C+c]=anchor
 	dt_last=h
 
-func init(full := false) -> void:
+var extra_bind_start := 0
+var body_bind_count := FIT
+
+func init(full := false, skin_binds := FIT) -> void:
+	body_bind_count = skin_binds
 	if full:
 		garment=Wrap.new()
 		cuff_ring=Cuff.new()
 		shell=Shell.new()
 		make_bag()
 	var size := FIT+COUNT*2+(Wrap.COUNT+SUPPORT.size()*3*C+Cuff.N*2+4*Cuff.BANDS+Shell.EXTRA if full else 0)
+	extra_bind_start = size
+	size += body_bind_count-FIT
 	for i in size:
 		add_bone("Cloth%d"%i)
 	frames.resize(size)
@@ -265,6 +271,12 @@ func split(part: MeshInstance3D) -> ArrayMesh:
 	var p: PackedVector3Array = a[0]
 	var j: PackedInt32Array = a[10].duplicate()
 	var w: PackedFloat32Array = a[11].duplicate()
+	# Keep numerical garment/proxy IDs intact. New body bind slots are
+	# appended after the entire existing garment lattice.
+	if body_bind_count>FIT:
+		for k in j.size():
+			if j[k]>=FIT:
+				j[k] += extra_bind_start-FIT
 	var tri: PackedInt32Array = a[12]
 	var flags := PackedByteArray()
 	flags.resize(p.size())
@@ -279,7 +291,7 @@ func split(part: MeshInstance3D) -> ArrayMesh:
 		for i in p.size():
 			if p[i].y>.86: continue
 			for k in range(8*i,8*i+8):
-				if use[j[k]] and w[k]>.0: flags[i]=1
+				if use[a[10][k]] and w[k]>.0: flags[i]=1
 		var changes := true
 		while changes:
 			changes = false
@@ -408,9 +420,10 @@ var previous_pins := PackedVector3Array()
 func step(m,tube,skin: Skin,dt:float) -> void:
 	# The GLB bind table and Skeleton3D use different index orders.
 	if bind_ids.is_empty():
-		for k in FIT: bind_ids.append(m.rig.find_bone(skin.get_bind_name(k)))
-	for k in FIT:
-		frames[k]=m.rig.get_bone_global_pose(bind_ids[k])*skin.get_bind_pose(k)
+		for k in body_bind_count: bind_ids.append(m.rig.find_bone(skin.get_bind_name(k)))
+	for k in body_bind_count:
+		var proxy := k if k<FIT else extra_bind_start+k-FIT
+		frames[proxy]=m.rig.get_bone_global_pose(bind_ids[k])*skin.get_bind_pose(k)
 	var world: Transform3D = m.rig.global_transform
 	var belt := frames[0]
 	var move := world.affine_inverse()*prev
@@ -426,9 +439,9 @@ func step(m,tube,skin: Skin,dt:float) -> void:
 	var hands: Array[Transform3D]=[]
 	for side in 2:
 		var tag := "L" if side==0 else "R"
-		var fore: Transform3D = m.rig.get_bone_global_pose(m.ids["Elbow"+tag])*Transform3D(Basis.IDENTITY,-m.rest["Elbow"+tag])
-		var drape: Transform3D = m.rig.get_bone_global_pose(m.ids["Drape"+tag])*Transform3D(Basis.IDENTITY,-m.rest["Drape"+tag])
-		var palm_pose:Transform3D=m.rig.get_bone_global_pose(m.ids["Hand"+tag])
+		var fore: Transform3D = m.pose_space.get_bone_global_pose(m.ids["Elbow"+tag])*Transform3D(Basis.IDENTITY,-m.rest["Elbow"+tag])
+		var drape: Transform3D = m.pose_space.get_bone_global_pose(m.ids["Drape"+tag])*Transform3D(Basis.IDENTITY,-m.rest["Drape"+tag])
+		var palm_pose:Transform3D=m.pose_space.get_bone_global_pose(m.ids["Hand"+tag])
 		if garment:
 			palm_pose.basis=cuff_ring.mitten[side].basis
 			fore=cuff_ring.sleeve[side]

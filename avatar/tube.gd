@@ -141,7 +141,7 @@ func body(m, belt: Transform3D) -> void:
 	var base: Vector3 = m.rest.Pelvis
 	for side in ["L","R"]:
 		var hip: Vector3 = m.rest["Thigh"+side]
-		var pose: Transform3D = belt.affine_inverse()*m.rig.get_bone_global_pose(m.ids["Thigh"+side])
+		var pose: Transform3D = belt.affine_inverse()*m.pose_space.get_bone_global_pose(m.ids["Thigh"+side])
 		var left: bool = side=="L"
 		for r in range(1,H):
 			var y := rest[r*W].y
@@ -193,7 +193,7 @@ func wind(i:int,v:Vector3,h:float) -> Vector3:
 	return (face*2.25+up*1.55)*pressure
 
 func step(m,dt: float,descent:=0.) -> void:
-	var belt: Transform3D = m.rig.get_bone_global_pose(m.ids.Pelvis)
+	var belt: Transform3D = m.pose_space.get_bone_global_pose(m.ids.Pelvis)
 	var world: Transform3D = m.rig.global_transform*belt
 	var rest_hip: Vector3 = m.rest.Pelvis
 	var move := world.affine_inverse()*prev
