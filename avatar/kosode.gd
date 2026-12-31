@@ -829,7 +829,7 @@ func step(m,tube,skin: Skin,dt:float) -> void:
 			shoulders.append(m.pose_space.get_bone_global_pose(m.ids["Arm"+side]).origin)
 			bind_shoulders.append(m.rest["Arm"+side])
 		continuous.tick(frames,belt,cuff_ring.sleeve,shoulders,hands,bind_shoulders,dt,move,
-			prev.basis.inverse()*Vector3.DOWN,reset,tube.draft,
+			prev.basis.inverse()*Vector3.DOWN,reset,tube.draft if tube.extra_airflow else 0.,
 			func(point: Vector3,side: int) -> float: return skirt_clearance(tube.pos,point,side))
 	solve(tube,dt,belt,move,reset,hands)
 
