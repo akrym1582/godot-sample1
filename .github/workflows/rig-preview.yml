@@ -1,0 +1,35 @@
+name: Rig Preview
+on:
+  pull_request:
+    paths:
+      - 'preview/**'
+      - 'scripts/rig_preview.sh'
+      - '.github/workflows/rig-preview.yml'
+permissions:
+  contents: read
+concurrency:
+  group: rig-preview-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  preview:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 24
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - run: APK=true bash scripts/install-ci.sh
+      - name: Install rig conversion dependencies
+        run: |
+          python3 -m venv "$RUNNER_TEMP/rig-python"
+          "$RUNNER_TEMP/rig-python/bin/pip" install numpy==2.3.5 scipy==1.17.0
+          echo "$RUNNER_TEMP/rig-python/bin" >> "$GITHUB_PATH"
+          mkdir -p build
+      - name: Verify signed ARM64 preview
+        run: bash scripts/rig_preview.sh arm64 "$RUNNER_TEMP/RigPreview.apk"
+      - name: Exercise packaged rig on x86_64 API 35
+        env:
+          RIG_PREVIEW_REVISION: ${{ github.event.pull_request.head.sha }}
+        run: bash scripts/avd.sh

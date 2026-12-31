@@ -3,7 +3,13 @@ set -euo pipefail
 export PATH="$ANDROID_HOME/platform-tools:$PATH"
 adb version
 apk="$PWD/build/CI.apk"
-godot --headless --export-debug "Android CI" "$apk"
+pkg=org.islandlife.ci
+if [[ ${RIG_PREVIEW_REVISION:-} ]]; then
+  pkg=org.islandlife.rigpreview.ci
+  bash scripts/rig_preview.sh avd "$apk"
+else
+  godot --headless --export-debug "Android CI" "$apk"
+fi
 "$ANDROID_HOME/build-tools/36.1.0/apksigner" verify "$apk"
 test "$(unzip -Z1 "$apk" | awk -F/ '/^lib\/.*\.so$/{print $2}' | sort -u)" = x86_64
 sudo chown "$USER" /dev/kvm
@@ -38,5 +44,4 @@ adb shell settings put secure immersive_mode_confirmations confirmed
 adb install -r "$apk"
 bash scripts/touch/build.sh
 adb install "$RUNNER_TEMP/touch-test.apk"
-pkg=org.islandlife.ci
 python3 scripts/rotate.py "$pkg"

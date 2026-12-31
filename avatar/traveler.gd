@@ -31,6 +31,10 @@ func drive_body(dt: float, speed: float, vertical: float, grounded: bool, normal
 func _ready() -> void:
 	var body := load_body(false)
 	var detailed := load_body(true)
+	if body==null or detailed==null:
+		if body: body.free()
+		if detailed: detailed.free()
+		return
 	add_child(body)
 	rig = body.get_node("Skeleton3D")
 	for part in ["Silk","Locks","Skin","Blink"]:
