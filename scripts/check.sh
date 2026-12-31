@@ -13,25 +13,27 @@ run --quit-after 5
 run --script res://tests/write_notices.gd
 run --script res://tests/run_tests.gd
 run --script res://tests/smoke_test.gd
-run --fixed-fps 60 --script res://tests/movement.gd
-run --fixed-fps 60 --script res://tests/rotation.gd
-run --fixed-fps 60 --script res://tests/rig.gd
-run --fixed-fps 60 --script res://tests/secondary.gd
-run --fixed-fps 60 --script res://tests/fold_skin.gd
-run --fixed-fps 60 --script res://tests/pivots.gd
-run --fixed-fps 60 --script res://tests/posture.gd
-run --fixed-fps 60 --script res://tests/axis.gd
-run --fixed-fps 60 --script res://tests/follow_through.gd
-run --fixed-fps 60 --script res://tests/turn_drape.gd
-run --fixed-fps 60 --script res://tests/turn_drape.gd -- --shift
-run --fixed-fps 60 --script res://tests/tube.gd -- --tube
-run --fixed-fps 60 --script res://tests/kosode.gd -- --kosode
-run --fixed-fps 60 --script res://tests/wafuku.gd -- --wafuku
+# Preserve the old speed and 80-bone physics regressions alongside the default hero checks.
+run --fixed-fps 60 --script res://tests/default_humanoid.gd
+run --fixed-fps 60 --script res://tests/movement.gd -- --legacy-rig
+run --fixed-fps 60 --script res://tests/rotation.gd -- --legacy-rig
+run --fixed-fps 60 --script res://tests/rig.gd -- --legacy-rig
+run --fixed-fps 60 --script res://tests/secondary.gd -- --legacy-rig
+run --fixed-fps 60 --script res://tests/fold_skin.gd -- --legacy-rig
+run --fixed-fps 60 --script res://tests/pivots.gd -- --legacy-rig
+run --fixed-fps 60 --script res://tests/posture.gd -- --legacy-rig
+run --fixed-fps 60 --script res://tests/axis.gd -- --legacy-rig
+run --fixed-fps 60 --script res://tests/follow_through.gd -- --legacy-rig
+run --fixed-fps 60 --script res://tests/turn_drape.gd -- --legacy-rig
+run --fixed-fps 60 --script res://tests/turn_drape.gd -- --shift --legacy-rig
+run --fixed-fps 60 --script res://tests/tube.gd -- --tube --legacy-rig
+run --fixed-fps 60 --script res://tests/kosode.gd -- --kosode --legacy-rig
+run --fixed-fps 60 --script res://tests/wafuku.gd -- --wafuku --legacy-rig
 run --fixed-fps 60 --script res://tests/gear.gd -- --wafuku
-run --fixed-fps 60 --script res://tests/footwork.gd
-run --fixed-fps 60 --script res://tests/corners.gd
+run --fixed-fps 60 --script res://tests/footwork.gd -- --legacy-rig
+run --fixed-fps 60 --script res://tests/corners.gd -- --legacy-rig
 run --fixed-fps 60 --script res://tests/routes.gd
-run --fixed-fps 60 --script res://tests/stride.gd -- --wafuku
+run --fixed-fps 60 --script res://tests/stride.gd -- --wafuku --legacy-rig
 run --fixed-fps 60 --script res://tests/action_stride.gd -- --wafuku
 run --fixed-fps 60 --script res://tests/routes.gd -- --stride --wafuku
 if [[ ${1:-} == apk ]]; then
@@ -44,7 +46,12 @@ if [[ ${1:-} == apk ]]; then
     grep -q "^assets/.godot/imported/$mesh[.]glb-.*[.]scn$" build/contents.txt
   done
   if grep -Ei '^assets/(art/|avatar/(head|hand|haori)[.]tres)|[.]blend$' build/contents.txt; then exit 1; fi
-  echo "PASS fixed hero packaged without customization assets"
+  for resource in TravelFar.scn Traveler.scn Female1Walk.res; do
+    grep -Fx "assets/avatar/humanoid/$resource" build/contents.txt
+  done
+  grep -Fx assets/tools/motion/profiles/traveler.json build/contents.txt
+  if grep -Ei '\.(bvh|fbx)$|ACCADRun|KayKit' build/contents.txt; then exit 1; fi
+  echo "PASS fixed 91-bone hero and licensed walk packaged"
   unzip -p "$apk" assets/GodotNotices.txt | cmp - GodotNotices.txt
   unzip -p "$apk" assets/notices.gdc > build/notices.gdc
   test -s build/notices.gdc

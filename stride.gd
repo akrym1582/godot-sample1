@@ -14,14 +14,14 @@ func stop() -> void:
 	high_time = 0.
 	sprinting = false
 
-func steer(current: Vector2, direction: Vector2, grounded: bool, delta: float) -> Vector2:
+func steer(current: Vector2, direction: Vector2, grounded: bool, delta: float, walk_speed := WALK) -> Vector2:
 	var tilt := direction.length()
 	if tilt < EXIT:
 		stop()
 	elif not sprinting:
 		high_time = high_time + delta if tilt >= ENTER else 0.
 		sprinting = high_time >= HOLD
-	var target := direction * (sprint_speed if sprinting else WALK)
+	var target := direction * (sprint_speed if sprinting else walk_speed)
 	var rate := 42. if target.length_squared() < current.length_squared() else 25.
 	# Brake lateral momentum promptly when turning into a narrow doorway.
 	if grounded and tilt > 0. and current.normalized().dot(direction.normalized()) < .96:

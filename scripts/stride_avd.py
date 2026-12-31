@@ -1,5 +1,6 @@
 """Continue from rotate.py's landscape session using Android system input."""
 import json
+import os
 import subprocess
 import sys
 import time
@@ -32,6 +33,7 @@ def wait(after, predicate, label):
     raise RuntimeError(label + " missing " + str(frames()[-1:]))
 
 
+preview = bool(os.environ.get("RIG_PREVIEW_REVISION"))
 last = frames()[-1]
 if last["automatic"]:
     raise RuntimeError("expected legacy controls at startup")
@@ -69,8 +71,13 @@ adb("shell", "input", "tap", *stopped["mode"])
 legacy = wait(stopped["frame"], lambda s: not s["automatic"] and not s["sprint"], "Auto run off")
 adb("shell", "input", "motionevent", "DOWN", x, y-16)
 try:
-    walk = wait(legacy["frame"]+6, lambda s: s["stick"] >= 0 and 2 < s["speed"] < 2.2
-                and not s["sprint"], "sustained legacy walk")
+    if preview:
+        walk = wait(legacy["frame"]+6, lambda s: s["stick"]>=0 and 2<s["speed"]<2.2
+                    and not s["sprint"], "sustained preview walk")
+    else:
+        walk = wait(legacy["frame"]+6, lambda s: s["stick"]>=0 and 1.30<s["speed"]<1.40
+                    and s["action"]=="Female1Walk" and s["external"]>.8
+                    and not s["sprint"], "sustained default Female1Walk")
 finally:
     adb("shell", "input", "motionevent", "UP", x, y-16)
 wait(walk["frame"], lambda s: not s["moving"] and s["stick"] == -1, "legacy stopped")

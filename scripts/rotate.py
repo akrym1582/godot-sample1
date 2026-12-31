@@ -55,11 +55,13 @@ def frame(size, test=lambda s: True, label="", deadline=None):
                 x,y,w,h = state["safe"]
                 if x<-.5 or y<-.5 or x+w>size[0]+1 or y+h>size[1]+1 or w*h<.65*size[0]*size[1]:
                     raise RuntimeError(f"Invalid HUD {state}")
-                if (state["parts"] != 4 or state["bones"] != (91 if preview_revision else 80) or
+                if (state["parts"] != 4 or state["bones"] != 91 or
                         state["hair_vertices"] != (32987 if state["near"] else 7884)):
                     raise RuntimeError("Missing fixed hero geometry")
                 if preview_revision and state["revision"] != preview_revision:
                     raise RuntimeError("Wrong Rig Preview revision")
+                if not preview_revision and not state["jaw_neutral"]:
+                    raise RuntimeError("Default Jaw must remain neutral")
                 last = state["frame"]
                 print("PASS",label,state,flush=True)
                 return state
@@ -276,10 +278,11 @@ def preview_lod(s):
                        "-e","x1",second[0],"-e","y1",second[1],
                        "-e","step",step,"org.islandlife.touchtest/.TwoFingers")
         check("INSTRUMENTATION_CODE: -1" in result,"Rig Preview camera pinch")
-        s = frame(landscape,lambda v:v["near"]==near and 2.99<=v["jaw"]<=7.01
-                  and v["pins"]==0,f"Rig Preview LOD near={near}")
+        s = frame(landscape,lambda v:v["near"]==near and v["pins"]==0
+                  and ((2.99<=v["jaw"]<=7.01) if preview_revision else v["jaw_neutral"]),f"Rig Preview LOD near={near}")
         capture("rig-preview-"+("near" if near else "far"),landscape)
-    check(s["lod_crossings"]>=2,"both Rig Preview LOD crossings")
+    if preview_revision:
+        check(s["lod_crossings"]>=2,"both Rig Preview LOD crossings")
     return s
 
 
@@ -361,8 +364,7 @@ def run():
     s = orbit(s)
     s = walk_turn(s,landscape)
     capture("landscape",landscape)
-    if preview_revision:
-        s = preview_lod(s)
+    s = preview_lod(s)
     s = walk_turn(s,portrait)
     turn(portrait)
     shell("wm","fixed-to-user-rotation","default")

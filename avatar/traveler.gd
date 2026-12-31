@@ -48,8 +48,7 @@ func _ready() -> void:
 	detailed.free()
 	motion = make_motion()
 	fit_mount()
-	# Standard Android launch and AVD share the same cloth path.
-	var full := OS.has_feature("android") or OS.has_feature("avd") or "--wafuku" in OS.get_cmdline_user_args()
+	var full := full_cloth()
 	if full or "--kosode" in OS.get_cmdline_user_args():
 		coat=Kosode.new()
 		add_child(coat)
@@ -71,6 +70,9 @@ func _ready() -> void:
 	meshes[0].mesh=far_mesh[0]
 	tube.mesh.mesh=tube.skins[0]
 	if coat: coat.mesh.mesh=coat.skins[0]
+
+func full_cloth() -> bool:
+	return OS.has_feature("android") or OS.has_feature("avd") or "--wafuku" in OS.get_cmdline_user_args()
 
 func update_detail(distance: float) -> void:
 	var next := distance < (3.65 if close else 3.35)

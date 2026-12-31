@@ -9,7 +9,7 @@ func run() -> void:
 	var actor = current_scene.model
 	var rig: Skeleton3D = actor.rig
 	var hud = current_scene.controls
-	var hip := rig.find_bone("Pelvis")
+	var hip: int = actor.motion.ids.Pelvis
 	var sword := rig.find_bone("Katana")
 	var tip := Vector3(.513377,.471527,-.405937)
 	var ok := true

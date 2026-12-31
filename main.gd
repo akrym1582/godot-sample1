@@ -2,9 +2,12 @@ extends Node3D
 
 const Island = preload("res://island.gd")
 const Traveler = preload("res://avatar/traveler.gd")
+const HumanoidTraveler := preload("res://avatar/humanoid_traveler.gd")
 var island := preload("res://island.tscn").instantiate() as Island
 var player := CharacterBody3D.new()
-var model := Traveler.new()
+var legacy_rig := "--legacy-rig" in OS.get_cmdline_user_args() or OS.has_feature("rig_preview")
+var model: Traveler = Traveler.new() if legacy_rig else HumanoidTraveler.new()
+var walk_speed := 2.15 if legacy_rig else 1.35
 var arm := SpringArm3D.new()
 var controls := preload("res://controls.gd").new()
 var distance := 4.55
@@ -148,13 +151,13 @@ func _physics_process(delta: float) -> void:
 	var launch: bool
 	if controls.automatic:
 		var planar := stride.steer(Vector2(player.velocity.x,player.velocity.z),
-			Vector2(direction.x,direction.z),grounded,delta)
+			Vector2(direction.x,direction.z),grounded,delta,walk_speed)
 		player.velocity.x = planar.x
 		player.velocity.z = planar.y
 		# Consume every edge, including rejected third taps. Never queue one across landing.
 		launch = stride.jump(controls.take_jump(delta,grounded),grounded)
 	else:
-		var speed := 8.0 if controls.dash_id >= 0 else 2.15
+		var speed := 8.0 if controls.dash_id >= 0 else walk_speed
 		player.velocity.x = direction.x*speed
 		player.velocity.z = direction.z*speed
 		launch = controls.take_jump(delta,grounded)
@@ -244,6 +247,9 @@ func probe() -> void:
 		"moving":moving,"hero":model.get_instance_id(),"parts":model.meshes.size(),"world":island.get_instance_id(),
 		"hair_vertices":model.meshes[1].mesh.surface_get_array_len(0),
 		"bones":model.rig.get_bone_count(),"pose":model.motion.state,"near":model.close,
+		"action":model.motion.actions.active if model.motion.actions else "",
+		"external":model.motion.actions.external_weight if model.motion.actions else 0.,
+		"jaw_neutral":model.rig.find_bone("Jaw")<0 or model.rig.get_bone_pose_rotation(model.rig.find_bone("Jaw")).is_equal_approx(model.rig.get_bone_rest(model.rig.find_bone("Jaw")).basis.get_rotation_quaternion()),
 		"licenses":ui.get_node("Notices").visible
 	}
 	if OS.has_feature("rig_preview"):
