@@ -22,7 +22,21 @@ func _initialize() -> void:
 		var packed := PackedScene.new()
 		packed.resource_scene_unique_id = "PackedScene_"+body_name
 		var path := args[1].path_join(body_name+".scn")
-		if packed.pack(raw)!=OK or ResourceSaver.save(packed,path)!=OK:
+		if packed.pack(raw)!=OK:
+			quit(1)
+			return
+		# Godot 4.8 assigns fresh IDs while packing. This generated scene has
+		# no ID references, so ordered IDs keep both independent bakes identical.
+		var bundle: Dictionary = packed.get("_bundled")
+		if not bundle.id_paths.is_empty() or bundle.conn_count!=0:
+			quit(1)
+			return
+		var node_ids := PackedInt32Array()
+		for i in bundle.node_count:
+			node_ids.append(i+1)
+		bundle.node_ids = node_ids
+		packed.set("_bundled",bundle)
+		if ResourceSaver.save(packed,path)!=OK:
 			quit(1)
 			return
 		var restored := (ResourceLoader.load(path,"PackedScene",ResourceLoader.CACHE_MODE_IGNORE) as PackedScene).instantiate()
