@@ -117,6 +117,7 @@ var arm_pose := [Vector2.ZERO,Vector2.ZERO]
 var counter := 0.
 var shoulder_lag := 0.
 var clearance := 0.
+var landing_approach := 0.
 
 func sample_pose(cycle: float) -> Vector4:
 	var u := cycle*8.
@@ -215,7 +216,16 @@ func update(dt: float, speed: float, vertical: float, grounded: bool, normal: Ve
 	cadence = minf(cadence,lerpf(walk_max,lerpf(8./3.25,11./3.8,sprint),run))
 	var transfer := absf(bearing)*(1.-run)*amount
 
-	phase = fposmod(phase+cadence*dt*(1.-air),1.)
+	var touchdown := airborne and actions!=null and actions.clips.has(&"Female1Touchdown") and speed>.35
+	var approach := smoothstep(2.8,6.4,-vertical) if touchdown else 0.
+	phase = fposmod(phase+cadence*dt*(1.-air)*(1.-approach),1.)
+	if approach>landing_approach:
+		# Bring the foot in ahead of impact so contact does not restart
+		# the gait from an unrelated airborne phase.
+		var support_phase := .015 if lead<0. else .515
+		var blend := (approach-landing_approach)/maxf(1.-landing_approach,.001)
+		phase = fposmod(phase+wrapf(support_phase-phase,-.5,.5)*blend,1.)
+	landing_approach = approach
 	state = "Jump" if airborne else ("Land" if landing>0. else ("Idle" if amount<.04 else ("Run" if run>.5 else "Walk")))
 	var angle := TAU*phase
 	var left_pose := sample_pose(phase)
