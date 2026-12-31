@@ -277,6 +277,10 @@ def exercise_lab(s,size):
     check(s["model"]=="traveler-woven-sleeve" and s["profile"]=="traveler-woven-sleeve"
           and s["free_sleeve"],"default woven Free sleeve on launch")
     tap(s,"model_button")
+    s = lab_frame(size,s["frame"],lambda v:v["model"]=="traveler-woven-shaped"
+                  and v["profile"]=="traveler-woven-shaped" and v["clip"]=="Female1Walk" and v["free_sleeve"])
+    check(s["near"],"rounded hem retains the clip and near LOD")
+    tap(s,"model_button")
     s = lab_frame(size,s["frame"],lambda v:v["model"]=="traveler" and v["profile"]=="traveler-default")
     tap(s,"model_button")
     s = lab_frame(size,s["frame"],lambda v:v["model"]=="traveler-cloth-study"

@@ -40,8 +40,10 @@ ISLAND_TEST_BUDGET=185 run --fixed-fps 60 --script res://tests/routes.gd
 run --fixed-fps 60 --script res://tests/stride.gd -- --wafuku --legacy-rig
 run --fixed-fps 60 --script res://tests/contact_phase.gd
 run --fixed-fps 60 --script res://tests/descent_cloth.gd
+run --fixed-fps 60 --script res://tests/descent_cloth.gd -- --rounded
 run --fixed-fps 60 --script res://tests/cloth_profiles.gd
 run --fixed-fps 60 --script res://tests/sleeve_inertia.gd
+run --fixed-fps 60 --script res://tests/sleeve_fabric.gd -- 60 near 8 build/rounded-fabric.jsonl
 run --fixed-fps 60 --script res://tests/action_stride.gd -- --wafuku
 ISLAND_TEST_BUDGET=185 run --fixed-fps 60 --script res://tests/routes.gd -- --stride --wafuku
 if [[ ${1:-} == apk ]]; then
@@ -61,7 +63,7 @@ if [[ ${1:-} == apk ]]; then
   grep -Fx assets/motion_lab/catalog.json build/contents.txt
   grep -Fx assets/motion_lab/ExternalMotions.res build/contents.txt
   grep -Fx assets/motion_lab/models.json build/contents.txt
-  for profile in contract traveler-default traveler-soft-study traveler-sleeve-study traveler-inertial-study traveler-woven-sleeve; do
+  for profile in contract traveler-default traveler-soft-study traveler-sleeve-study traveler-inertial-study traveler-woven-sleeve traveler-woven-shaped; do
     grep -Fx "assets/avatar/cloth/$profile.json" build/contents.txt
   done
   if grep -Ei '\.(bvh|fbx)$|ACCADRun|KayKit' build/contents.txt; then exit 1; fi

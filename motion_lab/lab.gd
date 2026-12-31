@@ -318,6 +318,8 @@ func update_model_labels() -> void:
 			game.text = "Game test · Free sleeve"
 		if stage.actor.cloth_profile.woven_sleeve or not stage.actor.registration.capabilities.game_test:
 			game.text = "Game test · Woven"
+		if stage.actor.coat.shaped_sleeve:
+			game.text = "Game test · Rounded"
 
 func next_model() -> void:
 	var next_index := (model_index+1)%models.size()

@@ -57,7 +57,7 @@ static func error_for(data: Variant) -> String:
 		var drape: Variant = model.get("underarm_drape",false)
 		var hanging: Variant = model.get("hanging_sleeve",false)
 		var cloth_path: Variant = model.get("cloth_profile")
-		var woven: bool = cloth_path==Profiles.WOVEN_PATH
+		var woven: bool = cloth_path in [Profiles.WOVEN_PATH,Profiles.SHAPED_PATH]
 		if not drape is bool or not hanging is bool or ((drape or hanging) and not woven and cloth_path!="res://avatar/cloth/traveler-inertial-study.json"):
 			return id+": sleeve studies require an inertial cloth profile"
 		var free_sleeve: Variant = model.get("free_sleeve",false)

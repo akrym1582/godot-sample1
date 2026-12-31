@@ -139,6 +139,11 @@ func run() -> void:
 
 	click(lab.model_button)
 	await frames(6)
+	check(lab.stage.actor.registration.id=="traveler-woven-shaped" and lab.stage.actor.coat.shaped_sleeve
+		and lab.selected.id=="UALWalk" and "Rounded" in lab.game.text,
+		"one tap selects the rounded hem without changing the motion")
+	click(lab.model_button)
+	await frames(6)
 	check(lab.stage.actor.registration.id=="traveler" and lab.stage.actor.cloth_profile.id=="traveler-default",
 		"the original Traveler remains selectable")
 	click(lab.model_button)
@@ -253,7 +258,7 @@ func run() -> void:
 	await scene_changed
 	lab = current_scene.lab
 	await wait_layout()
-	for i in 4:
+	for i in 5:
 		click(lab.model_button)
 		await frames(5)
 	click(lab.game)
@@ -266,7 +271,7 @@ func run() -> void:
 	await scene_changed
 	lab = current_scene.lab
 	await wait_layout()
-	for i in 5:
+	for i in 6:
 		click(lab.model_button)
 		await frames(5)
 	click(lab.game)
@@ -279,7 +284,7 @@ func run() -> void:
 	await scene_changed
 	lab = current_scene.lab
 	await wait_layout()
-	for i in 6:
+	for i in 7:
 		click(lab.model_button)
 		await frames(5)
 	click(lab.game)
@@ -292,7 +297,7 @@ func run() -> void:
 	await scene_changed
 	lab = current_scene.lab
 	await wait_layout()
-	for i in 7:
+	for i in 8:
 		click(lab.model_button)
 		await frames(5)
 	click(lab.game)
@@ -309,10 +314,25 @@ func run() -> void:
 	await wait_layout()
 	click(lab.model_button)
 	await frames(6)
+	click(lab.model_button)
+	await frames(6)
 	click(lab.game)
 	await scene_changed
 	await frames(14)
 	island = current_scene
 	check(island.model.registration.id=="traveler" and not island.model.coat.free_sleeve,
 		"the explicit original Traveler selection is retained into the island")
+	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
+	await scene_changed
+	lab = current_scene.lab
+	await wait_layout()
+	click(lab.model_button)
+	await frames(6)
+	click(lab.game)
+	await scene_changed
+	await frames(14)
+	island = current_scene
+	check(island.model.registration.id=="traveler-woven-shaped" and island.model.coat.shaped_sleeve
+		and island.model.rig.get_bone_count()==91 and island.player.is_on_floor(),
+		"Game test carries the rounded hem into the same 91-bone island")
 	quit(int(failed))

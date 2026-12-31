@@ -97,7 +97,7 @@ def profile(collection):
             "regions": {key: region(objects[key], spec) for key,spec in CONTRACT["regions"].items()}}
     if "sleeve_solver" in collection:
         mode = collection["sleeve_solver"]
-        if mode not in ("fitted", "inertial", "woven"):
+        if mode not in ("fitted", "inertial", "woven", "woven-shaped"):
             raise ValueError(f"{name}: unsupported sleeve solver")
         data["sleeve_solver"] = mode
     return data
