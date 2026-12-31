@@ -44,7 +44,7 @@ func run() -> void:
 		if (i>=33 and i<50) or (i>=166 and i<193) or (i>=405 and i<480):
 			view = Vector3.LEFT
 		if i>=480:
-			view = Vector3.FORWARD
+			view = Vector3(0.58,0.,-0.82)
 		var far := (i>=166 and i<246) or i>=480
 		actor.update_detail(4.8 if far else 2.6)
 		eye.position = aim+view*(3.0 if far else 2.3)+Vector3.UP*.125

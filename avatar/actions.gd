@@ -8,6 +8,10 @@ var rotations := {}
 var offset := Vector3.ZERO
 var active := ""
 var rest_height: Vector3
+var previous_vertical := 0.
+var in_air := false
+var impulse_from := {}
+var impulse_offset := Vector3.ZERO
 
 func _init(pelvis: Vector3) -> void:
 	rest_height = pelvis
@@ -55,6 +59,23 @@ func mix_clip(name: String, fraction: float, weight: float, mirror := false) -> 
 			rotations[target] = previous.slerp(q, weight)
 
 func sample(m, vertical: float) -> void:
+	# An extra jump can start from any point in flight. Preserve the
+	# previous sample and blend into Rise without a second ground crouch.
+	if not m.airborne:
+		impulse_from.clear()
+	elif in_air and vertical>6.5 and vertical>previous_vertical:
+		impulse_from = rotations.duplicate()
+		impulse_offset = offset
+	in_air = m.airborne
+	previous_vertical = vertical
+	var mirror: bool = m.lead < 0.
+	if not impulse_from.is_empty():
+		rotations.assign(impulse_from)
+		offset = impulse_offset
+		mix_clip("Rise", 1.-vertical/7., smoothstep(0., .15, (7.-vertical)/19.), mirror)
+		if vertical<=0.:
+			impulse_from.clear()
+		return
 	# Ground phases always use the same physical step distance as the IK.
 	mix_clip("Resting", fposmod(m.clock / clips.Resting.length, 1.), 1.)
 	var dash := smoothstep(.4, 1., m.run)
@@ -62,7 +83,6 @@ func sample(m, vertical: float) -> void:
 	mix_clip("Walk", m.phase, m.amount)
 	mix_clip("Run", m.phase, jog*m.amount)
 	mix_clip("Dash", m.phase, dash*m.amount)
-	var mirror: bool = m.lead < 0.
 	if m.airborne:
 		var elapsed := (7. - vertical) / 19.
 		var weight := smoothstep(-.025, .085, elapsed)

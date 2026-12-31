@@ -70,6 +70,7 @@ const ActionSet = preload("res://avatar/actions.gd")
 var actions: ActionSet
 var reach_depth := 0.
 var arm_drive := 0.
+var sprint := 0.
 
 func _init(skeleton: Skeleton3D) -> void:
 	rig = skeleton
@@ -193,11 +194,14 @@ func update(dt: float, speed: float, vertical: float, grounded: bool, normal: Ve
 	# At part stick, offset some of the shortening from amount so the beat slows too.
 	# The same distance drives the ankle target and phase progression.
 	var stroll := 1.-smoothstep(.35,1.6,speed)
-	var stride := lerpf(1.30+.42*stroll,3.25,run)
+	# Share the extra 3 m/s of Auto run between stride length and cadence.
+	# Scale stance inversely so the loaded boot stays within reach.
+	sprint = clampf((speed-8.01)/2.99,0.,1.) if actions else 0.
+	var stride := lerpf(1.30+.42*stroll,3.25+.55*sprint,run)
 	# Bound cadence as stride length catches up with a dash. Advancing
 	# a walk-length step at 8 m/s swept a boot 26 cm in a single tick.
 	var cadence := speed/(stride*maxf(amount,.15))
-	cadence = minf(cadence,lerpf(2.15/1.30,8./3.25,run))
+	cadence = minf(cadence,lerpf(2.15/1.30,lerpf(8./3.25,11./3.8,sprint),run))
 	var transfer := absf(bearing)*(1.-run)*amount
 
 	phase = fposmod(phase+cadence*dt*(1.-air),1.)
@@ -362,7 +366,7 @@ func step_target(side: String, cycle: float, stride: float, floor_rot: Quaternio
 	var side_sign := 1. if side=="L" else -1.
 	# Ground speed changes immediately. Shorten stance before the upper
 	# body finishes blending so the planted leg stays within reach.
-	var stance := lerpf(.53,.176,minf(1.,run*2.55))
+	var stance := lerpf(.53,.176*3.25/(3.25+.55*sprint),minf(1.,run*2.55))
 	var t := clampf((cycle-stance)/(1.-stance),0.,1.)
 	var up := sin(PI*t)
 	up *= (1.+.12*run*(1.-up))*(1.-smoothstep(.977,1.,t))
@@ -441,7 +445,7 @@ func plant_foot(side: String, side_sign: float, target: Vector3, stance: bool, t
 	# Recover the previous contact in this frame, including actual
 	# translation and yaw. Release progressively as the leg lifts.
 	var plant: Plant = plants[side]
-	if not airborne and previous_speed>.02 and relative.origin.length_squared()<.09:
+	if not airborne and previous_speed>.02 and relative.origin.length_squared()<(.16 if sprint>.6 else .09):
 		# Let the sole complete its roll across the stance boundary.
 		if stance or (plant.held and t<.018 and run<.05 and pivot_load>.15):
 			if plant.held:

@@ -54,3 +54,17 @@ godot --fixed-fps 60 --resolution 640x360 --script tests/action_views.gd -- --wa
 | [Female1_bvh.zip](https://accad.osu.edu/sites/accad.osu.edu/files/Female1_bvh.zip) | 84543297a24fe9900449675837b5b7758c5208d0f56b699d10a3eb362a46530a |
 | Female1_B03_Walk1.bvh | 10acc687217a734ed2cb06e4f8d8e842a86a0f5f6946c03db7a93f07eba5edd3 |
 | Female1_C03_Run.bvh | 5d7cc9d93b44eccd6082f53a487b977d82c8fa8e3018a145d10480f3cad012c0 |
+
+## Auto Run と二段ジャンプ
+
+Auto Run がオフの間は従来の歩行と Dash を使う。オンで 8 m/s を超えた分を、最大 11 m/s まで歩幅とピッチに分配した。11 m/s では一周期 3.80 m、毎秒 2.895 周期。ブーツの接地中に進む距離を維持するため、支持時間の割合を短くした。ゲームの速度、ジャンプ初速、タッチ判定は変更していない。
+
+二段目は直前の空中姿勢を起点に 150 ms かけて Rise へ移る。地上で膝を沈める Launch は繰り返さない。自動走行に入る操作から二段目の着地、反転、停止までを次の検査で繰り返せる。
+
+```sh
+godot --headless --fixed-fps 60 --script tests/action_stride.gd -- --wafuku
+godot --fixed-fps 60 --resolution 640x360 --script tests/action_stride.gd -- --wafuku --eco --classic-motion
+godot --fixed-fps 60 --resolution 640x360 --script tests/action_stride.gd -- --wafuku --eco
+```
+
+ヘッドレス検査は 30/60/90 Hz で、描画時は 60 Hz で動く。画像は `user://sprint-old/` と `user://sprint-new/` に保存する。SPRINT の列は物理 Hz、最大速度、毎秒周期、最低靴底高、継続接地した頂点の標本数と移動 p95、上向きの加速回数、二段目直後の手首変位と続く約 0.17 秒の最大変位。距離は m で、手首はリグのローカル座標、足裏はワールド座標を使う。接地 p95 は足裏の同じ頂点が前後のフレームで地面から 4 mm 以内にあるときだけ集計するため、遊脚、急旋回や離地時の滑りは含まない。
