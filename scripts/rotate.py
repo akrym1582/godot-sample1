@@ -347,7 +347,6 @@ def run():
         s = pause_turn(s,portrait)
         s = walk_turn(s,landscape)
         check(shell("pidof",pkg)==pid, "touch and rotation after HOME "+str(cycle+1))
-    s = rapid_returns(s)
     print([r for r in adb("logcat","-d","--pid="+pid,"-v","raw").decode().splitlines()
            if "IslandLife profile" in r])
     shell("am","force-stop",pkg)
@@ -392,11 +391,31 @@ def run():
     capture("auto-portrait-stats",portrait)
     s = walk_turn(s,landscape)
     check(s["automatic"] and s["stats"],"Auto run and Stats retained in landscape")
-    s = rapid_returns(s)
     tap(s,"meter")
     s = frame(landscape,lambda v:not v["stats"],"Auto run Stats off")
     tap(s,"mode")
     frame(landscape,lambda v:not v["automatic"],"restore default before locomotion checks")
+    subprocess.run([sys.executable,"scripts/stride_avd.py",pkg],check=True)
+    s = frame(landscape,idle,"before rapid HOME trials")
+
+    # Preserve rapid failures and test the other mode in an independent app
+    # session if the engine cannot resume. Never relaunch within a trial.
+    failures = []
+    for automatic in (False, True):
+        if s is None:
+            shell("am","force-stop",pkg)
+            s = cold(landscape)
+        if s["automatic"] != automatic:
+            tap(s,"mode")
+            s = frame(landscape,lambda v:v["automatic"]==automatic,"select mode for rapid HOME")
+        try:
+            s = rapid_returns(s)
+        except RuntimeError as exc:
+            print("FAIL rapid HOME Auto run",automatic,str(exc),flush=True)
+            failures.append(f"Auto run {automatic}: {exc}")
+            s = None
+    if failures:
+        raise RuntimeError(", ".join(failures))
 
 
 try:

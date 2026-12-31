@@ -44,4 +44,3 @@ bash scripts/touch/build.sh
 adb install "$RUNNER_TEMP/touch-test.apk"
 pkg=org.islandlife.ci
 python3 scripts/rotate.py "$pkg"
-python3 scripts/stride_avd.py "$pkg"
