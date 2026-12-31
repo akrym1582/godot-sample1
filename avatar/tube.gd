@@ -10,7 +10,8 @@ var normals := PackedVector3Array()
 var edges := PackedVector4Array()
 var faces := PackedVector4Array()
 var prev := Transform3D.IDENTITY
-const Pattern = preload("res://avatar/wrap_pattern.gd")
+const Profiles = preload("res://avatar/cloth/profile.gd")
+var material: Dictionary
 var support := PackedFloat32Array()
 var return_load := 0.
 var prev_step := 0.
@@ -28,25 +29,17 @@ func link(i: int,j: int,k: float) -> void:
 
 # Metres in the exporter's rest frame. One ring across both legs.
 # The only prescribed nodes are [0,W). The last column wraps to zero.
-func init() -> void:
-	for r in H:
-		var v := float(r)/(H-1)
-		for c in W:
-			var a := TAU*c/W
-			var p := Vector3(-.013+(.169+.048*v)*sin(a),1.006-.30*v,-.004+.014*v+(.122+.028*v)*cos(a))
-			var edit:Vector4=Pattern.RING.get(rest.size(),Vector4.ZERO)
-			p+=Vector3(edit.x,edit.y,edit.z)
-			support.append(edit.w)
-			rest.append(p)
-			normals.append(Vector3(sin(a)*.71,0.,cos(a)).normalized())
-			add_bone("Ring%d"%(r*W+c))
-	for i in range(W,N):
-		link(i,i-W,.92)
-		link(i,around(i,1),.48)
-		link(i,around(i-W,1),.23)
-		link(i,around(i-W,-1),.23)
-		if i>=W*2: link(i,i-W*2,.27)
-		link(i,around(i,2),.21)
+func init(profile: Profiles = null) -> void:
+	var region: Dictionary = (profile if profile else Profiles.standard()).regions.hakama_ring
+	rest = region.rest
+	support = region.support
+	material = region.material
+	for i in N:
+		var a := TAU*(i%W)/W
+		normals.append(Vector3(sin(a)*.71,0.,cos(a)).normalized())
+		add_bone("Ring%d"%i)
+	for edge: Vector3 in region.links:
+		link(int(edge.x),int(edge.y),edge.z)
 	faces.resize(N)
 	other.resize(N)
 	cloth_frames.resize(N)
@@ -139,6 +132,8 @@ func split(part: MeshInstance3D) -> ArrayMesh:
 # cannot attract the fabric. These are collision margins, not leg weights.
 func body(m, belt: Transform3D) -> void:
 	var base: Vector3 = m.rest.Pelvis
+	var thigh_radius: float = material.thigh_radius_m
+	var inner_radius: float = material.inner_thigh_radius_m
 	for side in ["L","R"]:
 		var hip: Vector3 = m.rest["Thigh"+side]
 		var pose: Transform3D = belt.affine_inverse()*m.pose_space.get_bone_global_pose(m.ids["Thigh"+side])
@@ -155,10 +150,10 @@ func body(m, belt: Transform3D) -> void:
 				var dist := normals[i].dot(center-origin)
 				var push := smoothstep(.0,.038,dist)
 				var depth := absf(normals[i].z)
-				var radius := .086+.009*depth+push*(.005+.022*depth)
+				var radius := thigh_radius+.009*depth+push*(.005+.022*depth)
 				if dist<0.: normal=normals[i]
 				if absf(normals[i].x)>.4 and normals[i].x*(1. if left else -1.)<0.:
-					radius = .06
+					radius = inner_radius
 				if normals[i].z>.45 and (1. if left else -1.)*normals[i].x>=-.07:
 					var lift := smoothstep(.26,1.13,atan2(-pose.basis.y.z,pose.basis.y.y))
 					var area := smoothstep(.64,.89,normals[i].z)
@@ -206,6 +201,10 @@ func step(m,dt: float,descent:=0.) -> void:
 	var world: Transform3D = m.rig.global_transform*belt
 	var rest_hip: Vector3 = m.rest.Pelvis
 	var move := world.affine_inverse()*prev
+	var mass_inverse: float = 1./material.mass_ratio
+	var wind_gain: float = material.wind_gain*mass_inverse
+	var inertia_gain: float = material.inertia_gain
+	var damping: float = material.damping_per_s
 	if pos.is_empty() or dt<=0. or dt>.09 or move.origin.length()>.44:
 		pos=rest.duplicate()
 		last=rest.duplicate()
@@ -217,7 +216,7 @@ func step(m,dt: float,descent:=0.) -> void:
 	elif prev_step>0.:
 		for i in range(W,N):
 			var rel := pos[i]-rest_hip
-			var inertia := ((move.basis*rel-rel)*.13+move.origin*.08).limit_length(.024)
+			var inertia := (((move.basis*rel-rel)*.13+move.origin*.08)*inertia_gain).limit_length(.024)
 			pos[i]+=inertia
 			last[i]+=inertia
 	prev=world
@@ -242,9 +241,9 @@ func step(m,dt: float,descent:=0.) -> void:
 		for i in range(W,N):
 			var v := (pos[i]-last[i])*(h/maxf(h*.25,prev_step))
 			last[i]=pos[i]
-			var force := gravity+(rest[i]-pos[i])*(470.+support[i]*1400.)
-			if draft>0. and i>=W*3: force+=wind(i,v,h)
-			pos[i]+=v.limit_length(4.*h)*exp(-11.*h)+force*h*h
+			var force := gravity+(rest[i]-pos[i])*((470.+support[i]*1400.)*mass_inverse)
+			if draft>0. and i>=W*3: force+=wind(i,v,h)*wind_gain
+			pos[i]+=v.limit_length(4.*h)*exp(-damping*h)+force*h*h
 		for repeat in 2:
 			for e in edges:
 				var i := int(e.x)

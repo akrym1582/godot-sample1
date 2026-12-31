@@ -1,0 +1,103 @@
+extends RefCounted
+
+const MANIFEST := "res://motion_lab/models.json"
+const PARTS := ["Silk","Locks","Skin","Blink"]
+
+static var registry := {}
+
+static func read() -> Dictionary:
+	if not registry.is_empty():
+		return registry
+	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(MANIFEST))
+	var problem := error_for(data)
+	if not problem.is_empty():
+		push_error("Motion Lab model registry: "+problem)
+		return {}
+	registry = data
+	return registry
+
+static func default_model() -> Dictionary:
+	var catalog := read()
+	if not catalog.is_empty():
+		for model: Dictionary in catalog.models:
+			if model.id==catalog.default:
+				return model
+	return {}
+
+static func error_for(data: Variant) -> String:
+	if not data is Dictionary or data.get("schema")!=1:
+		return "unsupported schema"
+	var canonical: Variant = data.get("standard_bones")
+	var extras: Variant = data.get("auxiliary_bones")
+	if not canonical is Array or canonical.size()!=56 or not extras is Array or extras.size()!=35:
+		return "invalid 56+35 rig contract"
+	var ids := {}
+	var default_id: Variant = data.get("default")
+	var models: Variant = data.get("models")
+	if not models is Array or models.is_empty() or not data.get("lod_layout") is Dictionary:
+		return "no compatible models registered"
+	for key in ["near","far"]:
+		var layout: Variant = data.lod_layout.get(key)
+		if not layout is Dictionary or not layout.get("silk_vertices") is float or not layout.get("indices_sha256") is String:
+			return "missing LOD layout"
+	for model: Variant in models:
+		if not model is Dictionary:
+			return "invalid entry"
+		var id: Variant = model.get("id")
+		if not id is String or id.is_empty() or ids.has(id) or not model.get("label") is String:
+			return "missing, invalid or duplicate model ID"
+		var capabilities: Variant = model.get("capabilities")
+		if not capabilities is Dictionary or capabilities.get("motion_lab")!=true or capabilities.get("cloth")!=true:
+			return id+": unsupported capabilities"
+		if model.get("rig")!="traveler_bind_v1" or model.get("collision_binding")!="traveler_cloth_v1":
+			return id+": unsupported rig or collision mapping"
+		for key in ["near","far","cloth_profile"]:
+			var path: Variant = model.get(key)
+			var prefix := "res://avatar/cloth/" if key=="cloth_profile" else "res://avatar/humanoid/"
+			if not path is String or path.get_base_dir()+"/"!=prefix or path.get_extension()!=("json" if key=="cloth_profile" else "scn"):
+				return id+": invalid packaged resource "+key
+		ids[id]=capabilities.get("game_test")==true
+	if not ids.get(default_id,false):
+		return "default registration needs Game test capability"
+	return ""
+
+static func body_error(body: Node3D, near: bool, entry: Dictionary) -> String:
+	var catalog := read()
+	var skeleton := body.get_node_or_null("Skeleton3D") as Skeleton3D
+	if not skeleton or skeleton.get_bone_count()!=91:
+		return "expected the 91-bone character skeleton"
+	var hierarchy := PackedStringArray()
+	for i in skeleton.get_bone_count():
+		hierarchy.append("%s:%d"%[skeleton.get_bone_name(i),skeleton.get_bone_parent(i)])
+	if ";".join(hierarchy).sha256_text()!=catalog.hierarchy_sha256:
+		return "bone hierarchy does not match the animation and cloth adapter"
+	for bone: String in catalog.standard_bones+catalog.auxiliary_bones:
+		if skeleton.find_bone(bone)<0:
+			return "unmapped skeleton bone "+bone
+	for bone: String in entry.get("required_colliders",[]):
+		if skeleton.find_bone(bone)<0:
+			return "missing collider "+bone
+	for name: String in PARTS:
+		var piece := skeleton.get_node_or_null(name) as MeshInstance3D
+		if not piece or not piece.skin or not piece.mesh or piece.mesh.get_surface_count()!=1:
+			return "missing skinned part "+name
+		for i in piece.skin.get_bind_count():
+			if skeleton.find_bone(piece.skin.get_bind_name(i))<0:
+				return "unknown skin binding in "+name
+	var fabric := skeleton.get_node("Silk") as MeshInstance3D
+	var layout: Dictionary = catalog.lod_layout["near" if near else "far"]
+	var indices: PackedInt32Array = fabric.mesh.surface_get_arrays(0)[Mesh.ARRAY_INDEX]
+	if fabric.mesh.surface_get_array_len(0)!=int(layout.silk_vertices) or indices.to_byte_array().hex_encode().sha256_text()!=layout.indices_sha256:
+		return "cloth mesh topology does not match the registered LOD"
+	return ""
+
+static func lod_bind_error(far: Node3D, near: Node3D) -> String:
+	for part: String in PARTS:
+		var a: Skin = far.get_node("Skeleton3D/"+part).skin
+		var b: Skin = near.get_node("Skeleton3D/"+part).skin
+		if a.get_bind_count()!=b.get_bind_count():
+			return "different skin bind counts for "+part
+		for i in a.get_bind_count():
+			if a.get_bind_name(i)!=b.get_bind_name(i) or not a.get_bind_pose(i).is_equal_approx(b.get_bind_pose(i)):
+				return "LOD bind order or transform mismatch for "+part
+	return ""

@@ -18,17 +18,15 @@ var previous:=0.
 var collisions:=0
 var load_ratio:=PackedFloat32Array([0.,0.])
 
-func _init():
-	for side in 2:
-		var sign_x:=1. if side==0 else -1.
-		for c in W:
-			var u:=c/8.
-			var line:Vector3=SHOULDER[side].lerp(Cuff.ELBOW[side],2.*u) if c<=4 else Cuff.ELBOW[side].lerp(Cuff.WRIST[side],2.*u-1.)
-			for r in H:
-				var t:=absi(r-MID)
-				var wide:float=[0.,.055,.082,.087,.073][t]
-				var h:float=[.074,.053,-.004,-.082,-.170][t]
-				rest.append(line+Vector3(sign_x*h,0.,signi(r-MID)*wide))
+const Profiles = preload("res://avatar/cloth/profile.gd")
+var material: Dictionary
+var stretch: float
+
+func _init(profile: Profiles = null) -> void:
+	var proxy: Dictionary = (profile if profile else Profiles.standard()).regions.sleeve_shoulders
+	rest = proxy.rest
+	material = proxy.material
+	stretch = material.stretch_gain/material.mass_ratio
 	x=rest.duplicate()
 	old=x.duplicate()
 	guide=x.duplicate()
@@ -37,7 +35,7 @@ func link(i:int,j:int,d:float,stiff:float):
 	var v:=x[j]-x[i]
 	var n:=v.length()
 	if n<.00001: return
-	var corr:=v*((n-d)/n*stiff*(.26 if n<d else 1.))
+	var corr:=v*((n-d)/n*minf(1.,stiff*stretch)*(.26 if n<d else 1.))
 	if i%COUNT<H: x[j]-=corr
 	else:
 		x[i]+=corr*.5
@@ -46,6 +44,8 @@ func link(i:int,j:int,d:float,stiff:float):
 func step(frames:Array[Transform3D],dt:float,reset:bool,move:Transform3D,down:Vector3):
 	var steps:=clampi(ceili(dt*90.),1,9)
 	var h:=clampf(dt/steps,.001,.012)
+	var damping := exp(-float(material.damping_per_s)*h)
+	var arm_radius: float = material.arm_radius_m
 	collisions=0
 	for side in 2:
 		var root:=side*COUNT
@@ -73,7 +73,7 @@ func step(frames:Array[Transform3D],dt:float,reset:bool,move:Transform3D,down:Ve
 			for i in range(root+H,root+COUNT):
 				var v:=(x[i]-old[i])*(h/maxf(.001,previous if sub==0 else h))
 				old[i]=x[i]
-				x[i]+=v.limit_length(.037)*exp(-14.*h)+down*(9.81*h*h)
+				x[i]+=v.limit_length(.037)*damping+down*(9.81*h*h)
 			for rep in 3:
 				for c in range(1,W):
 					for r in H:
@@ -95,7 +95,7 @@ func step(frames:Array[Transform3D],dt:float,reset:bool,move:Transform3D,down:Ve
 					var t:=Geometry3D.get_closest_point_to_segment(x[i],b,end)
 					if t.distance_squared_to(x[i])<q.distance_squared_to(x[i]): q=t
 					var n:=x[i]-q
-					var radius:=.046+.020*smoothstep(.10,.45,q.distance_to(end))
+					var radius:=arm_radius+.020*smoothstep(.10,.45,q.distance_to(end))
 					if n.length_squared()<radius*radius:
 						x[i]=q+n.normalized()*radius
 						old[i]=old[i].lerp(x[i],.18)

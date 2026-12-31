@@ -4,6 +4,7 @@ const Hero := preload("res://avatar/humanoid_traveler.gd")
 const ANGLES := [.48,0.,PI*.5,PI]
 var actor: Hero
 var camera: Camera3D
+var space := Node3D.new()
 var clip: Animation
 var clock := 0.
 var playing := true
@@ -23,7 +24,6 @@ func _ready() -> void:
 	target.handle_input_locally = false
 	target.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	add_child(target)
-	var space := Node3D.new()
 	target.add_child(space)
 
 	var world := WorldEnvironment.new()
@@ -50,13 +50,24 @@ func _ready() -> void:
 	floor_mesh.position.y = -.018
 	space.add_child(floor_mesh)
 
-	actor = Hero.new()
-	space.add_child(actor)
 	camera = Camera3D.new()
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 	camera.size = 2.35
 	space.add_child(camera)
 	camera.make_current()
+	load_model({})
+
+func load_model(registration: Dictionary) -> void:
+	var next := Hero.new()
+	next.registration = registration
+	space.add_child(next)
+	if not next.rig:
+		next.queue_free()
+		return
+	if actor:
+		space.remove_child(actor)
+		actor.queue_free()
+	actor = next
 	update_view()
 
 func update_view() -> void:

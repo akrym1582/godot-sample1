@@ -2,6 +2,7 @@ extends Control
 
 signal game_requested
 
+const Registry := preload("res://motion_lab/model_registry.gd")
 const Stage := preload("res://motion_lab/stage.gd")
 const SafeFrame := preload("res://safe_frame.gd")
 const CATEGORIES := ["All motions","Walk","Run / Dash","Jump / Land","Combat","Daily / Emote"]
@@ -13,6 +14,10 @@ var stage := Stage.new()
 var safe := SafeFrame.new()
 var body := BoxContainer.new()
 var options := VBoxContainer.new()
+var model_button := Button.new()
+var profile_caption := Label.new()
+var model_index := 0
+var models: Array
 var category := OptionButton.new()
 var picker := OptionButton.new()
 var speeds := OptionButton.new()
@@ -37,7 +42,18 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	catalog = JSON.parse_string(FileAccess.get_file_as_string(CATALOG))
 	library = load("res://motion_lab/ExternalMotions.res")
+	var config := Registry.read()
+	if config.is_empty():
+		get_tree().quit(1)
+		return
+	models = config.models
 	create_layout()
+	if not stage.actor:
+		return
+	for i in models.size():
+		if models[i].id==stage.actor.registration.id:
+			model_index = i
+	update_model_labels()
 	apply_category(0)
 	if OS.has_feature("avd"):
 		RenderingServer.frame_post_draw.connect(probe)
@@ -81,7 +97,12 @@ func create_layout() -> void:
 	options.add_theme_constant_override("separation",6)
 	panel.add_child(options)
 
-	prepare_button(options,category,"",0)
+	var model_row := make_row()
+	prepare_button(model_row,model_button,"",105)
+	model_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	model_button.pressed.connect(next_model)
+	prepare_button(model_row,category,"",120)
+	category.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	for name: String in CATEGORIES:
 		category.add_item(name)
 	category.item_selected.connect(apply_category)
@@ -138,6 +159,9 @@ func create_layout() -> void:
 	caption.add_theme_font_size_override("font_size",14)
 	caption.modulate = Color("c4d5d1")
 	options.add_child(caption)
+	profile_caption.add_theme_font_size_override("font_size",14)
+	profile_caption.modulate = Color("f6e7bc")
+	options.add_child(profile_caption)
 
 	safe.reframed.connect(layout)
 	layout()
@@ -170,6 +194,26 @@ func layout() -> void:
 	options.custom_minimum_size.x = 0. if body.vertical else 335.
 	stage.custom_minimum_size = Vector2(260,250 if body.vertical else 220)
 	picker.get_popup().max_size = Vector2i(0,mini(get_window().size.y-70,390))
+
+func update_model_labels() -> void:
+	model_button.text = stage.actor.registration.label
+	model_button.disabled = models.size()<2
+	profile_caption.text = "Cloth: "+stage.actor.cloth_profile.label
+
+func next_model() -> void:
+	var next_index := (model_index+1)%models.size()
+	var phase := stage.clock/stage.clip.length
+	var running := stage.playing
+	var repeat := stage.looping
+	stage.load_model(models[next_index])
+	if stage.actor.registration.id!=models[next_index].id:
+		return
+	model_index = next_index
+	apply(selected if reference.is_empty() else reference,phase)
+	stage.playing = running
+	stage.looping = repeat
+	loop.text = "Loop" if repeat else "Once"
+	update_model_labels()
 
 func apply_category(index: int) -> void:
 	visible_clips.clear()
@@ -271,6 +315,7 @@ func probe() -> void:
 	print("Motion Lab frame ",JSON.stringify({"frame":frame,"size":[get_window().size.x,get_window().size.y],
 		"clip":current,"time":stage.clock,"playing":stage.playing,"loop":stage.looping,"angle":stage.angle,
 		"near":stage.actor.close,"bones":stage.actor.rig.get_bone_count(),"game":point(game),
+		"model":stage.actor.registration.id,"profile":stage.actor.cloth_profile.id,"model_button":point(model_button),
 		"next":point(next),"play":point(play),"loop_button":point(loop),"lod":point(lod),
 		"compare":point(compare),"camera":point(camera_angles)}))
 

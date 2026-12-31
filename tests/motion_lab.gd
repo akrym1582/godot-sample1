@@ -91,6 +91,21 @@ func run() -> void:
 		check(area.encloses(lab.game.get_global_rect()) and area.encloses(lab.compare.get_global_rect())
 			and area.encloses(stage) and stage.size.y>200.,"portrait and landscape controls fit")
 
+	click(lab.model_button)
+	await frames(6)
+	check(lab.stage.actor.registration.id=="traveler-cloth-study" and lab.stage.actor.cloth_profile.id=="traveler-soft-study"
+		and lab.selected.id=="UALWalk" and lab.stage.actor.rig.get_bone_count()==91
+		and "Soft / wind study" in lab.profile_caption.text,"model selector loads same rig with the Blender study profile")
+	click(lab.model_button)
+	await frames(6)
+	check(lab.stage.actor.registration.id=="traveler-sleeve-study" and lab.stage.actor.cloth_profile.id=="traveler-sleeve-study"
+		and lab.selected.id=="UALWalk" and lab.stage.actor.rig.get_bone_count()==91
+		and "Sleeve inertia study" in lab.profile_caption.text,"sleeve study is selectable without changing the active clip")
+	click(lab.model_button)
+	await frames(6)
+	check(lab.stage.actor.registration.id=="traveler" and lab.stage.actor.cloth_profile.id=="traveler-default",
+		"model selector restores baseline")
+
 	var actor = lab.stage.actor
 	var lead: int = actor.rig.find_bone("LeftUpperLeg")
 	var length: float = actor.rig.get_bone_rest(lead).origin.length()

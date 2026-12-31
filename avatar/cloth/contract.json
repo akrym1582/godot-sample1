@@ -1,0 +1,233 @@
+{
+  "schema": 1,
+  "binding": "traveler_cloth_v1",
+  "unit": "m",
+  "axes": "godot_y_up",
+  "colliders": {
+    "belt": "Hips",
+    "torso": "Spine",
+    "left_thigh": "LeftUpperLeg",
+    "right_thigh": "RightUpperLeg",
+    "left_arm": "LeftUpperArm",
+    "right_arm": "RightUpperArm",
+    "left_forearm": "LeftLowerArm",
+    "right_forearm": "RightLowerArm",
+    "left_palm": "LeftHand",
+    "right_palm": "RightHand",
+    "sheath": "Katana"
+  },
+  "regions": {
+    "hakama_ring": {
+      "points": 216,
+      "links": 1128,
+      "topology": "b7195a8839415c8b06e349931bfe7002a1a24a4e98ed94192d55fe39073432f7",
+      "material": {
+        "mass_ratio": [
+          1.0,
+          0.65,
+          1.75
+        ],
+        "damping_per_s": [
+          11.0,
+          4.0,
+          30.0
+        ],
+        "wind_gain": [
+          1.0,
+          0.0,
+          2.0
+        ],
+        "inertia_gain": [
+          1.0,
+          0.0,
+          2.0
+        ],
+        "thigh_radius_m": [
+          0.086,
+          0.075,
+          0.102
+        ],
+        "inner_thigh_radius_m": [
+          0.06,
+          0.05,
+          0.075
+        ]
+      }
+    },
+    "sleeve_pockets": {
+      "points": 96,
+      "links": 422,
+      "topology": "74a416070e725a9f4b5dbba09b457dad8625985e6d1dc53ff4cef08fe35966db",
+      "material": {
+        "mass_ratio": [
+          1.0,
+          0.65,
+          1.75
+        ],
+        "damping_per_s": [
+          17.0,
+          6.0,
+          34.0
+        ],
+        "wind_gain": [
+          1.0,
+          0.0,
+          2.0
+        ],
+        "inertia_gain": [
+          1.0,
+          0.0,
+          2.0
+        ],
+        "bend_strength": [
+          0.32,
+          0.1,
+          0.55
+        ],
+        "torso_width_m": [
+          0.282,
+          0.25,
+          0.33
+        ],
+        "left_palm_clearance_m": [
+          0.081,
+          0.07,
+          0.1
+        ],
+        "right_palm_clearance_m": [
+          0.108,
+          0.09,
+          0.125
+        ],
+        "swing_release": [
+          0.0,
+          0.0,
+          0.85
+        ]
+      }
+    },
+    "wrap_and_ties": {
+      "points": 161,
+      "links": 688,
+      "topology": "c3a0ecf3a93bbe9816a7c0db8ccfdd424f374576bac62db7a51a5666fc84074c",
+      "material": {
+        "mass_ratio": [
+          1.0,
+          0.65,
+          1.75
+        ],
+        "damping_per_s": [
+          15.0,
+          6.0,
+          34.0
+        ],
+        "wind_gain": [
+          1.0,
+          0.0,
+          2.0
+        ],
+        "inertia_gain": [
+          1.0,
+          0.0,
+          2.0
+        ]
+      }
+    },
+    "sleeve_shoulders": {
+      "points": 162,
+      "links": 288,
+      "topology": "f6b7fa442cc0f5bef2a834c313ff8d36e21b9b02b0ea952b40b86a999d4be008",
+      "material": {
+        "mass_ratio": [
+          1.0,
+          0.65,
+          1.75
+        ],
+        "damping_per_s": [
+          14.0,
+          5.0,
+          32.0
+        ],
+        "stretch_gain": [
+          1.0,
+          0.7,
+          1.1
+        ],
+        "arm_radius_m": [
+          0.046,
+          0.038,
+          0.062
+        ]
+      }
+    },
+    "sleeve_cuffs": {
+      "points": 24,
+      "links": 24,
+      "topology": "9d89523bb65426e4e9524e09ca5350d3692be2f55d7dd8c5ba2372e903f3024b",
+      "material": {
+        "mass_ratio": [
+          1.0,
+          0.65,
+          1.75
+        ],
+        "damping_per_s": [
+          28.0,
+          12.0,
+          45.0
+        ],
+        "stretch_gain": [
+          1.0,
+          0.7,
+          1.1
+        ],
+        "arm_radius_m": [
+          0.039,
+          0.033,
+          0.053
+        ]
+      }
+    },
+    "sleeve_underarm": {
+      "points": 90,
+      "links": 152,
+      "topology": "ce9604f5c53392b1979e024c704d344ff48b3907e1fc443d1abf6ca6b69510c6",
+      "material": {
+        "mass_ratio": [
+          1.0,
+          0.65,
+          1.75
+        ],
+        "damping_per_s": [
+          11.0,
+          5.0,
+          32.0
+        ],
+        "wind_gain": [
+          1.0,
+          0.0,
+          2.0
+        ],
+        "inertia_gain": [
+          1.0,
+          0.0,
+          2.0
+        ],
+        "stretch_gain": [
+          1.0,
+          0.7,
+          1.1
+        ],
+        "arm_radius_m": [
+          0.066,
+          0.056,
+          0.083
+        ],
+        "swing_release": [
+          0.0,
+          0.0,
+          0.85
+        ]
+      }
+    }
+  }
+}

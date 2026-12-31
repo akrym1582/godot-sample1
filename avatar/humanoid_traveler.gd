@@ -1,20 +1,49 @@
 extends "res://tools/single_humanoid/single_traveler.gd"
 
-const NEAR_BODY := preload("res://avatar/humanoid/Traveler.scn")
-const FAR_BODY := preload("res://avatar/humanoid/TravelFar.scn")
+const Registry := preload("res://motion_lab/model_registry.gd")
+var registration := {}
 const WALK := preload("res://avatar/humanoid/Female1Walk.res")
 const FLIGHT := preload("res://avatar/humanoid/Female1Flight.res")
 const TOUCHDOWN := preload("res://avatar/humanoid/Female1Touchdown.res")
 
+func _ready() -> void:
+	if registration.is_empty():
+		registration = Registry.default_model()
+	if registration.is_empty():
+		get_tree().quit(1)
+		return
+	var path: String = registration.cloth_profile
+	cloth_profile = Profiles.standard() if path==Profiles.BASE_PATH else Profiles.read(path)
+	if not cloth_profile:
+		get_tree().quit(1)
+		return
+	super._ready()
+
 func load_body(near: bool) -> Node3D:
-	var body := (NEAR_BODY if near else FAR_BODY).instantiate()
-	var skeleton := body.get_node_or_null("Skeleton3D") as Skeleton3D
-	if skeleton==null or skeleton.get_bone_count()!=91 or skeleton.find_bone("Jaw")<0:
+	var path: String = registration["near" if near else "far"]
+	var scene := load(path) as PackedScene
+	if not scene:
+		push_error("Missing registered model: "+path)
+		get_tree().quit(1)
+		return null
+	var body := scene.instantiate()
+	if not body is Node3D:
 		body.free()
-		push_error("Invalid default Traveler skeleton")
+		push_error(registration.id+": registered body scene must have a 3D root")
+		get_tree().quit(1)
+		return null
+	var entry := registration.duplicate()
+	entry["required_colliders"] = cloth_profile.collision_roles.values()
+	var problem := Registry.body_error(body,near,entry)
+	if not problem.is_empty():
+		body.free()
+		push_error(registration.id+": "+problem)
 		get_tree().quit(1)
 		return null
 	return body
+
+func body_pair_error(far: Node3D, near: Node3D) -> String:
+	return Registry.lod_bind_error(far,near)
 
 func make_motion() -> Motion:
 	var result := super.make_motion()
