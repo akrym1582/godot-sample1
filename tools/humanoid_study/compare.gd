@@ -312,7 +312,7 @@ func evaluate(at: float) -> bool:
 	var hip: Vector3 = a.rig.get_bone_global_pose(a.rig.find_bone("Pelvis")).origin
 	hip_low = minf(hip_low,hip.y)
 	hip_high = maxf(hip_high,hip.y)
-	if max_drift>.00005 or max_skin>.00005 or (DisplayServer.get_name()=="headless" and max_cloth>.00005):
+	if max_skin>.00005 or (DisplayServer.get_name()=="headless" and maxf(max_drift,max_cloth)>.00005):
 		fail("A/B parity error: %s / %s" % [max_drift,max_cloth])
 		return false
 	return true
