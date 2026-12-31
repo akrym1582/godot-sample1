@@ -1,10 +1,13 @@
 extends "res://tests/rig.gd"
 
+func start_scene() -> void:
+	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
+
 func run() -> void:
 	var record := DisplayServer.get_name()!="headless"
 	for rate: int in ([60] if record else [30,60,90]):
 		Engine.physics_ticks_per_second = rate
-		change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
+		start_scene()
 		await scene_changed
 		await frames(rate/3)
 		actor = current_scene.model
@@ -22,7 +25,7 @@ func run() -> void:
 		current_scene.set_process(false)
 		actor.update_detail(4.8)
 		cache_boots()
-		var wrist := actor.rig.find_bone("HandL")
+		var wrist := int(actor.motion.ids.HandL)
 		var last := Vector3.ZERO
 		var peak := 0.
 		var impulses := 0

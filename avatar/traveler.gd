@@ -16,9 +16,21 @@ const Kosode = preload("res://avatar/kosode.gd")
 var coat: Kosode
 var elapsed := 0.0
 
+func load_body(near: bool) -> Node3D:
+	return (NEAR if near else FAR).instantiate()
+
+func make_motion() -> Motion:
+	return Motion.new(rig)
+
+func fit_mount() -> void:
+	Aoi.fit(rig)
+
+func drive_body(dt: float, speed: float, vertical: float, grounded: bool, normal: Vector3, turn: float) -> void:
+	motion.update(dt,speed,vertical,grounded,normal,turn)
+
 func _ready() -> void:
-	var body := FAR.instantiate()
-	var detailed := NEAR.instantiate()
+	var body := load_body(false)
+	var detailed := load_body(true)
 	add_child(body)
 	rig = body.get_node("Skeleton3D")
 	for part in ["Silk","Locks","Skin","Blink"]:
@@ -30,14 +42,14 @@ func _ready() -> void:
 		if part=="Blink":
 			mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	detailed.free()
-	motion = Motion.new(rig)
-	Aoi.fit(rig)
+	motion = make_motion()
+	fit_mount()
 	# Standard Android launch and AVD share the same cloth path.
 	var full := OS.has_feature("android") or OS.has_feature("avd") or "--wafuku" in OS.get_cmdline_user_args()
 	if full or "--kosode" in OS.get_cmdline_user_args():
 		coat=Kosode.new()
 		add_child(coat)
-		coat.init(full)
+		coat.init(full,meshes[0].skin.get_bind_count())
 	if not coat and "--tube" not in OS.get_cmdline_user_args():
 		return
 	tube = Tube.new()
@@ -73,6 +85,6 @@ func animate(dt: float, speed: float, vertical: float, grounded: bool, normal: V
 	var t := fmod(elapsed,7.6)
 	var blink := minf(absf(t-1.8),absf(t-5.12))
 	meshes[3].set_blend_shape_value(0,1.-smoothstep(.014,.102,blink))
-	motion.update(dt,speed,vertical,grounded,normal,turn)
+	drive_body(dt,speed,vertical,grounded,normal,turn)
 	if tube: tube.step(motion,dt,-vertical if coat and coat.garment and not grounded else 0.)
 	if coat: coat.step(motion,tube,meshes[0].skin,dt)

@@ -1,0 +1,32 @@
+{
+  "Traveler.glb": {
+    "sha256": "8de3148a5138d5a2fa6564f325c1acbf76db2ad3686ceb5a7f13bc495c41181b",
+    "eyes": {
+      "RightEye": [
+        3,
+        0,
+        2187
+      ],
+      "LeftEye": [
+        3,
+        5290,
+        2187
+      ]
+    }
+  },
+  "TravelFar.glb": {
+    "sha256": "741bff6083f15d1cbd6da5b75c624222a7fca2e0aa41210b421e77c1bcbd6ac0",
+    "eyes": {
+      "RightEye": [
+        3,
+        0,
+        242
+      ],
+      "LeftEye": [
+        3,
+        687,
+        244
+      ]
+    }
+  }
+}
