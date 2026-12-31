@@ -192,7 +192,9 @@ func update(dt: float, speed: float, vertical: float, grounded: bool, normal: Ve
 	previous_speed = speed
 	push = lerpf(push,clampf(accel/36.,-1.,1.),1.-exp(-16.*dt))
 	sway = lerpf(sway,clampf(turn/maxf(.001,dt)*.052,-.55,.55),1.-exp(-13.*dt))
-	amount = move_toward(amount,clampf(speed/1.6,0.,1.),dt*(7.5 if speed>0. else 4.2))
+	var external_walk := actions!=null and actions.clips.has(&"Female1Walk") and speed<=2.15
+	var full_walk := 1.35 if external_walk else 1.6
+	amount = move_toward(amount,clampf(speed/full_walk,0.,1.),dt*(7.5 if speed>0. else 4.2))
 	run = move_toward(run,smoothstep(2.6,7.6,speed),dt*6.)
 	# At part stick, offset some of the shortening from amount so the beat slows too.
 	# The same distance drives the ankle target and phase progression.
@@ -200,11 +202,13 @@ func update(dt: float, speed: float, vertical: float, grounded: bool, normal: Ve
 	# Share the extra 3 m/s of Auto run between stride length and cadence.
 	# Scale stance inversely so the loaded boot stays within reach.
 	sprint = clampf((speed-8.01)/2.99,0.,1.) if actions else 0.
-	var stride := lerpf(1.30+.42*stroll,3.25+.55*sprint,run)
+	var walk_stride := 1.5 if external_walk else 1.30+.42*stroll
+	var stride := lerpf(walk_stride,3.25+.55*sprint,run)
 	# Bound cadence as stride length catches up with a dash. Advancing
 	# a walk-length step at 8 m/s swept a boot 26 cm in a single tick.
 	var cadence := speed/(stride*maxf(amount,.15))
-	cadence = minf(cadence,lerpf(2.15/1.30,lerpf(8./3.25,11./3.8,sprint),run))
+	var walk_max := lerpf(.66,.91,smoothstep(.3,1.35,speed)) if external_walk else 2.15/1.30
+	cadence = minf(cadence,lerpf(walk_max,lerpf(8./3.25,11./3.8,sprint),run))
 	var transfer := absf(bearing)*(1.-run)*amount
 
 	phase = fposmod(phase+cadence*dt*(1.-air),1.)
@@ -225,7 +229,7 @@ func update(dt: float, speed: float, vertical: float, grounded: bool, normal: Ve
 	var lateral: float
 	var crouch: float
 	if actions:
-		actions.sample(self, vertical)
+		actions.sample(self, vertical, dt)
 		# Let the forearms join the stride gradually during the first step.
 		arm_drive = move_toward(arm_drive, amount, dt * 2.5)
 		crouch = -actions.offset.y
@@ -273,8 +277,11 @@ func update(dt: float, speed: float, vertical: float, grounded: bool, normal: Ve
 	# The ankle lock can require extra flexion during a rapid acceleration.
 	# Release that correction over the next few ticks instead of popping up.
 	var required := maxf(0., shift.y-ceiling)
-	if actions and grounded and run>.1:
-		reach_depth = maxf(required, reach_depth * exp(-dt*35.))
+	if actions and grounded and (run>.1 or external_walk):
+		# Preserve reach while a planted contact releases. A walking donor
+		# can have a larger reach change at toe-off than the authored cycle.
+		var release := lerpf(35.,12.,actions.external_weight)
+		reach_depth = maxf(required, reach_depth*exp(-dt*release))
 	else:
 		reach_depth = required
 	shift.y -= reach_depth
@@ -404,7 +411,8 @@ func step_target(side: String, cycle: float, stride: float, floor_rot: Quaternio
 	if actions and not airborne and not gathering and t>.0:
 		# Carry the keyed leg through mid-swing. Fade to the world anchor
 		# before loading the sole and keep heel/toe contact on the IK arc.
-		var blend := smoothstep(.18,.38,t)*(1.-smoothstep(.68,.87,t))*amount*.35
+		var weight := lerpf(.35,.50,actions.external_weight)
+		var blend := smoothstep(.18,.38,t)*(1.-smoothstep(.68,.87,t))*amount*weight
 		var free := actions.ankle(side,rest)
 		target.z = lerpf(target.z,free.z,blend)
 		target.y = lerpf(target.y,maxf(free.y,rest["Foot"+side].y+.075),blend)

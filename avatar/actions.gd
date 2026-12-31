@@ -12,6 +12,7 @@ var previous_vertical := 0.
 var in_air := false
 var impulse_from := {}
 var impulse_offset := Vector3.ZERO
+var external_weight := 0.
 
 func _init(pelvis: Vector3) -> void:
 	rest_height = pelvis
@@ -19,18 +20,21 @@ func _init(pelvis: Vector3) -> void:
 	var player: AnimationPlayer = source.get_node("AnimationPlayer")
 	for name in player.get_animation_list():
 		var clip := player.get_animation(name)
-		clips[name] = clip
-		var index := {}
-		for i in clip.get_track_count():
-			var path := clip.track_get_path(i)
-			match clip.track_get_type(i):
-				Animation.TYPE_ROTATION_3D:
-					index[String(path.get_subname(0))] = i
-				Animation.TYPE_POSITION_3D:
-					assert(path.get_subname(0) == &"Pelvis")
-					index["offset"] = i
-		tracks[name] = index
+		add_clip(name,clip)
 	source.free()
+
+func add_clip(name: StringName, clip: Animation) -> void:
+	clips[name] = clip
+	var index := {}
+	for i in clip.get_track_count():
+		var path := clip.track_get_path(i)
+		match clip.track_get_type(i):
+			Animation.TYPE_ROTATION_3D:
+				index[String(path.get_subname(0))] = i
+			Animation.TYPE_POSITION_3D:
+				assert(path.get_subname(0)==&"Pelvis")
+				index["offset"] = i
+	tracks[name] = index
 
 func mix_clip(name: String, fraction: float, weight: float, mirror := false) -> void:
 	if weight <= 0.:
@@ -58,7 +62,7 @@ func mix_clip(name: String, fraction: float, weight: float, mirror := false) -> 
 			var previous: Quaternion = rotations[target]
 			rotations[target] = previous.slerp(q, weight)
 
-func sample(m, vertical: float) -> void:
+func sample(m, vertical: float, dt: float) -> void:
 	# An extra jump can start from any point in flight. Preserve the
 	# previous sample and blend into Rise without a second ground crouch.
 	if not m.airborne:
@@ -69,6 +73,11 @@ func sample(m, vertical: float) -> void:
 	in_air = m.airborne
 	previous_vertical = vertical
 	var mirror: bool = m.lead < 0.
+	var wanted := 0.
+	if clips.has(&"Female1Walk") and not m.airborne and m.landing<=0.:
+		wanted = smoothstep(.06,.65,m.amount)*(1.-smoothstep(.07,.45,m.run))
+		wanted *= 1.-.55*smoothstep(.25,.85,m.pivot_load)
+	external_weight = move_toward(external_weight,wanted,dt*7.)
 	if not impulse_from.is_empty():
 		rotations.assign(impulse_from)
 		offset = impulse_offset
@@ -81,6 +90,8 @@ func sample(m, vertical: float) -> void:
 	var dash := smoothstep(.4, 1., m.run)
 	var jog := smoothstep(0., .48, m.run)
 	mix_clip("Walk", m.phase, m.amount)
+	if external_weight>0. and not m.airborne and m.landing<=0.:
+		mix_clip("Female1Walk",m.phase,external_weight*m.amount)
 	mix_clip("Run", m.phase, jog*m.amount)
 	mix_clip("Dash", m.phase, dash*m.amount)
 	if m.airborne:

@@ -2,11 +2,21 @@ extends RefCounted
 
 const FILE := "res://GodotNotices.txt"
 
+const ACCAD_WALK := """MOTION ATTRIBUTION
+Female1_B03_Walk1 — Open Motion Project, Female 1
+ACCAD / The Ohio State University
+https://accad.osu.edu/research/motion-lab/mocap-system-and-data
+Creative Commons Attribution 3.0 Unported (CC BY 3.0)
+https://creativecommons.org/licenses/by/3.0/
+IslandLife adaptation: cropped, retargeted, resampled, root travel removed, wrist and loop adjusted, contact IK at gameplay speed."""
+
 static func compose() -> String:
 	var version := Engine.get_version_info()
 	var lines := PackedStringArray([
 		"Traveler | IslandLife, akrym1582/godot-sample1, art/Traveler.blend (95cd496).",
 		"Game meshes derived from the project source. No external texture files used.",
+		"",
+		ACCAD_WALK,
 		"",
 		"Godot Engine %s" % version.string,
 		version.hash,
