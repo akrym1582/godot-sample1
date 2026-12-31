@@ -1,0 +1,32 @@
+{
+  "author": "ACCAD / The Ohio State University",
+  "dataset": "Open Motion Project — Female 1",
+  "source_page": "https://accad.osu.edu/research/motion-lab/mocap-system-and-data",
+  "archive_url": "https://accad.osu.edu/sites/accad.osu.edu/files/Female1_bvh.zip",
+  "license": "CC-BY-3.0",
+  "license_url": "https://creativecommons.org/licenses/by/3.0/",
+  "files": [
+    {
+      "member": "Female1_B03_Walk1.bvh",
+      "sha256": "10acc687217a734ed2cb06e4f8d8e842a86a0f5f6946c03db7a93f07eba5edd3",
+      "sampled_frames": [93, 131],
+      "comparison": ["automatic unit/leg-ratio", "explicit 0.01 m/source-unit", "automatic ratio plus -0.099 m vertical"]
+    },
+    {
+      "member": "Female1_C03_Run.bvh",
+      "sha256": "5d7cc9d93b44eccd6082f53a487b977d82c8fa8e3018a145d10480f3cad012c0",
+      "sampled_frames": [10, 32]
+    },
+    {
+      "member": "Female1_B09_WalkTurnLeft90.bvh",
+      "sha256": "9930bf3df5f800fae554d235c9f077cb6427b6e06e18197a95b2e74c662f2b92",
+      "sampled_frames": [68, 158]
+    },
+    {
+      "member": "Female1_A07_Crouch.bvh",
+      "sha256": "a1639e579ed0948f6d5c1fb30e916bfa643baa426db4ee4c1fc1a51af2c72b85",
+      "sampled_frames": [61, 127]
+    }
+  ],
+  "changes": "Trimmed as listed, 60 Hz bake to Traveler, horizontal pelvis trend removed, pelvis height retained except the explicit ground study, world preview facing aligned equally for both rigs. No raw or derived motion binaries shipped."
+}
