@@ -127,7 +127,9 @@ func _input(event: InputEvent) -> void:
 		var p: Vector2 = event.position
 		var id: int = event.index
 		if OS.has_feature("avd"):
-			print("IslandLife touch ",p," ",event.pressed," ",size)
+			print("IslandLife touch ",p," ",event.pressed," ",size," id=",id,
+				" device=",event.device," canceled=",event.canceled,
+				" owners=",stick_id,"/",dash_id,"/",jump_id,"/",fingers.keys())
 		if not event.pressed or event.canceled:
 			if id == stick_id:
 				stick_id = -1

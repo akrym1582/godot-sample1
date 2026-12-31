@@ -137,7 +137,14 @@ def walk_turn(s,target):
     # display change here, then restore the sensor for the notices test.
     shell("wm","fixed-to-user-rotation","enabled")
     shell("wm","user-rotation","lock",1 if target==landscape else 0)
-    stopped = frame(target,idle,"rotated")
+    try:
+        stopped = frame(target,idle,"rotated")
+    except RuntimeError:
+        trace = adb("logcat","-d","--pid="+pid,"-v","raw","-s","godot:I").decode()
+        changes = ("IslandLife touch","IslandLife clear","IslandLife reset","IslandLife paused","IslandLife resumed")
+        print("Rotation input trace", target, [line for line in trace.splitlines()
+              if line.startswith(changes)][-40:], flush=True)
+        raise
     shell("input","motionevent","UP",*stopped["walk"])
     check(moving["world"]==stopped["world"] and moving["camera"]==stopped["camera"] and
           moving["hero"]==stopped["hero"] and math.dist(stopped["pos"],[0,0,0])>.15,
