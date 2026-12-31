@@ -16,6 +16,7 @@ run --script res://tests/smoke_test.gd
 run --fixed-fps 60 --script res://tests/motion_lab.gd
 # Preserve the old speed and 80-bone physics regressions alongside the default hero checks.
 run --fixed-fps 60 --script res://tests/default_humanoid.gd
+run --fixed-fps 60 --script res://tests/rotation.gd
 run --fixed-fps 60 --script res://tests/movement.gd -- --legacy-rig
 run --fixed-fps 60 --script res://tests/rotation.gd -- --legacy-rig
 run --fixed-fps 60 --script res://tests/rig.gd -- --legacy-rig

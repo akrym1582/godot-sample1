@@ -128,8 +128,12 @@ func _input(event: InputEvent) -> void:
 		var id: int = event.index
 		if OS.has_feature("avd"):
 			print("IslandLife touch ",p," ",event.pressed," ",size," id=",id,
-				" device=",event.device," canceled=",event.canceled,
+				" device=",event.device," canceled=",event.canceled," long_press=",event.long_press,
 				" owners=",stick_id,"/",dash_id,"/",jump_id,"/",fingers.keys())
+		# Android reports a long press as another pressed event for the
+		# existing touch. A reflow may already have cleared its old owner.
+		if event.pressed and event.long_press:
+			return
 		if not event.pressed or event.canceled:
 			if id == stick_id:
 				stick_id = -1

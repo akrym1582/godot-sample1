@@ -5,6 +5,43 @@ var hud: Control
 func at(p: Vector2) -> Vector2:
 	return hud.get_global_transform_with_canvas()*p
 
+func long_press(p: Vector2, pressed: bool, id: int) -> void:
+	var event := InputEventScreenTouch.new()
+	event.position = p
+	event.index = id
+	event.pressed = pressed
+	event.long_press = true
+	root.push_input(event,true)
+
+func check_long_press_reflow(ui: Control) -> void:
+	ui.place(Rect2(0,0,960,540))
+	await frames(2)
+	var stick: Vector2 = hud.center()+Vector2.UP*55
+	var before := at(stick)
+	touch(before,true,1)
+	var direction: Vector2 = hud.stick
+	long_press(at(stick+Vector2.RIGHT*40),true,1)
+	check(hud.stick_id==1 and hud.stick==direction,"long press preserves the existing stick owner")
+	long_press(before,false,1)
+	check(hud.stick_id==-1,"long press release clears the original owner")
+	touch(before,true,1)
+	check(hud.stick_id==1,"fresh stick down before rotation")
+	ui.place(Rect2(0,0,540,960))
+	await frames(2)
+	var view := at(hud.size*Vector2(.65,.45))
+	check(hud.stick_id==-1 and hud.fingers.is_empty(),"rotation releases the held stick")
+	long_press(view,true,1)
+	drag(view+Vector2(25,10),1)
+	check(hud.stick_id==-1 and hud.fingers.is_empty(),"rotated long press cannot reacquire the camera")
+	long_press(view,false,1)
+	touch(view,true,1)
+	check(hud.fingers.has(1),"new press reusing the same index can orbit after rotation")
+	touch(view,false,1)
+	check(hud.fingers.is_empty(),"new press releases normally after rotation")
+	ui.place(root.get_visible_rect())
+	await frames(2)
+	current_scene.home()
+
 func run() -> void:
 	change_scene_to_file("res://main.tscn")
 	await scene_changed
@@ -23,7 +60,9 @@ func run() -> void:
 	var camera := current_scene.arm as SpringArm3D
 	var notices := ui.get_node("Notices") as Control
 	var initial := current_scene.model as Node3D
-	check(initial.meshes.size()==4 and initial.rig.get_bone_count()==80,"fixed hero")
+	var expected_bones := 80 if "--legacy-rig" in OS.get_cmdline_user_args() else 91
+	check(initial.meshes.size()==4 and initial.rig.get_bone_count()==expected_bones,"fixed hero")
+	await check_long_press_reflow(ui)
 	for shown in [true,false]:
 		var meter := at(hud.STATS.get_center())
 		touch(meter,true,5)
