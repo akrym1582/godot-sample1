@@ -31,6 +31,8 @@ static func error_for(data: Variant) -> String:
 	var extras: Variant = data.get("auxiliary_bones")
 	if not canonical is Array or canonical.size()!=56 or not extras is Array or extras.size()!=35:
 		return "invalid 56+35 rig contract"
+	if not data.get("rest_sha256") is String or data.rest_sha256.length()!=64:
+		return "missing canonical rest transform digest"
 	var ids := {}
 	var default_id: Variant = data.get("default")
 	var models: Variant = data.get("models")
@@ -71,6 +73,8 @@ static func body_error(body: Node3D, near: bool, entry: Dictionary) -> String:
 		hierarchy.append("%s:%d"%[skeleton.get_bone_name(i),skeleton.get_bone_parent(i)])
 	if ";".join(hierarchy).sha256_text()!=catalog.hierarchy_sha256:
 		return "bone hierarchy does not match the animation and cloth adapter"
+	if rest_digest(skeleton)!=catalog.rest_sha256:
+		return "bone rest transforms do not match the animation and cloth adapter"
 	for bone: String in catalog.standard_bones+catalog.auxiliary_bones:
 		if skeleton.find_bone(bone)<0:
 			return "unmapped skeleton bone "+bone
@@ -90,6 +94,15 @@ static func body_error(body: Node3D, near: bool, entry: Dictionary) -> String:
 	if fabric.mesh.surface_get_array_len(0)!=int(layout.silk_vertices) or indices.to_byte_array().hex_encode().sha256_text()!=layout.indices_sha256:
 		return "cloth mesh topology does not match the registered LOD"
 	return ""
+
+static func rest_digest(skeleton: Skeleton3D) -> String:
+	var values := PackedInt32Array()
+	for i in skeleton.get_bone_count():
+		var rest := skeleton.get_bone_rest(i)
+		for axis: Vector3 in [rest.basis.x,rest.basis.y,rest.basis.z,rest.origin]:
+			for value: float in [axis.x,axis.y,axis.z]:
+				values.append(roundi(value*1000000.))
+	return values.to_byte_array().hex_encode().sha256_text()
 
 static func lod_bind_error(far: Node3D, near: Node3D) -> String:
 	for part: String in PARTS:

@@ -107,7 +107,7 @@ func _physics_process(delta: float) -> void:
 			playing = false
 	draw_pose(delta)
 
-func draw_pose(dt: float) -> void:
+func sample_joints() -> void:
 	var pose = actor.motion.pose_space
 	for track in bindings.size():
 		var bone := bindings[track]
@@ -122,6 +122,9 @@ func draw_pose(dt: float) -> void:
 			pose.set_bone_pose_position(bone,Vector3(rest.x,hips.y,rest.z))
 	actor.rig.force_update_all_bone_transforms()
 
+func draw_pose(dt: float) -> void:
+	sample_joints()
+	var pose = actor.motion.pose_space
 	# Keep the costume solvers on the keyed pose. No player capsule, foot
 	# placement or gameplay forces are running in this comparison viewport.
 	var heading: Vector3 = pose.get_bone_global_pose(actor.motion.ids.Head).basis.z

@@ -408,6 +408,7 @@ def main():
     parser.add_argument("--planar",choices=["detrend","lock"],default="detrend")
     parser.add_argument("--root-yaw",choices=["extract","keep"],default="extract")
     parser.add_argument("--trajectory",action="store_true")
+    parser.add_argument("--animation-only", action="store_true", help="Skip the optional editable Blender file for batch packaging.")
     args = parser.parse_args(sys.argv[sys.argv.index("--")+1:])
     if bpy.app.version != (4,3,2):
         fail("Use Blender 4.3.2 for reproducible conversion.")
@@ -445,6 +446,7 @@ def main():
     for act in list(bpy.data.actions):
         if act != output:
             bpy.data.actions.remove(act)
+    output.name = args.name
     # glTF can create a hidden bone-display mesh as well as the four target
     # skin meshes. Keep only those skins and the editable target armature.
     body_names = {"Silk","Locks","Skin","Blink"}
@@ -468,7 +470,8 @@ def main():
     glb = out/(args.name+".glb")
     exported = {target_map[key] for key in target_map.keys() & source_map.keys()}
     export_glb(glb,rig,exported)
-    bpy.ops.wm.save_as_mainfile(filepath=str(out/(args.name+".blend")),compress=True)
+    if not args.animation_only:
+        bpy.ops.wm.save_as_mainfile(filepath=str(out/(args.name+".blend")),compress=True)
     source_hash = digest(source_path)
     provenance = json.loads((HERE/"sources.json").read_text()).get(source_hash)
     if provenance and clip_name not in provenance["reviewed_clips"]:

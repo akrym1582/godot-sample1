@@ -5,7 +5,7 @@ revision=$(git rev-parse HEAD)
 apk=$(realpath -m "${1:?Provide an APK output path}")
 case "${2:-walk}" in
   walk) suffix=walktrial; label='IslandLife Walk Trial'; code=22; version=0.22-walk.1 ;;
-  motion) suffix=motiontrial; label='IslandLife Motion Trial'; code=26; version=0.25-cloth-profiles.2 ;;
+  motion) suffix=motiontrial; label='IslandLife Motion Trial'; code=27; version=0.26-motion-catalog.1 ;;
   *) echo "Expected walk or motion trial" >&2; exit 2 ;;
 esac
 stage=$(mktemp -d "${TMPDIR:-/tmp}/island-walk.XXXXXXXX")

@@ -97,6 +97,7 @@
     "TuckRibR"
   ],
   "hierarchy_sha256": "af3d287539c15526765af25ee4dc6f8b783235a5fc34814623eb2c26bef52292",
+  "rest_sha256": "faa392b93e7bcaa6fc6b12ee259047e33f4a9c59bd84b492f67cdface936ab27",
   "models": [
     {
       "id": "traveler",
