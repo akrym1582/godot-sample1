@@ -445,8 +445,15 @@ def main():
     for act in list(bpy.data.actions):
         if act != output:
             bpy.data.actions.remove(act)
+    # glTF can create a hidden bone-display mesh as well as the four target
+    # skin meshes. Keep only those skins and the editable target armature.
+    body_names = {"Silk","Locks","Skin","Blink"}
+    if {obj.name for obj in rig.children if obj.type=="MESH"} != body_names:
+        fail("Expected exactly four target skin meshes.")
+    for obj in list(bpy.data.objects):
+        if obj != rig and not (obj.parent == rig and obj.name in body_names):
+            bpy.data.objects.remove(obj,do_unlink=True)
     # Dropping source objects does not immediately remove their datablocks.
-    # Remove unused source meshes, materials and images before saving .blend.
     bpy.data.orphans_purge(do_local_ids=True, do_linked_ids=False, do_recursive=True)
     scene = bpy.context.scene
     scene.render.fps, scene.render.fps_base = args.fps,1.
