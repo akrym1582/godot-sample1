@@ -44,6 +44,8 @@ run --fixed-fps 60 --script res://tests/descent_cloth.gd -- --rounded
 run --fixed-fps 60 --script res://tests/cloth_profiles.gd
 run --fixed-fps 60 --script res://tests/sleeve_inertia.gd
 run --fixed-fps 60 --script res://tests/sleeve_fabric.gd -- 60 near 8 build/rounded-fabric.jsonl
+run --fixed-fps 60 --script res://tests/sleeve_fabric.gd -- 60 near 8 build/seam-study.jsonl --sleeve-seam-study
+run --fixed-fps 60 --script res://tests/descent_cloth.gd -- --rounded --sleeve-seam-study
 run --fixed-fps 60 --script res://tests/action_stride.gd -- --wafuku
 ISLAND_TEST_BUDGET=185 run --fixed-fps 60 --script res://tests/routes.gd -- --stride --wafuku
 if [[ ${1:-} == apk ]]; then

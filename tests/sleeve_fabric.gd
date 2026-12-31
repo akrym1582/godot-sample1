@@ -9,43 +9,50 @@ func pick(coat: Coat) -> Array:
 	var regions := PackedByteArray()
 	regions.resize(points.size())
 	for i in points.size():
-		var is_panel := 0.
 		var is_underarm := 0.
 		for k in range(i*8,i*8+8):
-			if ids[k]>=Coat.FIT and ids[k]<Coat.FIT+Coat.COUNT*2:
-				is_panel+=weights[k]
 			if ids[k]>=Coat.GUSSET and ids[k]<Coat.GUSSET+Coat.SUPPORT.size()*3*Coat.C:
 				is_underarm+=weights[k]
-		if is_panel>.7 and points[i].y<.88:
+		if coat.coordinate(points[i]).z>.73 and points[i].y<.88:
 			regions[i]=1
 		elif is_underarm>.25 and points[i].y>.9 and points[i].y<1.25:
 			regions[i]=2
-	var edges := {}
-	var family := [[],[]]
+	var edges := [{},{},{}]
+	var family := [[],[],[]]
 	for i in range(0,faces.size(),3):
 		var a := faces[i]
 		var b := faces[i+1]
 		var c := faces[i+2]
 		var group := regions[a]
-		if group==0 or regions[b]!=group or regions[c]!=group:
-			continue
 		for edge in [[a,b,c],[b,c,a],[c,a,b]]:
-			var low: int = mini(edge[0],edge[1])
-			var high: int = maxi(edge[0],edge[1])
-			var key := Vector2i(low,high)
-			if edges.has(key):
-				var feature := [low,high,edges[key],edge[2]]
-				family[group-1].append(feature)
-			else:
-				edges[key]=edge[2]
-	var selected := [[],[]]
-	for g in 2:
+			if group!=0 and regions[b]==group and regions[c]==group:
+				add_edge(edge,edges[group-1],family[group-1])
+			if seam_edge(coat,points[edge[0]],points[edge[1]]):
+				add_edge(edge,edges[2],family[2])
+	var selected := [[],[],[]]
+	for g in 3:
 		for j in mini(family[g].size(),256):
 			var pack := []
 			for k: int in family[g][j*family[g].size()/mini(family[g].size(),256)]:
 				pack.append([points[k],ids.slice(8*k,8*k+8),weights.slice(8*k,8*k+8)])
 			selected[g].append(pack)
 	return selected
+
+# Pick this strip in rest space. Changing the skin weights must not move
+# the measured edges from one region to another.
+func seam_edge(coat: Coat, a: Vector3, b: Vector3) -> bool:
+	if minf(a.y,b.y)<.68 or maxf(a.y,b.y)>=1.03 or minf(absf(a.x),absf(b.x))<.133 or a.x*b.x<=0.:
+		return false
+	var blend_a := coat.coordinate(a).z
+	var blend_b := coat.coordinate(b).z
+	return maxf(blend_a,blend_b)>=.10 and minf(blend_a,blend_b)<=.75
+
+func add_edge(edge: Array, seen: Dictionary, target: Array) -> void:
+	var key := Vector2i(mini(edge[0],edge[1]),maxi(edge[0],edge[1]))
+	if seen.has(key):
+		target.append([key.x,key.y,seen[key],edge[2]])
+	else:
+		seen[key]=edge[2]
 
 func bend(a: Vector3,b: Vector3,c: Vector3,d: Vector3) -> float:
 	var u := (b-a).cross(c-a)
@@ -80,8 +87,8 @@ func readout(coat: Coat, selected: Array) -> Array:
 				var shear := absf(rad_to_deg((pb-pa).angle_to(pc-pa))-rad_to_deg((coat.rest[j]-coat.rest[i]).angle_to(coat.rest[k]-coat.rest[i])))
 				net_shape.append([(a0+a1)/(r0+r1),fold,shear,(pb-pa).length()/coat.rest[i].distance_to(coat.rest[j]),
 					(pc-pa).length()/coat.rest[i].distance_to(coat.rest[k]),min_area])
-	var rendered := [[],[]]
-	for g in 2:
+	var rendered := [[],[],[]]
+	for g in selected.size():
 		for edge: Array in selected[g]:
 			var a := pull(edge[0],coat)
 			var b := pull(edge[1],coat)
@@ -106,10 +113,18 @@ func pocket_positions(coat: Coat) -> Array:
 		values.append([p.x,p.y,p.z])
 	return values
 
+func cuff_gaps(coat: Coat) -> Array:
+	var gaps := []
+	for side in 2:
+		var target := coat.pins[(side+1)*Coat.W-1]
+		var offset := side*Coat.COUNT+Coat.W-1
+		gaps.append(coat.pos[offset].distance_to(target))
+	return gaps
+
 func run() -> void:
 	var argv := OS.get_cmdline_user_args()
-	if argv.size()!=4:
-		push_error("Usage: -- <30|60|90> <near|far> <registration index> <trace.jsonl>")
+	if argv.size()<4:
+		push_error("Usage: -- <30|60|90> <near|far> <registration index> <trace.jsonl> [--sleeve-material-study|--sleeve-seam-study]")
 		quit(1)
 		return
 	var hz := int(argv[0])
@@ -126,15 +141,20 @@ func run() -> void:
 	var coat: Coat = game.model.coat
 	var hud = game.controls
 	var selected := pick(coat)
+	var wants_study := argv.has("--sleeve-material-study") or argv.has("--sleeve-seam-study")
+	check(coat.material_study==wants_study,"selected sleeve study is active on the island")
+	check(not selected[0].is_empty() and not selected[2].is_empty(),"sampled the sleeve panel and its fitted transition")
 	var output := FileAccess.open(argv[3],FileAccess.WRITE)
 	if not output:
 		push_error("Cannot write the sleeve fabric trace")
 		quit(1)
 		return
-	output.store_line(JSON.stringify({"counts":[selected[0].size(),selected[1].size()],"hz":hz,"near":near,
+	output.store_line(JSON.stringify({"counts":[selected[0].size(),selected[1].size(),selected[2].size()],"hz":hz,"near":near,
+		"regions":["lower_panel","underarm","fitted_transition"],"material_study":coat.material_study,"seam_study":coat.seam_study,
 		"excluded_fold":"-1 means a constituent triangle is degenerate or below 4 percent of its rest area"}))
 	var center: Vector2 = hud.center()
 	var maximum_stretch := 0.
+	var top_speed := 0.
 	if not hud.automatic:
 		var mode: Vector2 = hud.mode_button().get_center()
 		touch(mode,true,4)
@@ -150,6 +170,8 @@ func run() -> void:
 			touch(hud.jump_center(),false,2)
 		if tick==roundi(5.18*hz): touch(center,false,1)
 		await physics_frame
+		var velocity: Vector3 = game.player.velocity
+		top_speed=maxf(top_speed,Vector2(velocity.x,velocity.z).length())
 		if coat.shaped_sleeve:
 			for edge: Vector4 in coat.links:
 				var a := int(edge.x)
@@ -158,7 +180,9 @@ func run() -> void:
 					maximum_stretch=maxf(maximum_stretch,coat.pos[a].distance_to(coat.pos[b])/edge.z)
 		if tick%maxi(1,hz/30)==0:
 			output.store_line(JSON.stringify([t,game.player.velocity.length(),game.model.motion.state,
-				readout(coat,selected),pocket_positions(coat)]))
+				readout(coat,selected),pocket_positions(coat),cuff_gaps(coat)]))
+	check(top_speed>10.,"trace reached the 11 m/s dash (peak %.2f m/s)"%top_speed)
 	if coat.shaped_sleeve:
-		check(maximum_stretch<3.,"rounded sleeve avoids a stretched seam during sprint, reversal and jump (peak %.2f)"%maximum_stretch)
+		var limit := 1.36 if coat.material_study else 3.
+		check(maximum_stretch<limit,"pocket grid remains bounded through sprint, reversal and jump (peak %.2f)"%maximum_stretch)
 	quit(int(failed))

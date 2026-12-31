@@ -16,6 +16,8 @@ var last := PackedVector3Array()
 var links := PackedVector4Array()
 var woven_sleeve := false
 var shaped_sleeve := false
+var material_study := false
+var seam_study := false
 var strain_edges := PackedVector3Array()
 var patch_bind_inverse: Array[Basis] = []
 var span_bind_inverse: Array[Basis] = []
@@ -329,6 +331,10 @@ func init(full := false, skin_binds := FIT, profile: Profiles = null) -> void:
 	inertial = full and source.inertial_sleeve
 	woven_sleeve = full and free_sleeve and source.woven_sleeve
 	shaped_sleeve = woven_sleeve and source.shaped_sleeve
+	if shaped_sleeve and OS.is_debug_build():
+		var args := OS.get_cmdline_user_args()
+		seam_study = args.has("--sleeve-seam-study")
+		material_study = seam_study or args.has("--sleeve-material-study")
 	var region: Dictionary = source.regions.sleeve_pockets
 	rest = region.rest
 	if inertial:
@@ -546,6 +552,13 @@ func split(part: MeshInstance3D) -> ArrayMesh:
 		var n := (Wrap.FIRST if panel else FIT)+int(uv.w)+row*width+col
 		var x := uv.x-col
 		var y := uv.y-row
+		if seam_study and not panel:
+			# Keep the assigned fitted/cloth fraction on both sides of the
+			# seam instead of letting the eight-weight cap change that ratio.
+			var nodes := PackedInt32Array([n,n+1,n+stride,n+stride+1])
+			var bary := PackedFloat32Array([(1.-x)*(1.-y),x*(1.-y),(1.-x)*y,x*y])
+			append_seam_study_weights(j.slice(k,k+8),w.slice(k,k+8),nodes,bary,uv.z,bones,weights)
+			continue
 		# Blend all eight existing seam influences, including the local
 		# crease controls, then retain the eight largest contributions.
 		var source := j.slice(k,k+8)
@@ -592,6 +605,24 @@ func split(part: MeshInstance3D) -> ArrayMesh:
 		silk.surface_set_material(0,fabric)
 	skins.append(silk)
 	return model
+
+func append_seam_study_weights(fitted_ids: PackedInt32Array, fitted_weights: PackedFloat32Array,
+		nodes: PackedInt32Array, bary: PackedFloat32Array, share: float, bones: PackedInt32Array,
+		weights: PackedFloat32Array) -> void:
+	var total := 0.
+	for slot in 4:
+		var largest := 0
+		for candidate in range(1,fitted_weights.size()):
+			if fitted_weights[candidate]>fitted_weights[largest]: largest=candidate
+		bones.append(fitted_ids[largest])
+		weights.append(fitted_weights[largest])
+		total+=fitted_weights[largest]
+		fitted_weights[largest]=-1.
+	for slot in range(weights.size()-4,weights.size()):
+		weights[slot]*=(1.-share)/total
+	bones.append_array(nodes)
+	for coefficient in bary:
+		weights.append(coefficient*share)
 
 # Keep wrist contact on the sewn tip. Only vertices around that seam
 # receive the corrected lip transform. The loose facing still uses the
@@ -774,6 +805,10 @@ func step(m,tube,skin: Skin,dt:float) -> void:
 			# bind coordinates leave a rearward spacer at this joint.
 			offset.z=0.
 			pins[side*W]=anchor+belt.basis*offset
+			if seam_study:
+				# Compare a common fitted frame for the two upper corners.
+				# The hanging rows still use world-space Verlet integration.
+				pins[side*W]=fore*rest[side*COUNT]
 	solve(tube,dt,belt,move,reset,hands)
 
 # The pins carry the sewn edge. No arm transform is applied to free rows.
@@ -897,7 +932,11 @@ func solve(tube,dt:float,belt:Transform3D,move:Transform3D,reset:bool,hands:Arra
 					# measured along the resting cloth from its sewn corner.
 					var reach := pos[i]-pos[side*COUNT]
 					var slack := .044 if shaped_sleeve else .055
-					var tension := (reach.limit_length(sewn_reach[i]*1.12+slack)-reach)*.74
+					var reach_ratio := 1.12
+					if material_study:
+						slack=.006
+						reach_ratio=1.025
+					var tension := (reach.limit_length(sewn_reach[i]*reach_ratio+slack)-reach)*.74
 					pos[i]+=tension
 					last[i]+=tension*.92
 				var top := side*COUNT+i%W
@@ -979,6 +1018,9 @@ func solve(tube,dt:float,belt:Transform3D,move:Transform3D,reset:bool,hands:Arra
 		shell.step(frames,dt,reset,move,prev.basis.inverse()*Vector3.DOWN)
 		hang(dt,-up,reset,move,draft,frame_lift)
 		if contact: palm(belt)
+		if material_study:
+			# The underarm and palm projections can extend the cloth again.
+			limit_material_spans()
 		cuff_ring.solve(frames,dt,reset,move,prev.basis.inverse()*Vector3.DOWN)
 	for i in rest.size():
 		var basis := belt.basis
@@ -1053,18 +1095,22 @@ func hem_normal(point: Vector3, shaped: Vector3, normal: Vector3) -> Vector3:
 func register_material_span(a: int, b: int) -> void:
 	var step := W if a%W==b%W else (1 if a/W==b/W else 0)
 	if step==0:
+		# A rectangular cell can also lengthen along either bias.
+		if material_study and absi(a%W-b%W)==1 and absi(a/W-b/W)==1:
+			strain_edges.append(Vector3(a,b,rest[a].distance_to(rest[b])*1.03+.0006))
 		return
 	var length := 0.
 	for i in range(mini(a,b),maxi(a,b),step):
 		length+=rest[i].distance_to(rest[i+step])
-	strain_edges.append(Vector3(a,b,length*1.09+.0015))
+	var limit := length*1.02+.0005 if material_study else length*1.09+.0015
+	strain_edges.append(Vector3(a,b,limit))
 
 func limit_material_spans() -> void:
 	# Constrain extension along the cloth in both directions. A bent span
 	# can shorten freely. Alternate the traversal to carry the tension back.
-	for sweep in 2:
+	for sweep in (8 if material_study else 2):
 		for index in strain_edges.size():
-			var edge := strain_edges[index if sweep==0 else strain_edges.size()-index-1]
+			var edge := strain_edges[index if sweep%2==0 else strain_edges.size()-index-1]
 			var a := int(edge.x)
 			var b := int(edge.y)
 			var delta := pos[b]-pos[a]
