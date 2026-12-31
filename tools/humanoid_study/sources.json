@@ -47,5 +47,5 @@
       "runtime_changes": "Direction-aligned Blender retarget, wrist guard, heading and root translation removed, blended at gameplay-driven flight and touchdown phases."
     }
   ],
-  "changes": "Trimmed as listed, 60 Hz bake to Traveler, horizontal pelvis trend removed, pelvis height retained except the explicit ground study, world preview facing aligned equally for both rigs. Only the adapted B03 walking and C20 flight/touchdown tracks are included in the game. No raw donor files are shipped."
+  "changes": "Trimmed as listed, 60 Hz bake to Traveler, horizontal pelvis trend removed, pelvis height retained except the explicit ground study, world preview facing aligned equally for both rigs. Only the adapted B03 walking and C20 flight/touchdown tracks are used for gameplay. Additional study tracks are listed in motion_lab/catalog.json. No raw donor files are shipped."
 }

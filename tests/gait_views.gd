@@ -1,7 +1,7 @@
 extends "res://tests/movement.gd"
 # Fixed cutaways for motion_reel.gd input. Does not rotate the input basis.
 func run() -> void:
-	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
+	change_scene_to_file("res://main.tscn")
 	await scene_changed
 	await frames(12)
 	var hud := current_scene.controls as Control

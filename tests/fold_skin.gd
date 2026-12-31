@@ -46,7 +46,7 @@ func patches() -> Dictionary:
 	return result
 
 func run() -> void:
-	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
+	change_scene_to_file("res://main.tscn")
 	await scene_changed
 	actor = current_scene.model
 	for near in [false,true]:

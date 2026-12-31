@@ -7,7 +7,9 @@
     "original": "https://quaternius.com/packs/universalanimationlibrary.html",
     "source_url": "https://github.com/Kinemiq/free-game-animations/releases/download/v1.0/KinemIQ_Free_Animations_CC0_FBX.zip",
     "terms": "https://github.com/Kinemiq/free-game-animations/tree/v1.0",
-    "reviewed_clips": ["Armature|Walk_forwards|BaseLayer"],
+    "reviewed_clips": [
+      "Armature|Walk_forwards|BaseLayer"
+    ],
     "local_changes": "Traveler 80-bone retarget, 60 Hz samples, horizontal pelvis trend removed, optional root heading extracted. No source geometry included in output."
   },
   "60428e3abc09ba83e595d256e3af8c5c976b46cdae599f0802fc82b4a3445168": {
@@ -17,7 +19,14 @@
     "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
     "source_url": "https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0/blob/672074b73ba276876a19e8816ecdc5241817ab47/addons/kaykit_character_pack_adventures/Characters/gltf/Knight.glb",
     "terms": "https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0/blob/672074b73ba276876a19e8816ecdc5241817ab47/LICENSE.txt",
-    "reviewed_clips": ["Jump_Full_Short_Rig", "Sit_Chair_Down_Rig", "Cheer_Rig", "Running_A_Rig"],
+    "reviewed_clips": [
+      "Jump_Full_Short_Rig",
+      "Sit_Chair_Down_Rig",
+      "Cheer_Rig",
+      "Running_A_Rig",
+      "Block_Rig",
+      "1H_Melee_Attack_Slice_Horizontal_Rig"
+    ],
     "local_changes": "Traveler 80-bone retarget, 60 Hz samples, horizontal pelvis trend removed, optional root heading extracted. No KayKit character or equipment geometry included in output."
   }
 }

@@ -11,7 +11,7 @@ func run() -> void:
 	if DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(folder))!=OK:
 		quit(1)
 		return
-	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
+	change_scene_to_file("res://main.tscn")
 	await scene_changed
 	await frames(12)
 	var hud = current_scene.controls

@@ -1,0 +1,279 @@
+extends Control
+
+signal game_requested
+
+const Stage := preload("res://motion_lab/stage.gd")
+const SafeFrame := preload("res://safe_frame.gd")
+const CATEGORIES := ["All motions","Walk","Run / Dash","Jump / Land","Combat","Daily / Emote"]
+const REFERENCES := {"Walk":"Walk","Run / Dash":"Run","Jump / Land":"Launch","Daily / Emote":"Resting"}
+const RATE := [.25,.5,1.,1.5]
+const CATALOG := "res://motion_lab/catalog.json"
+
+var stage := Stage.new()
+var safe := SafeFrame.new()
+var body := BoxContainer.new()
+var options := VBoxContainer.new()
+var category := OptionButton.new()
+var picker := OptionButton.new()
+var speeds := OptionButton.new()
+var camera_angles := Button.new()
+var game := Button.new()
+var next := Button.new()
+var play := Button.new()
+var loop := Button.new()
+var lod := Button.new()
+var compare := Button.new()
+var source_text := Button.new()
+var note := Label.new()
+var progress := ProgressBar.new()
+var library: AnimationLibrary
+var catalog: Dictionary
+var visible_clips: Array[Dictionary] = []
+var selected: Dictionary
+var reference := {}
+var last_draw_frame := -1
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	catalog = JSON.parse_string(FileAccess.get_file_as_string(CATALOG))
+	library = load("res://motion_lab/ExternalMotions.res")
+	create_layout()
+	apply_category(0)
+	if OS.has_feature("avd"):
+		RenderingServer.frame_post_draw.connect(probe)
+
+func create_layout() -> void:
+	var background := ColorRect.new()
+	background.color = Color("172c34")
+	add_child(background)
+	background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(safe)
+	var margin := MarginContainer.new()
+	safe.add_child(margin)
+	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	for edge in ["left","right","top","bottom"]:
+		margin.add_theme_constant_override("margin_"+edge,18)
+	var screen := VBoxContainer.new()
+	screen.add_theme_constant_override("separation",12)
+	margin.add_child(screen)
+	var header := HBoxContainer.new()
+	screen.add_child(header)
+	var title := Label.new()
+	title.text = "Motion Lab"
+	title.add_theme_font_size_override("font_size",32)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header.add_child(title)
+	prepare_button(header,game,"Game test",138)
+	game.pressed.connect(func(): game_requested.emit())
+
+	body.add_theme_constant_override("separation",12)
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	screen.add_child(body)
+	var bezel := PanelContainer.new()
+	bezel.add_theme_stylebox_override("panel",panel_style(Color("3f595b"),10,2))
+	bezel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bezel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body.add_child(bezel)
+	bezel.add_child(stage)
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel",panel_style(Color("203940"),10,12))
+	body.add_child(panel)
+	options.add_theme_constant_override("separation",6)
+	panel.add_child(options)
+
+	prepare_button(options,category,"",0)
+	for name: String in CATEGORIES:
+		category.add_item(name)
+	category.item_selected.connect(apply_category)
+	var selection := make_row()
+	prepare_button(selection,picker,"",0)
+	picker.fit_to_longest_item = false
+	picker.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	picker.item_selected.connect(select_index)
+	prepare_button(selection,next,"Next",62)
+	next.pressed.connect(next_clip)
+
+	prepare_button(options,source_text,"",0)
+	source_text.modulate = Color("f6e7bc")
+	source_text.pressed.connect(show_source)
+	note.custom_minimum_size.y = 35
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	note.add_theme_font_size_override("font_size",15)
+	note.modulate = Color("cad9d7")
+	options.add_child(note)
+
+	var playback := make_row()
+	prepare_button(playback,play,"Pause",84)
+	prepare_button(playback,loop,"Once",78)
+	prepare_button(playback,speeds,"",92)
+	play.pressed.connect(toggle_play)
+	loop.pressed.connect(toggle_loop)
+	for label in ["0.25×","0.5×","1×","1.5×"]:
+		speeds.add_item(label)
+	speeds.select(2)
+	speeds.item_selected.connect(func(index: int): stage.rate = RATE[index])
+
+	var view := make_row()
+	prepare_button(view,camera_angles,"3/4 view",122)
+	camera_angles.pressed.connect(func():
+		stage.angle = (stage.angle+1)%Stage.ANGLES.size()
+		camera_angles.text = ["3/4 view","Front view","Side view","Back view"][stage.angle]
+		stage.update_view())
+	prepare_button(view,lod,"Near detail",116)
+	lod.pressed.connect(func():
+		stage.near_view = not stage.near_view
+		lod.text = "Near detail" if stage.near_view else "Far detail"
+		stage.update_view())
+	prepare_button(options,compare,"Compare with authored pose",0)
+	compare.pressed.connect(compare_pose)
+
+	progress.show_percentage = false
+	progress.max_value = 1.
+	progress.custom_minimum_size.y = 5
+	progress.add_theme_stylebox_override("background",panel_style(Color("11242a"),4,0))
+	progress.add_theme_stylebox_override("fill",panel_style(Color("bcdfc5"),4,0))
+	options.add_child(progress)
+	var caption := Label.new()
+	caption.text = "In-place preview · gameplay foot IK off"
+	caption.add_theme_font_size_override("font_size",14)
+	caption.modulate = Color("c4d5d1")
+	options.add_child(caption)
+
+	safe.reframed.connect(layout)
+	layout()
+
+func panel_style(color: Color,radius: int,padding: int) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = color
+	style.set_corner_radius_all(radius)
+	for side in [SIDE_LEFT,SIDE_RIGHT,SIDE_TOP,SIDE_BOTTOM]:
+		style.set_content_margin(side,padding)
+	return style
+
+func make_row() -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation",7)
+	options.add_child(row)
+	return row
+
+func prepare_button(parent: Container, button: Button, label: String, width: int) -> void:
+	button.text = label
+	button.custom_minimum_size = Vector2(width,44)
+	button.add_theme_font_size_override("font_size",17)
+	button.add_theme_stylebox_override("normal",panel_style(Color("305653"),8,9))
+	button.add_theme_stylebox_override("hover",panel_style(Color("426861"),8,9))
+	button.add_theme_stylebox_override("pressed",panel_style(Color("527961"),8,9))
+	parent.add_child(button)
+
+func layout() -> void:
+	body.vertical = safe.size.x < 800. or safe.size.y > safe.size.x
+	options.custom_minimum_size.x = 0. if body.vertical else 335.
+	stage.custom_minimum_size = Vector2(260,250 if body.vertical else 220)
+	picker.get_popup().max_size = Vector2i(0,mini(get_window().size.y-70,390))
+
+func apply_category(index: int) -> void:
+	visible_clips.clear()
+	picker.clear()
+	for entry: Dictionary in catalog.clips:
+		if index!=0 and entry.category!=CATEGORIES[index]:
+			continue
+		visible_clips.append(entry)
+		picker.add_item(entry.label)
+	select_index(0)
+
+func next_clip() -> void:
+	select_index((picker.selected+1)%visible_clips.size())
+
+func select_index(index: int) -> void:
+	picker.select(index)
+	selected = visible_clips[index]
+	reference = {}
+	apply(selected,0.)
+
+func get_clip(entry: Dictionary) -> Animation:
+	var id: String = entry.id
+	if entry.source=="Actions.glb":
+		return stage.actor.motion.actions.clips[id]
+	if entry.get("game_resource",false):
+		return load("res://avatar/humanoid/"+id+".res")
+	return library.get_animation(id)
+
+func apply(entry: Dictionary, fraction: float) -> void:
+	var action := get_clip(entry)
+	stage.select(action,action.length*fraction,entry.loop,float(entry.get("stage_lift",0.)))
+	var origin: Dictionary = catalog.sources[entry.source]
+	source_text.text = origin.kind+"  ·  "+origin.license
+	note.text = entry.note
+	var can_compare: bool = entry.source!="Actions.glb" and REFERENCES.has(entry.category)
+	compare.disabled = not can_compare and reference.is_empty()
+	compare.text = "Return to "+selected.label if not reference.is_empty() else "Compare with authored pose"
+	loop.text = "Loop" if stage.looping else "Once"
+
+func show_source() -> void:
+	var entry: Dictionary = selected if reference.is_empty() else reference
+	var origin: Dictionary = catalog.sources[entry.source]
+	var details := AcceptDialog.new()
+	details.title = "Motion source"
+	details.name = "SourceAcceptDialog"
+	var lines := PackedStringArray([entry.label,origin.author,origin.license,entry.source])
+	if entry.has("action"):
+		lines.append(entry.action)
+	if origin.has("url"):
+		lines.append(origin.url)
+		lines.append(origin.license_url)
+	lines.append("")
+	lines.append(entry.note)
+	details.dialog_text = "
+".join(lines)
+	details.get_label().autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	details.confirmed.connect(details.queue_free)
+	details.canceled.connect(details.queue_free)
+	add_child(details)
+	details.popup_centered(Vector2i(370,270))
+
+func compare_pose() -> void:
+	var phase := stage.clock/stage.clip.length
+	if reference.is_empty():
+		var id: String = selected.get("reference",REFERENCES[selected.category])
+		for entry: Dictionary in catalog.clips:
+			if entry.id==id:
+				reference = entry
+				break
+		apply(reference,phase)
+	else:
+		reference = {}
+		apply(selected,phase)
+
+func toggle_play() -> void:
+	if not stage.playing and stage.clock>=stage.clip.length:
+		stage.clock = 0.
+		stage.draw_pose(1./60.)
+	stage.playing = not stage.playing
+
+func toggle_loop() -> void:
+	stage.looping = not stage.looping
+	loop.text = "Loop" if stage.looping else "Once"
+
+func _process(_dt: float) -> void:
+	if not stage.clip:
+		return
+	progress.value = stage.clock/stage.clip.length
+	play.text = "Pause" if stage.playing else ("Replay" if stage.clock>=stage.clip.length else "Play")
+
+func probe() -> void:
+	if not stage.clip:
+		return
+	var frame := Engine.get_frames_drawn()
+	if frame==last_draw_frame:
+		return
+	last_draw_frame=frame
+	var current: String = selected.id if reference.is_empty() else reference.id
+	print("Motion Lab frame ",JSON.stringify({"frame":frame,"size":[get_window().size.x,get_window().size.y],
+		"clip":current,"time":stage.clock,"playing":stage.playing,"loop":stage.looping,"angle":stage.angle,
+		"near":stage.actor.close,"bones":stage.actor.rig.get_bone_count(),"game":point(game),
+		"next":point(next),"play":point(play),"loop_button":point(loop),"lod":point(lod),
+		"compare":point(compare),"camera":point(camera_angles)}))
+
+func point(button: Control) -> Array:
+	var p := get_viewport().get_screen_transform()*button.get_global_rect().get_center()
+	return [roundi(p.x),roundi(p.y)]

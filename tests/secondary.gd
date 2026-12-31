@@ -127,7 +127,7 @@ func exercise(pattern: Array, near: bool) -> void:
 		check(active[key]>.025 and active[key]<.82,"bounded independent motion "+key)
 
 func run() -> void:
-	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
+	change_scene_to_file("res://main.tscn")
 	await scene_changed
 	await frames(8)
 	actor = current_scene.model

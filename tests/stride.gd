@@ -5,7 +5,7 @@ func tap(p: Vector2, id: int = 5) -> void:
 	touch(p,false,id)
 
 func run() -> void:
-	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
+	change_scene_to_file("res://main.tscn")
 	await scene_changed
 	await frames(12)
 	var hud := current_scene.controls as Control

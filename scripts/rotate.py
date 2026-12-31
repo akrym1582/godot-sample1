@@ -246,14 +246,64 @@ def rotate_launcher(target,deadline):
         time.sleep(.25)
 
 
-def cold(size):
+def lab_frame(size, after=0, test=lambda s: True):
+    deadline = time.monotonic()+45
+    state = None
+    while time.monotonic()<deadline:
+        log = adb("logcat","-d","--pid="+pid,"-v","raw","-s","godot:I").decode()
+        if "ERROR:" in log or "SCRIPT ERROR" in log:
+            raise RuntimeError(log[-3000:])
+        rows = [line.removeprefix("Motion Lab frame ") for line in log.splitlines()
+                if line.startswith("Motion Lab frame ")]
+        if rows:
+            state = json.loads(rows[-1])
+            if state["frame"]>after and state["size"]==size and test(state):
+                check(state["bones"]==91,"Motion Lab hero "+state["clip"])
+                return state
+        time.sleep(.25)
+    raise RuntimeError(f"No matching Motion Lab frame for {size}: {state}")
+
+
+def exercise_lab(s,size):
+    tap(s,"next")
+    s = lab_frame(size,s["frame"],lambda v:v["clip"]=="KayJump" and v["time"]>.05)
+    tap(s,"next")
+    s = lab_frame(size,s["frame"],lambda v:v["clip"]=="UALWalk" and v["time"]>.05)
+    tap(s,"play")
+    s = lab_frame(size,s["frame"],lambda v:not v["playing"])
+    paused = lab_frame(size,s["frame"])
+    check(abs(paused["time"]-s["time"])<.00001,"Motion Lab pauses actual animation")
+    tap(paused,"compare")
+    s = lab_frame(size,paused["frame"],lambda v:v["clip"]=="Walk")
+    tap(s,"compare")
+    s = lab_frame(size,s["frame"],lambda v:v["clip"]=="UALWalk")
+    tap(s,"loop_button")
+    s = lab_frame(size,s["frame"],lambda v:not v["loop"])
+    tap(s,"camera")
+    s = lab_frame(size,s["frame"],lambda v:v["angle"]==1)
+    tap(s,"lod")
+    s = lab_frame(size,s["frame"],lambda v:not v["near"])
+    capture("motion-lab-portrait",size)
+    turn(landscape)
+    s = lab_frame(landscape,s["frame"],lambda v:v["clip"]=="UALWalk" and v["angle"]==1 and not v["near"])
+    capture("motion-lab-landscape",landscape)
+    turn(size)
+    return lab_frame(size,s["frame"],lambda v:v["clip"]=="UALWalk")
+
+
+def cold(size,check_lab=False):
     global pid,last
     turn(size)
     launch()
     pid = shell("pidof",pkg)
     last = 0
     check(pid.isdigit(),"cold PID "+pid)
-    s = frame(size,lambda v:idle(v) and v["frame"]>=5,"cold start")
+    if not preview_revision:
+        lab = lab_frame(size,test=lambda v:v["clip"]=="Female1Walk" and v["time"]>.03)
+        if check_lab:
+            lab = exercise_lab(lab,size)
+        tap(lab,"game")
+    s = frame(size,lambda v:idle(v) and v["frame"]>=5,"cold start through Game test")
     if preview_revision:
         log = adb("logcat","-d","--pid="+pid,"-v","raw","-s","godot:I").decode()
         check(f"IslandLife preview {preview_revision} bones=91 human_skeletons=1" in log,
@@ -356,7 +406,7 @@ def run():
     shell("run-as",pkg,"sh","-c", """'echo "{\\"version\\":1,\\"parts\\":{\\"Hair\\":\\"Bob\\"}}" > files/wardrobe.json'""")
     old = shell("run-as",pkg,"cat","files/wardrobe.json")
     check(json.loads(old)["parts"]["Hair"]=="Bob","saved preference fixture")
-    s = cold(portrait)
+    s = cold(portrait,check_lab=True)
     log = adb("logcat","-d","--pid="+pid,"-v","raw","-s","godot:I").decode()
     check(("TUBE 1007 2014" in log and "TUBE 7199 14398" in log), "independent garment both LODs")
     check("WAFUKU 6132 11057" in log and "WAFUKU 44793 85773" in log, "wrap, pockets and ties both LODs")
@@ -431,6 +481,13 @@ def run():
     frame(landscape,lambda v:not v["automatic"],"restore default before locomotion checks")
     subprocess.run([sys.executable,"scripts/stride_avd.py",pkg],check=True)
     s = frame(landscape,idle,"before rapid HOME trials")
+    if not preview_revision:
+        tap(s,"lab")
+        lab = lab_frame(landscape,s["frame"],lambda v:v["clip"]=="Female1Walk")
+        tap(lab,"game")
+        resumed = frame(landscape,idle,"returned from Motion Lab")
+        same(s,resumed)
+        s = resumed
 
     # Preserve rapid failures and test the other mode in an independent app
     # session if the engine cannot resume. Never relaunch within a trial.

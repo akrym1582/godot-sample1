@@ -6,7 +6,7 @@ func at(p: Vector2) -> Vector2:
 	return hud.get_global_transform_with_canvas()*p
 
 func run() -> void:
-	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
+	change_scene_to_file("res://main.tscn")
 	await scene_changed
 	await frames(8)
 	var limit := Engine.max_fps

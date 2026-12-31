@@ -3,7 +3,7 @@ extends "res://tests/movement.gd"
 # Same camera for both builds. The first shot shows the front and side
 # of the sleeve. The second holds the waist and back pleats in frame.
 func run() -> void:
-	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
+	change_scene_to_file("res://main.tscn")
 	await scene_changed
 	await frames(40)
 	var hud: Control = current_scene.controls

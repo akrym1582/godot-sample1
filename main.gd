@@ -17,6 +17,7 @@ var camera := Camera3D.new()
 var boom := 4.55
 var arm_ready := false
 var ui := preload("res://safe_frame.gd").new()
+var lab: Control
 
 func _ready() -> void:
 	if OS.has_feature("rig_preview"):
@@ -53,6 +54,8 @@ func _ready() -> void:
 	layer.add_child(ui)
 	controls.automatic = "--stride" in OS.get_cmdline_user_args()
 	controls.cleared.connect(stop_stride)
+	controls.lab_available = not legacy_rig
+	controls.motion_lab_requested.connect(open_motion_lab)
 	controls.mode_requested.connect(toggle_mode)
 	ui.add_child(controls)
 	controls.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -94,6 +97,29 @@ func _ready() -> void:
 		await get_tree().create_timer(2.0).timeout
 		print("IslandLife profile fps=",Engine.get_frames_per_second()," static_bytes=",OS.get_static_memory_usage()," draws=",Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
 		print("IslandLife controls ",controls.size," ",DisplayServer.window_get_size())
+
+func open_motion_lab() -> void:
+	if lab or legacy_rig:
+		return
+	controls.clear()
+	controls.hide()
+	island.hide()
+	player.hide()
+	lab = load("res://motion_lab/lab.gd").new()
+	ui.get_parent().add_child(lab)
+	lab.game.text = "Back to game"
+	lab.game_requested.connect(close_motion_lab,CONNECT_DEFERRED)
+
+func close_motion_lab() -> void:
+	if not lab:
+		return
+	lab.hide()
+	lab.queue_free()
+	lab = null
+	island.show()
+	player.show()
+	controls.clear()
+	controls.show()
 
 func reset_contacts() -> void:
 	if OS.has_feature("avd"):
@@ -145,6 +171,8 @@ func _process(delta: float) -> void:
 	model.update_detail(boom)
 
 func _physics_process(delta: float) -> void:
+	if lab:
+		return
 	arm_ready = true
 	var direction := Vector3(controls.stick.x,0,controls.stick.y).rotated(Vector3.UP,arm.rotation.y)
 	var grounded := player.is_on_floor()
@@ -234,6 +262,8 @@ func preview_frame() -> void:
 
 # Read-only CI telemetry after rendering. Input is always sent through adb.
 func probe() -> void:
+	if lab:
+		return
 	var screen := get_viewport().get_screen_transform()*controls.get_global_transform_with_canvas()
 	var safe := screen*Rect2(Vector2.ZERO,controls.size)
 	var hud := controls
@@ -256,11 +286,12 @@ func probe() -> void:
 		status.merge({"revision":model.revision,"lod_crossings":model.lod_crossings,
 			"blink":model.meshes[3].get_blend_shape_value(0),"jaw":model.display_jaw,
 			"fps":Engine.get_frames_per_second()})
-	for key in ["walk","jump","license","view","tree","plaza","meter","detail","mode"]:
+	for key in ["walk","jump","license","view","tree","plaza","meter","detail","mode","lab"]:
 		var point: Vector2
 		match key:
 			"tree": point = hud.center()+Vector2(55,-55)
 			"plaza": point = Vector2(hud.size.x-108,50)
+			"lab": point = controls.LAB.get_center()
 			"mode": point = hud.mode_button().get_center()
 			"meter": point = hud.STATS.get_center()
 			"detail": point = Vector2(hud.size.x-270,50)

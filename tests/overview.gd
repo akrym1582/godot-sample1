@@ -2,7 +2,7 @@ extends "res://tests/smoke_test.gd"
 
 # Survey camera for checking layout only. Show the far tree meshes at map scale.
 func run() -> void:
-	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
+	change_scene_to_file("res://main.tscn")
 	await scene_changed
 	current_scene.controls.get_parent().hide()
 	var camera := Camera3D.new()

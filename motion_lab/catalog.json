@@ -1,0 +1,355 @@
+{
+  "sources": {
+    "Actions.glb": {
+      "kind": "IslandLife",
+      "author": "IslandLife",
+      "license": "Project original"
+    },
+    "Female1_C03_Run.bvh": {
+      "kind": "ACCAD",
+      "author": "ACCAD / The Ohio State University",
+      "license": "CC BY 3.0",
+      "url": "https://accad.osu.edu/research/motion-lab/mocap-system-and-data",
+      "license_url": "https://creativecommons.org/licenses/by/3.0/",
+      "sha256": "5d7cc9d93b44eccd6082f53a487b977d82c8fa8e3018a145d10480f3cad012c0"
+    },
+    "Female1_B09_WalkTurnLeft90.bvh": {
+      "kind": "ACCAD",
+      "author": "ACCAD / The Ohio State University",
+      "license": "CC BY 3.0",
+      "url": "https://accad.osu.edu/research/motion-lab/mocap-system-and-data",
+      "license_url": "https://creativecommons.org/licenses/by/3.0/",
+      "sha256": "9930bf3df5f800fae554d235c9f077cb6427b6e06e18197a95b2e74c662f2b92"
+    },
+    "Female1_B05_WalkBackwards.bvh": {
+      "kind": "ACCAD",
+      "author": "ACCAD / The Ohio State University",
+      "license": "CC BY 3.0",
+      "url": "https://accad.osu.edu/research/motion-lab/mocap-system-and-data",
+      "license_url": "https://creativecommons.org/licenses/by/3.0/",
+      "sha256": "b60e407af42c758d7dee611796ff2de2d5904d0765bd60e343cd5f64a0e8efb5"
+    },
+    "Female1_C24_SideStepLeft.bvh": {
+      "kind": "ACCAD",
+      "author": "ACCAD / The Ohio State University",
+      "license": "CC BY 3.0",
+      "url": "https://accad.osu.edu/research/motion-lab/mocap-system-and-data",
+      "license_url": "https://creativecommons.org/licenses/by/3.0/",
+      "sha256": "b77616fd2fd3cd26686f228200d40a182690905f12f0de9645fbcce5de45d254"
+    },
+    "Female1_A07_Crouch.bvh": {
+      "kind": "ACCAD",
+      "author": "ACCAD / The Ohio State University",
+      "license": "CC BY 3.0",
+      "url": "https://accad.osu.edu/research/motion-lab/mocap-system-and-data",
+      "license_url": "https://creativecommons.org/licenses/by/3.0/",
+      "sha256": "a1639e579ed0948f6d5c1fb30e916bfa643baa426db4ee4c1fc1a51af2c72b85"
+    },
+    "Female1_D3_ConversationGestures.bvh": {
+      "kind": "ACCAD",
+      "author": "ACCAD / The Ohio State University",
+      "license": "CC BY 3.0",
+      "url": "https://accad.osu.edu/research/motion-lab/mocap-system-and-data",
+      "license_url": "https://creativecommons.org/licenses/by/3.0/",
+      "sha256": "e04a5dfb68f58ef0d47bbbe062c7e021965b53d7d84c32fd43e7f0251256df66"
+    },
+    "Female1_C20_RunToJumpToWalk.bvh": {
+      "kind": "ACCAD",
+      "author": "ACCAD / The Ohio State University",
+      "license": "CC BY 3.0",
+      "url": "https://accad.osu.edu/research/motion-lab/mocap-system-and-data",
+      "license_url": "https://creativecommons.org/licenses/by/3.0/",
+      "sha256": "a2f8efc0e32b091c602bd66ad6345babf55cd11cfbd9b8d08523e3f2dea0c5d2"
+    },
+    "Female1_B03_Walk1.bvh": {
+      "kind": "ACCAD",
+      "author": "ACCAD / The Ohio State University",
+      "license": "CC BY 3.0",
+      "url": "https://accad.osu.edu/research/motion-lab/mocap-system-and-data",
+      "license_url": "https://creativecommons.org/licenses/by/3.0/",
+      "sha256": "10acc687217a734ed2cb06e4f8d8e842a86a0f5f6946c03db7a93f07eba5edd3"
+    },
+    "Knight.glb": {
+      "kind": "KayKit",
+      "author": "Kay Lousberg",
+      "license": "CC0 1.0",
+      "url": "https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0/blob/672074b73ba276876a19e8816ecdc5241817ab47/addons/kaykit_character_pack_adventures/Characters/gltf/Knight.glb",
+      "download": "https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0/blob/672074b73ba276876a19e8816ecdc5241817ab47/addons/kaykit_character_pack_adventures/Characters/gltf/Knight.glb",
+      "terms": "https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0/blob/672074b73ba276876a19e8816ecdc5241817ab47/LICENSE.txt",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "sha256": "60428e3abc09ba83e595d256e3af8c5c976b46cdae599f0802fc82b4a3445168"
+    },
+    "Walk_forwards.fbx": {
+      "kind": "Quaternius",
+      "author": "Quaternius; retargeted, cleaned and exported by KinemIQ",
+      "license": "CC0 1.0",
+      "url": "https://quaternius.com/packs/universalanimationlibrary.html",
+      "download": "https://github.com/Kinemiq/free-game-animations/releases/download/v1.0/KinemIQ_Free_Animations_CC0_FBX.zip",
+      "terms": "https://github.com/Kinemiq/free-game-animations/tree/v1.0",
+      "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "sha256": "1b266cd12c96ebcb3df1f374962621434ed7bebba6e157d475ed13984cd86374"
+    }
+  },
+  "clips": [
+    {
+      "id": "Female1Walk",
+      "label": "ACCAD natural walk",
+      "category": "Walk",
+      "loop": true,
+      "source": "Female1_B03_Walk1.bvh",
+      "note": "Adapted game clip · preview without gameplay IK",
+      "game_resource": true
+    },
+    {
+      "id": "KayJump",
+      "label": "KayKit short jump",
+      "category": "Jump / Land",
+      "loop": false,
+      "source": "Knight.glb",
+      "note": "Retarget study · floor timing unadjusted",
+      "action": "Jump_Full_Short_Rig",
+      "stage_lift": -0.013
+    },
+    {
+      "id": "UALWalk",
+      "label": "Quaternius forward walk",
+      "category": "Walk",
+      "loop": true,
+      "source": "Walk_forwards.fbx",
+      "note": "Retarget study · floor timing unadjusted",
+      "action": "Armature|Walk_forwards|BaseLayer",
+      "stage_lift": -0.022
+    },
+    {
+      "id": "Female1RunningJump",
+      "label": "ACCAD running jump",
+      "category": "Jump / Land",
+      "loop": false,
+      "source": "Female1_C20_RunToJumpToWalk.bvh",
+      "note": "Retarget study · floor timing unadjusted",
+      "crop": [
+        30,
+        72
+      ],
+      "wrist": true,
+      "stage_lift": -0.11
+    },
+    {
+      "id": "Walk",
+      "label": "Authored walk",
+      "category": "Walk",
+      "loop": true,
+      "source": "Actions.glb",
+      "note": "Authored game pose",
+      "stage_lift": 0.016
+    },
+    {
+      "id": "Run",
+      "label": "Authored run",
+      "category": "Run / Dash",
+      "loop": true,
+      "source": "Actions.glb",
+      "note": "Authored game pose",
+      "stage_lift": 0.021
+    },
+    {
+      "id": "Dash",
+      "label": "Authored dash",
+      "category": "Run / Dash",
+      "loop": true,
+      "source": "Actions.glb",
+      "note": "Authored game pose",
+      "stage_lift": 0.033
+    },
+    {
+      "id": "Launch",
+      "label": "Authored takeoff",
+      "category": "Jump / Land",
+      "loop": false,
+      "source": "Actions.glb",
+      "note": "Authored game pose",
+      "stage_lift": 0.037
+    },
+    {
+      "id": "Rise",
+      "label": "Authored rise",
+      "category": "Jump / Land",
+      "loop": false,
+      "source": "Actions.glb",
+      "note": "Authored game pose"
+    },
+    {
+      "id": "Fall",
+      "label": "Authored fall",
+      "category": "Jump / Land",
+      "loop": false,
+      "source": "Actions.glb",
+      "note": "Authored game pose",
+      "stage_lift": 0.013
+    },
+    {
+      "id": "Land",
+      "label": "Authored landing",
+      "category": "Jump / Land",
+      "loop": false,
+      "source": "Actions.glb",
+      "note": "Authored game pose",
+      "stage_lift": 0.013
+    },
+    {
+      "id": "Resting",
+      "label": "Authored idle",
+      "category": "Daily / Emote",
+      "loop": true,
+      "source": "Actions.glb",
+      "note": "Authored game pose",
+      "stage_lift": -0.012
+    },
+    {
+      "id": "Female1Run",
+      "label": "ACCAD natural run",
+      "category": "Run / Dash",
+      "loop": true,
+      "source": "Female1_C03_Run.bvh",
+      "note": "Retarget study · sleeve may cross the sheath",
+      "crop": [
+        10,
+        32
+      ],
+      "wrist": true,
+      "stage_lift": -0.105
+    },
+    {
+      "id": "Female1Turn",
+      "label": "ACCAD left turn",
+      "category": "Walk",
+      "loop": false,
+      "source": "Female1_B09_WalkTurnLeft90.bvh",
+      "note": "Retarget study · floor timing unadjusted",
+      "crop": [
+        68,
+        158
+      ],
+      "wrist": true,
+      "stage_lift": 0.03
+    },
+    {
+      "id": "Female1Back",
+      "label": "ACCAD backward walk",
+      "category": "Walk",
+      "loop": true,
+      "source": "Female1_B05_WalkBackwards.bvh",
+      "note": "Retarget study · floor timing unadjusted",
+      "crop": [
+        60,
+        110
+      ],
+      "wrist": true,
+      "stage_lift": 0.022
+    },
+    {
+      "id": "Female1Side",
+      "label": "ACCAD left sidestep",
+      "category": "Walk",
+      "loop": false,
+      "source": "Female1_C24_SideStepLeft.bvh",
+      "note": "Retarget study · floor timing unadjusted",
+      "crop": [
+        10,
+        100
+      ],
+      "wrist": true,
+      "stage_lift": 0.023
+    },
+    {
+      "id": "Female1Crouch",
+      "label": "ACCAD crouch",
+      "category": "Daily / Emote",
+      "loop": false,
+      "source": "Female1_A07_Crouch.bvh",
+      "note": "Retarget study · floor timing unadjusted",
+      "crop": [
+        61,
+        127
+      ],
+      "wrist": true,
+      "stage_lift": 0.019
+    },
+    {
+      "id": "Female1Talk",
+      "label": "ACCAD conversation",
+      "category": "Daily / Emote",
+      "loop": false,
+      "source": "Female1_D3_ConversationGestures.bvh",
+      "note": "Retarget study · floor timing unadjusted",
+      "crop": [
+        440,
+        560
+      ],
+      "wrist": true,
+      "stage_lift": 0.012
+    },
+    {
+      "id": "Female1Flight",
+      "label": "ACCAD airborne cut",
+      "category": "Jump / Land",
+      "loop": false,
+      "source": "Female1_C20_RunToJumpToWalk.bvh",
+      "note": "Airborne pose fragment · preview without game IK",
+      "game_resource": true,
+      "reference": "Rise",
+      "stage_lift": -0.01
+    },
+    {
+      "id": "Female1Touchdown",
+      "label": "ACCAD touchdown cut",
+      "category": "Jump / Land",
+      "loop": false,
+      "source": "Female1_C20_RunToJumpToWalk.bvh",
+      "note": "Landing pose fragment · preview without game IK",
+      "game_resource": true,
+      "reference": "Land",
+      "stage_lift": -0.145
+    },
+    {
+      "id": "KayRun",
+      "label": "KayKit stylized run",
+      "category": "Run / Dash",
+      "loop": true,
+      "source": "Knight.glb",
+      "note": "Retarget study · floor timing unadjusted",
+      "action": "Running_A_Rig",
+      "stage_lift": -0.031
+    },
+    {
+      "id": "KayGuard",
+      "label": "KayKit guard",
+      "category": "Combat",
+      "loop": false,
+      "source": "Knight.glb",
+      "note": "Retarget study · sleeve contact unadjusted",
+      "action": "Block_Rig",
+      "stage_lift": -0.012
+    },
+    {
+      "id": "KaySlash",
+      "label": "KayKit horizontal swing",
+      "category": "Combat",
+      "loop": false,
+      "source": "Knight.glb",
+      "note": "Retarget study · sword stays sheathed",
+      "action": "1H_Melee_Attack_Slice_Horizontal_Rig",
+      "stage_lift": -0.004
+    },
+    {
+      "id": "KayCheer",
+      "label": "KayKit cheer",
+      "category": "Daily / Emote",
+      "loop": false,
+      "source": "Knight.glb",
+      "note": "Retarget study · floor timing unadjusted",
+      "action": "Cheer_Rig",
+      "stage_lift": -0.013
+    }
+  ]
+}

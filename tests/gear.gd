@@ -3,7 +3,7 @@ extends "res://tests/movement.gd"
 const Gear = preload("res://avatar/aoi.gd")
 
 func run() -> void:
-	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
+	change_scene_to_file("res://main.tscn")
 	await scene_changed
 	await frames(8)
 	var actor = current_scene.model

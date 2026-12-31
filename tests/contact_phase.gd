@@ -27,7 +27,7 @@ func contact_event(traces: Array, entering: bool) -> Array:
 	return [velocity.size(),percentile(velocity,.95),percentile(acceleration,.95)]
 
 func run() -> void:
-	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
+	change_scene_to_file("res://main.tscn")
 	await scene_changed
 	actor = current_scene.model
 	var game := current_scene

@@ -4,7 +4,7 @@ func _initialize() -> void:
 
 func run() -> void:
 	var start := Time.get_ticks_usec()
-	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
+	change_scene_to_file("res://main.tscn")
 	await scene_changed
 	await RenderingServer.frame_post_draw
 	print("First ms ",(Time.get_ticks_usec()-start)/1000.)

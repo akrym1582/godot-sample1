@@ -41,7 +41,7 @@ func cross_floor(target_z: float,edge: float,top: float,sign_z: float,hold: int 
 	return reached and supported and count>0
 
 func run() -> void:
-	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
+	change_scene_to_file("res://main.tscn")
 	await scene_changed
 	await frames(4)
 	var island := current_scene.island as Island

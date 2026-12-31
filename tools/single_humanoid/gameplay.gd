@@ -13,7 +13,7 @@ func start_scene() -> void:
 		push_error("Generate the candidate GLBs first.")
 		quit(1)
 		return
-	var game := load(ProjectSettings.get_setting("application/run/main_scene")).instantiate() as Node3D
+	var game := load("res://main.tscn").instantiate() as Node3D
 	game.model.free()
 	var candidate := Single.new()
 	candidate.folder = folder

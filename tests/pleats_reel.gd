@@ -10,7 +10,7 @@ func run() -> void:
 	var rate := int(args[1]) if record else 60
 	assert(rate in [30,60,90])
 	Engine.physics_ticks_per_second = rate
-	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
+	change_scene_to_file("res://main.tscn")
 	await scene_changed
 	await frames(rate*2/3+(int(args[2]) if record else 0))
 	var hud: Control = current_scene.controls
