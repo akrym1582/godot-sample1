@@ -338,6 +338,11 @@ def exercise_lab(s,size):
 
 
 def settled_lab_rotation(size, previous_frame, test):
+    wait_display_input(size)
+    return lab_frame(size,previous_frame,test)
+
+
+def wait_display_input(size):
     # Godot can report the new viewport before Android presents it.
     # One focus sample can arrive before Android applies the new input bounds.
     # Require stable rotation and focus, then use a fresh frame for the tap.
@@ -352,11 +357,11 @@ def settled_lab_rotation(size, previous_frame, test):
             if settled_since is None:
                 settled_since = time.monotonic()
             elif time.monotonic()-settled_since>=.5:
-                return lab_frame(size,previous_frame,test)
+                return
         else:
             settled_since = None
         time.sleep(.25)
-    raise RuntimeError(f"Motion Lab display and input did not settle at {size}")
+    raise RuntimeError(f"Android display and input did not settle at {size}")
 
 
 def cold(size,check_lab=False):
@@ -492,6 +497,7 @@ def run():
     tap(s,"license")
     s = frame(portrait,lambda v:v["licenses"],"open licenses")
     turn(landscape)
+    wait_display_input(landscape)
     rotated = frame(landscape,lambda v:v["licenses"],"landscape licenses")
     same(s,rotated)
     capture("notices",landscape)
