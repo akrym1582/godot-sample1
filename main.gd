@@ -16,6 +16,9 @@ var arm_ready := false
 var ui := preload("res://safe_frame.gd").new()
 
 func _ready() -> void:
+	if OS.has_feature("rig_preview"):
+		model.free()
+		model = load("res://preview/android_traveler.gd").new()
 	add_child(island)
 	add_child(player)
 	player.floor_snap_length = 0.36
@@ -28,6 +31,10 @@ func _ready() -> void:
 	hit.position.y = 0.95
 	player.add_child(hit)
 	player.add_child(model)
+	if model.rig==null:
+		set_process(false)
+		set_physics_process(false)
+		return
 	player.add_child(arm)
 	arm.position.y = 1.2
 	arm.add_excluded_object(player.get_rid())
@@ -46,6 +53,23 @@ func _ready() -> void:
 	controls.mode_requested.connect(toggle_mode)
 	ui.add_child(controls)
 	controls.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	if OS.has_feature("rig_preview"):
+		var title := Label.new()
+		title.text = "Rig Preview  ·  %s  ·  %d bones" % [model.revision.left(12),model.rig.get_bone_count()]
+		title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		title.add_theme_constant_override("outline_size",5)
+		title.add_theme_font_size_override("font_size",16)
+		ui.add_child(title)
+		title.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+		title.offset_top = -30.
+		title.offset_bottom = -4.
+		title.grow_horizontal = Control.GROW_DIRECTION_BOTH
+		var skeletons := model.find_children("*","Skeleton3D",true,false)
+		skeletons.erase(model.coat)
+		skeletons.erase(model.tube)
+		print("IslandLife preview ",model.revision," bones=",model.rig.get_bone_count()," human_skeletons=",skeletons.size())
+		RenderingServer.frame_post_draw.connect(preview_frame)
 	controls.orbit.connect(rotate_view)
 	controls.zoom.connect(change_distance)
 	controls.reset_requested.connect(home)
@@ -200,6 +224,11 @@ func _notification(what: int) -> void:
 			ui.refresh.call_deferred()
 			reset_contacts.call_deferred()
 
+func preview_frame() -> void:
+	if arm_ready:
+		print("IslandLife preview interactive_ms=",Time.get_ticks_msec()," frame=",Engine.get_frames_drawn())
+		RenderingServer.frame_post_draw.disconnect(preview_frame)
+
 # Read-only CI telemetry after rendering. Input is always sent through adb.
 func probe() -> void:
 	var screen := get_viewport().get_screen_transform()*controls.get_global_transform_with_canvas()
@@ -217,6 +246,10 @@ func probe() -> void:
 		"bones":model.rig.get_bone_count(),"pose":model.motion.state,"near":model.close,
 		"licenses":ui.get_node("Notices").visible
 	}
+	if OS.has_feature("rig_preview"):
+		status.merge({"revision":model.revision,"lod_crossings":model.lod_crossings,
+			"blink":model.meshes[3].get_blend_shape_value(0),"jaw":model.display_jaw,
+			"fps":Engine.get_frames_per_second()})
 	for key in ["walk","jump","license","view","tree","plaza","meter","detail","mode"]:
 		var point: Vector2
 		match key:

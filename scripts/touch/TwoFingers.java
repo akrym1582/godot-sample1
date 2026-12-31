@@ -12,6 +12,7 @@ public final class TwoFingers extends Instrumentation {
     private final MotionEvent.PointerProperties[] ids = new MotionEvent.PointerProperties[2];
     private final MotionEvent.PointerCoords[] points = new MotionEvent.PointerCoords[2];
     private long down;
+    private int step;
 
     @Override public void onCreate(Bundle args) {
         super.onCreate(args);
@@ -24,6 +25,7 @@ public final class TwoFingers extends Instrumentation {
             points[i].y = Integer.parseInt(args.getString("y" + i));
             points[i].pressure = points[i].size = 1;
         }
+        step = Integer.parseInt(args.getString("step", "8"));
         start();
     }
 
@@ -46,7 +48,7 @@ public final class TwoFingers extends Instrumentation {
         send(MotionEvent.ACTION_POINTER_DOWN | second, 2);
         for (int i = 0; i < 8; i++) {
             SystemClock.sleep(45);
-            points[1].x += 8;
+            points[1].x += step;
             send(MotionEvent.ACTION_MOVE, 2);
         }
         SystemClock.sleep(1600);
