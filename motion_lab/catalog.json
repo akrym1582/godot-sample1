@@ -211,7 +211,7 @@
       "category": "Run / Dash",
       "loop": true,
       "source": "Female1_C03_Run.bvh",
-      "note": "Retarget study · floor timing unadjusted",
+      "note": "Retarget study · sleeve may cross the sheath",
       "crop": [
         10,
         32
@@ -327,7 +327,7 @@
       "category": "Combat",
       "loop": false,
       "source": "Knight.glb",
-      "note": "Retarget study · floor timing unadjusted",
+      "note": "Retarget study · sleeve contact unadjusted",
       "action": "Block_Rig",
       "stage_lift": -0.012
     },
