@@ -54,7 +54,7 @@ func observe(cloth: Array, radius: int, dash: bool) -> void:
 		check(span(samples,i,170,180)<.6,"fold settles after release")
 
 func run() -> void:
-	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
+	change_scene_to_file("res://main.tscn")
 	await scene_changed
 	await frames(24)
 	actor = current_scene.model

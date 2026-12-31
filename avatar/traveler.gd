@@ -88,10 +88,13 @@ func update_detail(distance: float) -> void:
 	meshes[3].set_blend_shape_value(0,blink)
 
 func animate(dt: float, speed: float, vertical: float, grounded: bool, normal: Vector3, turn: float) -> void:
-	elapsed += dt
-	var t := fmod(elapsed,7.6)
-	var blink := minf(absf(t-1.8),absf(t-5.12))
-	meshes[3].set_blend_shape_value(0,1.-smoothstep(.014,.102,blink))
+	blink(dt)
 	drive_body(dt,speed,vertical,grounded,normal,turn)
 	if tube: tube.step(motion,dt,-vertical if coat and coat.garment and not grounded else 0.)
 	if coat: coat.step(motion,tube,meshes[0].skin,dt)
+
+func blink(dt: float) -> void:
+	elapsed += dt
+	var t := fmod(elapsed,7.6)
+	var lid := minf(absf(t-1.8),absf(t-5.12))
+	meshes[3].set_blend_shape_value(0,1.-smoothstep(.014,.102,lid))

@@ -1,7 +1,7 @@
 extends "res://tests/rig.gd"
 
 func start_scene() -> void:
-	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
+	change_scene_to_file("res://main.tscn")
 
 func run() -> void:
 	var record := DisplayServer.get_name()!="headless"

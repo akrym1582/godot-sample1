@@ -3,7 +3,7 @@ extends "res://tests/movement.gd"
 # Render with --fixed-fps 30 --resolution 960x540. A single sequence of touch
 # events for both cameras. The closer take uses the game's pinch zoom limit.
 func run() -> void:
-	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
+	change_scene_to_file("res://main.tscn")
 	await scene_changed
 	await frames(12)
 	var hud := current_scene.controls as Control

@@ -15,6 +15,17 @@ func run() -> void:
 	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
 	await scene_changed
 	await process_frame
+	var game: Button = current_scene.lab.game
+	var target := game.get_global_rect().get_center()
+	for pressed in [true,false]:
+		var click := InputEventMouseButton.new()
+		click.button_index = MOUSE_BUTTON_LEFT
+		click.position = target
+		click.global_position = target
+		click.pressed = pressed
+		root.push_input(click,true)
+	await scene_changed
+	await process_frame
 	await physics_frame
 	await physics_frame
 	if not root.get_camera_3d() or not await capture("village"):

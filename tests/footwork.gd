@@ -77,7 +77,7 @@ func hill_input(i: int, origin: Vector2) -> void:
 
 func verify(rate: int) -> void:
 	Engine.physics_ticks_per_second = rate
-	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
+	change_scene_to_file("res://main.tscn")
 	await scene_changed
 	await frames(12)
 	actor = current_scene.model

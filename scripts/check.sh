@@ -13,6 +13,7 @@ run --quit-after 5
 run --script res://tests/write_notices.gd
 run --script res://tests/run_tests.gd
 run --script res://tests/smoke_test.gd
+run --fixed-fps 60 --script res://tests/motion_lab.gd
 # Preserve the old speed and 80-bone physics regressions alongside the default hero checks.
 run --fixed-fps 60 --script res://tests/default_humanoid.gd
 run --fixed-fps 60 --script res://tests/movement.gd -- --legacy-rig
@@ -54,6 +55,8 @@ if [[ ${1:-} == apk ]]; then
     grep -Fx "assets/avatar/humanoid/$resource" build/contents.txt
   done
   grep -Fx assets/tools/motion/profiles/traveler.json build/contents.txt
+  grep -Fx assets/motion_lab/catalog.json build/contents.txt
+  grep -Fx assets/motion_lab/ExternalMotions.res build/contents.txt
   if grep -Ei '\.(bvh|fbx)$|ACCADRun|KayKit' build/contents.txt; then exit 1; fi
   echo "PASS fixed 91-bone hero and licensed motion tracks packaged"
   unzip -p "$apk" assets/GodotNotices.txt | cmp - GodotNotices.txt

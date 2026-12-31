@@ -108,7 +108,7 @@ func contacts(label: String, count: int) -> void:
 	check(bottom>-.006 and top<.009,label)
 
 func run() -> void:
-	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
+	change_scene_to_file("res://main.tscn")
 	await scene_changed
 	actor = current_scene.model
 	var startup_far := not actor.close

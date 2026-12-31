@@ -10,6 +10,25 @@ Creative Commons Attribution 3.0 Unported (CC BY 3.0)
 https://creativecommons.org/licenses/by/3.0/
 IslandLife adaptation: cropped, retargeted, resampled, root travel removed, wrist and walking loop adjusted, contact IK at gameplay speed. C20 flight and early touchdown blended into authored poses. The second launch is driven by gameplay."""
 
+static func lab_credits() -> String:
+	var config: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://motion_lab/catalog.json"))
+	var lines := PackedStringArray(["MOTION LAB ATTRIBUTION",
+		"Preview adaptation: body retarget and 60 Hz resample. Horizontal root travel is locked.",
+		"Some motions are cropped, loop-smoothed or wrist-corrected. See the local motion catalog for input identifiers and SHA-256."])
+	for file: String in config.sources:
+		var item: Dictionary = config.sources[file]
+		if item.kind=="IslandLife":
+			continue
+		lines.append("
+"+file+" • "+item.author+" • "+item.license)
+		lines.append(item.url)
+		lines.append(item.license_url)
+		for clip: Dictionary in config.clips:
+			if clip.source==file and clip.has("action"):
+				lines.append(clip.action)
+	return "
+".join(lines)
+
 static func compose() -> String:
 	var version := Engine.get_version_info()
 	var lines := PackedStringArray([
@@ -17,6 +36,8 @@ static func compose() -> String:
 		"Game meshes derived from the project source. No external texture files used.",
 		"",
 		ACCAD_MOTION,
+		"",
+		lab_credits(),
 		"",
 		"Godot Engine %s" % version.string,
 		version.hash,

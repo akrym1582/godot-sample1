@@ -3,7 +3,7 @@ extends "res://tests/movement.gd"
 # Keep the camera parallel to the path, never to the moving hand.
 func run() -> void:
 	Engine.physics_ticks_per_second = 60
-	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
+	change_scene_to_file("res://main.tscn")
 	await scene_changed
 	await frames(40)
 	var hud: Control = current_scene.controls

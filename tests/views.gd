@@ -4,7 +4,7 @@ func run() -> void:
 	print("VSync mode ",DisplayServer.window_get_vsync_mode()," fixed rate ",Engine.physics_ticks_per_second)
 	RenderingServer.viewport_set_measure_render_time(root.get_viewport_rid(),true)
 	var start := Time.get_ticks_msec()
-	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
+	change_scene_to_file("res://main.tscn")
 	await scene_changed
 	await RenderingServer.frame_post_draw
 	print("First scene frame ms ",Time.get_ticks_msec()-start)

@@ -1,8 +1,10 @@
 extends Control
 
+signal motion_lab_requested
 signal mode_requested
 signal cleared
 var automatic := false
+var lab_available := false
 
 signal orbit(delta: Vector2)
 signal zoom(delta: float)
@@ -13,6 +15,7 @@ var stats := false
 var average_ms := 0.
 var samples := 0
 var started := 0
+const LAB := Rect2(310,88,148,52)
 const STATS := Rect2(192,24,102,52)
 const STATS_PANEL := Rect2(32,88,263,49)
 
@@ -156,6 +159,8 @@ func _input(event: InputEvent) -> void:
 				jump_time = .12
 		elif not automatic and p.distance_to(dash_center()) <= 52 and dash_id < 0:
 			dash_id = id
+		elif lab_available and LAB.has_point(p):
+			motion_lab_requested.emit()
 		elif mode_button().has_point(p):
 			mode_requested.emit()
 		elif STATS.has_point(p):
@@ -243,6 +248,10 @@ func _draw() -> void:
 		draw_style_box(style,STATS_PANEL)
 		var label := "%.1f fps   %.1f ms"%[1000./average_ms,average_ms] if average_ms>0 else "Sampling..."
 		draw_string(ThemeDB.fallback_font,Vector2(32,120),label,HORIZONTAL_ALIGNMENT_CENTER,263,19)
+	if lab_available:
+		style.bg_color = Color("172f42d9")
+		draw_style_box(style,LAB)
+		draw_string(ThemeDB.fallback_font,LAB.position+Vector2(0,33),"Motion Lab",HORIZONTAL_ALIGNMENT_CENTER,LAB.size.x,18)
 	var button := mode_button()
 	style.bg_color = Color("17604cef") if automatic else Color("172f42d9")
 	draw_style_box(style,button)

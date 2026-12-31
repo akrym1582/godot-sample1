@@ -19,7 +19,7 @@ func hems() -> Vector4:
 	return Vector4(rise/tube.W,lateral.y-lateral.x,sleeve.x,sleeve.y)
 
 func take(enhanced: bool, sprint: bool) -> Array:
-	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
+	change_scene_to_file("res://main.tscn")
 	await scene_changed
 	actor = current_scene.model
 	var game := current_scene

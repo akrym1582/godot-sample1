@@ -2,7 +2,7 @@ extends "res://tests/axis.gd"
 
 # Same 30 Hz observation grid, independent of the physics step.
 func run() -> void:
-	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
+	change_scene_to_file("res://main.tscn")
 	await scene_changed
 	if "--shift" in OS.get_cmdline_user_args():
 		# A different idle phase exposed over-lift near the forward reversal.

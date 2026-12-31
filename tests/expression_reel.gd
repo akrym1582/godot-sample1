@@ -2,7 +2,7 @@ extends "res://tests/movement.gd"
 
 # One continuous shot at --fixed-fps 30. No changes to the expression clock.
 func run() -> void:
-	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
+	change_scene_to_file("res://main.tscn")
 	await scene_changed
 	await frames(12)
 	var arm := current_scene.arm as SpringArm3D

@@ -5,7 +5,7 @@ func percentile(samples: Array[float], fraction: float) -> float:
 	return samples[int((samples.size()-1)*fraction)] if not samples.is_empty() else INF
 
 func run() -> void:
-	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
+	change_scene_to_file("res://main.tscn")
 	await scene_changed
 	actor = current_scene.model
 	var human := actor.find_children("*","Skeleton3D",true,false)
