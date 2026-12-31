@@ -93,7 +93,7 @@ def idle(s):
 
 
 def same(a,b):
-    for field in ["camera","hero","world","licenses","automatic","stats"]:
+    for field in ["camera","hero","world","licenses","automatic","stats","cloth_profile"]:
         check(a[field]==b[field],"retained "+field)
     check(math.dist(a["pos"],b["pos"])<.05 and idle(b),"stationary, no captured pointers")
 
@@ -265,7 +265,10 @@ def lab_frame(size, after=0, test=lambda s: True):
 
 
 def exercise_lab(s,size):
-    check(s["model"]=="traveler" and s["profile"]=="traveler-default","default model and cloth profile")
+    check(s["model"]=="traveler-woven-sleeve" and s["profile"]=="traveler-woven-sleeve"
+          and s["free_sleeve"],"default woven Free sleeve on launch")
+    tap(s,"model_button")
+    s = lab_frame(size,s["frame"],lambda v:v["model"]=="traveler" and v["profile"]=="traveler-default")
     tap(s,"model_button")
     s = lab_frame(size,s["frame"],lambda v:v["model"]=="traveler-cloth-study"
                   and v["profile"]=="traveler-soft-study" and v["clip"]=="Female1Walk")
@@ -290,7 +293,7 @@ def exercise_lab(s,size):
                   and v["profile"]=="traveler-inertial-study" and v["clip"]=="Female1Walk")
     check(s["near"] and s["free_sleeve"],"free sleeve retains the clip and near LOD")
     tap(s,"model_button")
-    s = lab_frame(size,s["frame"],lambda v:v["model"]=="traveler" and v["profile"]=="traveler-default")
+    s = lab_frame(size,s["frame"],lambda v:v["model"]=="traveler-woven-sleeve" and v["free_sleeve"])
     tap(s,"browse")
     s = lab_frame(size,s["frame"],lambda v:v["browser_open"] and v["browse_count"]>=54)
     check(s["browser_open"],"expanded Motion Lab catalog opened by touch")
@@ -346,6 +349,8 @@ def cold(size,check_lab=False):
             lab = exercise_lab(lab,size)
         tap(lab,"game")
     s = frame(size,lambda v:idle(v) and v["frame"]>=5,"cold start through Game test")
+    if not preview_revision:
+        check(s["cloth_profile"]=="traveler-woven-sleeve","default island uses woven Free sleeve")
     if preview_revision:
         log = adb("logcat","-d","--pid="+pid,"-v","raw","-s","godot:I").decode()
         check(f"IslandLife preview {preview_revision} bones=91 human_skeletons=1" in log,

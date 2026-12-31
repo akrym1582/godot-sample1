@@ -90,6 +90,8 @@ func run() -> void:
 	var lab = current_scene.lab
 	await wait_layout()
 	check(lab.stage.actor.rig.get_bone_count()==91 and lab.selected.id=="Female1Walk","Motion Lab is the default app")
+	check(lab.stage.actor.cloth_profile.woven_sleeve and lab.stage.actor.coat.woven_sleeve,
+		"Motion Lab starts with the woven Free sleeve")
 	verify_rest_contract()
 	click(lab.next)
 	await frames(8)
@@ -137,6 +139,10 @@ func run() -> void:
 
 	click(lab.model_button)
 	await frames(6)
+	check(lab.stage.actor.registration.id=="traveler" and lab.stage.actor.cloth_profile.id=="traveler-default",
+		"the original Traveler remains selectable")
+	click(lab.model_button)
+	await frames(6)
 	check(lab.stage.actor.registration.id=="traveler-cloth-study" and lab.stage.actor.cloth_profile.id=="traveler-soft-study"
 		and lab.selected.id=="UALWalk" and lab.stage.actor.rig.get_bone_count()==91
 		and "Soft / wind study" in lab.profile_caption.text,"model selector loads same rig with the Blender study profile")
@@ -163,8 +169,8 @@ func run() -> void:
 		and lab.selected.id=="UALWalk" and "Free sleeve" in lab.game.text,"free sleeve keeps the current clip")
 	click(lab.model_button)
 	await frames(6)
-	check(lab.stage.actor.registration.id=="traveler" and lab.stage.actor.cloth_profile.id=="traveler-default",
-		"model selector restores baseline")
+	check(lab.stage.actor.registration.id=="traveler-woven-sleeve" and lab.stage.actor.cloth_profile.woven_sleeve,
+		"model selector returns to woven Free sleeve")
 	click(lab.browse)
 	await wait_layout()
 	check(lab.browser.visible and lab.matches.item_count==lab.catalog.clips.size()
@@ -221,6 +227,7 @@ func run() -> void:
 	await frames(14)
 	var island = current_scene
 	check(island.model.rig.get_bone_count()==91 and island.player.is_on_floor(),"Game test enters the ordinary island")
+	check(island.model.coat.woven_sleeve,"Game test uses woven Free sleeve on the island")
 	var start: Vector2 = island.controls.center()+Vector2.UP*60
 	touch(start,true,1)
 	await frames(25)
@@ -246,7 +253,7 @@ func run() -> void:
 	await scene_changed
 	lab = current_scene.lab
 	await wait_layout()
-	for i in 3:
+	for i in 4:
 		click(lab.model_button)
 		await frames(5)
 	click(lab.game)
@@ -259,7 +266,7 @@ func run() -> void:
 	await scene_changed
 	lab = current_scene.lab
 	await wait_layout()
-	for i in 4:
+	for i in 5:
 		click(lab.model_button)
 		await frames(5)
 	click(lab.game)
@@ -272,7 +279,7 @@ func run() -> void:
 	await scene_changed
 	lab = current_scene.lab
 	await wait_layout()
-	for i in 5:
+	for i in 6:
 		click(lab.model_button)
 		await frames(5)
 	click(lab.game)
@@ -285,7 +292,7 @@ func run() -> void:
 	await scene_changed
 	lab = current_scene.lab
 	await wait_layout()
-	for i in 6:
+	for i in 7:
 		click(lab.model_button)
 		await frames(5)
 	click(lab.game)
@@ -293,6 +300,19 @@ func run() -> void:
 	await frames(14)
 	island = current_scene
 	check(island.model.registration.id=="traveler-free-sleeve-study" and island.model.coat.free_sleeve
-		and island.model.coat.hanging_sleeve and island.model.rig.get_bone_count()==91,
-		"launching Free sleeve enters the island with the new transfer and Hanging constraints")
+		and island.model.coat.hanging_sleeve and island.model.rig.get_bone_count()==91
+		and not island.model.coat.woven_sleeve,
+		"launching the earlier Free sleeve keeps its unmodified solver")
+	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
+	await scene_changed
+	lab = current_scene.lab
+	await wait_layout()
+	click(lab.model_button)
+	await frames(6)
+	click(lab.game)
+	await scene_changed
+	await frames(14)
+	island = current_scene
+	check(island.model.registration.id=="traveler" and not island.model.coat.free_sleeve,
+		"the explicit original Traveler selection is retained into the island")
 	quit(int(failed))

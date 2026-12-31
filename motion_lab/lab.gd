@@ -302,7 +302,8 @@ func update_model_labels() -> void:
 	model_button.disabled = models.size()<2
 	profile_caption.text = "Cloth: "+stage.actor.cloth_profile.label
 	if stage.actor.coat.free_sleeve:
-		profile_caption.text += " · Free sleeve"
+		if not stage.actor.cloth_profile.woven_sleeve:
+			profile_caption.text += " · Free sleeve"
 	elif stage.actor.coat.hanging_sleeve:
 		profile_caption.text += " · Hanging"
 	elif stage.actor.coat.underarm_drape:
@@ -315,6 +316,8 @@ func update_model_labels() -> void:
 			game.text = "Game test · Hanging"
 		if stage.actor.coat.free_sleeve:
 			game.text = "Game test · Free sleeve"
+		if stage.actor.cloth_profile.woven_sleeve or not stage.actor.registration.capabilities.game_test:
+			game.text = "Game test · Woven"
 
 func next_model() -> void:
 	var next_index := (model_index+1)%models.size()

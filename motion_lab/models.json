@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "default": "traveler",
+  "default": "traveler-woven-sleeve",
   "standard_bones": [
     "Root",
     "Hips",
@@ -193,6 +193,23 @@
       "near": "res://avatar/humanoid/Traveler.scn",
       "far": "res://avatar/humanoid/TravelFar.scn",
       "cloth_profile": "res://avatar/cloth/traveler-inertial-study.json",
+      "collision_binding": "traveler_cloth_v1",
+      "capabilities": {
+        "motion_lab": true,
+        "cloth": true,
+        "game_test": true
+      },
+      "underarm_drape": true,
+      "hanging_sleeve": true,
+      "free_sleeve": true
+    },
+    {
+      "id": "traveler-woven-sleeve",
+      "label": "Traveler · Free sleeve (Woven)",
+      "rig": "traveler_bind_v1",
+      "near": "res://avatar/humanoid/Traveler.scn",
+      "far": "res://avatar/humanoid/TravelFar.scn",
+      "cloth_profile": "res://avatar/cloth/traveler-woven-sleeve.json",
       "collision_binding": "traveler_cloth_v1",
       "capabilities": {
         "motion_lab": true,

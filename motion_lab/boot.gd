@@ -12,7 +12,7 @@ func _ready() -> void:
 	lab.game_requested.connect(enter_game)
 
 func enter_game() -> void:
-	if lab and lab.stage.actor.cloth_profile.inertial_sleeve:
+	if lab and lab.stage.actor.registration.capabilities.game_test:
 		var game := preload("res://main.tscn").instantiate()
 		game.model.registration = lab.stage.actor.registration
 		get_tree().change_scene_to_node(game)

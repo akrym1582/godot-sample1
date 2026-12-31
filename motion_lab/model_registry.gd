@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Profiles := preload("res://avatar/cloth/profile.gd")
 const MANIFEST := "res://motion_lab/models.json"
 const PARTS := ["Silk","Locks","Skin","Blink"]
 
@@ -55,11 +56,15 @@ static func error_for(data: Variant) -> String:
 			return id+": unsupported rig or collision mapping"
 		var drape: Variant = model.get("underarm_drape",false)
 		var hanging: Variant = model.get("hanging_sleeve",false)
-		if not drape is bool or not hanging is bool or ((drape or hanging) and model.get("cloth_profile")!="res://avatar/cloth/traveler-inertial-study.json"):
-			return id+": sleeve studies require the inertial cloth profile"
+		var cloth_path: Variant = model.get("cloth_profile")
+		var woven: bool = cloth_path==Profiles.WOVEN_PATH
+		if not drape is bool or not hanging is bool or ((drape or hanging) and not woven and cloth_path!="res://avatar/cloth/traveler-inertial-study.json"):
+			return id+": sleeve studies require an inertial cloth profile"
 		var free_sleeve: Variant = model.get("free_sleeve",false)
 		if not free_sleeve is bool or (free_sleeve and not hanging):
 			return id+": free sleeve requires the hanging sleeve constraints"
+		if woven and not (drape and hanging and free_sleeve):
+			return id+": woven cloth requires the full free sleeve constraints"
 		for key in ["near","far","cloth_profile"]:
 			var path: Variant = model.get(key)
 			var prefix := "res://avatar/cloth/" if key=="cloth_profile" else "res://avatar/humanoid/"

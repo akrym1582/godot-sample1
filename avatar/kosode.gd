@@ -14,6 +14,12 @@ var rest := PackedVector3Array()
 var pos := PackedVector3Array()
 var last := PackedVector3Array()
 var links := PackedVector4Array()
+var woven_sleeve := false
+var cloth_cells: Array[Vector4i]
+var rest_areas := PackedFloat32Array()
+var sewn_reach := PackedFloat32Array()
+var fold_lines: Array[Vector3i]
+var fold_centers := PackedFloat32Array()
 var frames: Array[Transform3D] = []
 var prev := Transform3D.IDENTITY
 var old_h := 0.
@@ -232,7 +238,13 @@ func hang(dt:float,down:Vector3,reset:bool,move:Transform3D,draft:float,frame_li
 				var blend := r-mini(int(r),ROWS-2)
 				var q:=net[i].lerp(net[i+C],blend)
 				var release := lerpf(bag_release[i],bag_release[i+C],blend)
-				q+=along_arm*.085*v*smoothstep(.22,.86,u)*open
+				if woven_sleeve and c>0 and c<C-1:
+					var neighbors := (net[i-1]+net[i+1]).lerp(net[i+C-1]+net[i+C+1],blend)*.5
+					# Filter only the short ripples between adjacent proxy
+					# columns. Keep the two sewn edges and general drape.
+					q+= (neighbors-q).limit_length(.045)*(.55*v)
+				var along_offset := .042 if woven_sleeve else .085
+				q+=along_arm*along_offset*v*smoothstep(.22,.86,u)*open
 				var fold_blend := 0.
 				var drape_pitch := 0.
 				var drape_drop := Vector3.ZERO
@@ -280,6 +292,10 @@ func hang(dt:float,down:Vector3,reset:bool,move:Transform3D,draft:float,frame_li
 					# Let the facing turn with the crease while slack is
 					# released. Keep the top edge and mouth flat.
 					var slack:=smoothstep(.24,.40,span)*v
+					if woven_sleeve:
+						# Larger folds come from the cloth sheet. Reduce the
+						# alternating ridges that were sculpted over it.
+						slack*=.28
 					var pleat:float=[0.,-.18,.16,-.28,.08,.24,-.23,.18,0.][c]
 					var ridge:float=[0.,.003,.015,-.008,-.006,.011,.004,-.017,0.][c]
 					var ref:=point+inward*(.10*v-.031)
@@ -298,6 +314,7 @@ var body_bind_count := FIT
 func init(full := false, skin_binds := FIT, profile: Profiles = null) -> void:
 	var source: Profiles = profile if profile else Profiles.standard()
 	inertial = full and source.inertial_sleeve
+	woven_sleeve = full and free_sleeve and source.woven_sleeve
 	var region: Dictionary = source.regions.sleeve_pockets
 	rest = region.rest
 	if inertial:
@@ -306,6 +323,33 @@ func init(full := false, skin_binds := FIT, profile: Profiles = null) -> void:
 			# Folded layers give the lower edge more mass than the single
 			# layer beside the cuff. Fixed seams have no inverse mass.
 			inverse_mass.append(0. if sewn(i,W,COUNT) else lerpf(1.,.43,smoothstep(.10,1.,depth)))
+	if woven_sleeve:
+		sewn_reach.resize(rest.size())
+		for side in 2:
+			var first := side*COUNT
+			for row in H:
+				for column in W:
+					var i := first+row*W+column
+					if i==first:
+						continue
+					var path := INF
+					if column>0:
+						path=sewn_reach[i-1]+rest[i].distance_to(rest[i-1])
+					if row>0:
+						path=minf(path,sewn_reach[i-W]+rest[i].distance_to(rest[i-W]))
+					if column>0 and row>0:
+						path=minf(path,sewn_reach[i-W-1]+rest[i].distance_to(rest[i-W-1]))
+					sewn_reach[i]=path
+					if row>0 and column>0 and column<W-1:
+						fold_line(i-1,i,i+1)
+					if row>0 and row<H-1:
+						fold_line(i-W,i,i+W)
+			for row in range(1,H-1):
+				for column in W-1:
+					var a := side*COUNT+row*W+column
+					var cell := Vector4i(a,a+1,a+W,a+W+1)
+					cloth_cells.append(cell)
+					rest_areas.append((rest[cell.w]-rest[cell.x]).cross(rest[cell.z]-rest[cell.y]).length())
 	support = region.support
 	drape_weights = region.drape
 	pocket = region.material
@@ -510,6 +554,8 @@ func split(part: MeshInstance3D) -> ArrayMesh:
 	if garment:
 		var fabric:=ShaderMaterial.new()
 		fabric.shader=preload("res://silk.gdshader")
+		if woven_sleeve:
+			fabric.set_shader_parameter("fold_lighting",.40)
 		silk.surface_set_material(0,fabric)
 	skins.append(silk)
 	return model
@@ -550,6 +596,73 @@ func skirt_clearance(rings: PackedVector3Array, point: Vector3, side: int) -> fl
 			width=maxf(width,local_edge*(1.-smoothstep(0.,.014,distance)))
 		previous=vertex
 	return width*smoothstep(.60,.70,point.y)
+
+func fold_line(a: int, b: int, c: int) -> void:
+	var left := rest[a].distance_to(rest[b])
+	var right := rest[b].distance_to(rest[c])
+	fold_lines.append(Vector3i(a,b,c))
+	fold_centers.append(left/(left+right))
+
+# Resist abrupt wrinkles across two spans while the sheet can still bend
+# gradually over several spans. Apply only to tight bends.
+func soften_fold(line: Vector3i, center: float, gain: float) -> void:
+	var a := pos[line.x]
+	var b := pos[line.y]
+	var c := pos[line.z]
+	var fold := smoothstep(-.60,.24,(a-b).normalized().dot((c-b).normalized()))
+	if fold==0.:
+		return
+	var left := 1.-center
+	var w0 := inverse_mass[line.x]
+	var w1 := inverse_mass[line.y]
+	var w2 := inverse_mass[line.z]
+	var inverse := 1./maxf(.001,w0*left*left+w1+w2*center*center)
+	var shift := (a.lerp(c,center)-b).limit_length(.034)*(fold*gain*inverse)
+	var d0 := shift*(-left*w0)
+	var d1 := shift*w1
+	var d2 := shift*(-center*w2)
+	pos[line.x]+=d0
+	pos[line.y]+=d1
+	pos[line.z]+=d2
+	last[line.x]+=d0*.92
+	last[line.y]+=d1*.92
+	last[line.z]+=d2*.92
+
+# Use the diagonal cross product as a quad area measure. A dead zone
+# allows ordinary folding while limiting severe collapse and shear.
+func preserve_cell(cell: Vector4i, rest_area: float, gain: float) -> void:
+	var diagonal := pos[cell.w]-pos[cell.x]
+	var other := pos[cell.z]-pos[cell.y]
+	var cross := diagonal.cross(other)
+	var area := cross.length()
+	if area<.000001:
+		return
+	var target := clampf(area,rest_area*.65,rest_area*1.38)
+	if area==target:
+		return
+	var normal := cross/area
+	var along := other.cross(normal)
+	var across := normal.cross(diagonal)
+	var w0 := inverse_mass[cell.x]
+	var w1 := inverse_mass[cell.y]
+	var w2 := inverse_mass[cell.z]
+	var w3 := inverse_mass[cell.w]
+	var denominator := (w0+w3)*along.length_squared()+(w1+w2)*across.length_squared()
+	var limit := .008/maxf(along.length(),across.length())
+	var factor := clampf(gain*(area-target)/maxf(.000001,denominator),-limit,limit)
+	var a := along*(factor*w0)
+	var b := across*(factor*w1)
+	var c := across*(-factor*w2)
+	var d := along*(-factor*w3)
+	pos[cell.x]+=a
+	pos[cell.y]+=b
+	pos[cell.z]+=c
+	pos[cell.w]+=d
+	# A position correction should not kick the fabric on the next step.
+	last[cell.x]+=a*.90
+	last[cell.y]+=b*.90
+	last[cell.z]+=c*.90
+	last[cell.w]+=d*.90
 
 func step(m,tube,skin: Skin,dt:float) -> void:
 	# The GLB bind table and Skeleton3D use different index orders.
@@ -693,6 +806,11 @@ func solve(tube,dt:float,belt:Transform3D,move:Transform3D,reset:bool,hands:Arra
 				else:
 					pos[i]+=d*.5
 					pos[j]-=d*.5
+			if woven_sleeve:
+				for c in cloth_cells.size():
+					preserve_cell(cloth_cells[c],rest_areas[c],bend_strength*1.65)
+				for line in fold_lines.size():
+					soften_fold(fold_lines[line],fold_centers[line],bend_strength)
 			if hanging_sleeve:
 				# Slack at the wrist-side mouth lets the weight hang from
 				# the seam. The visible cuff still wraps the arm.
@@ -708,6 +826,14 @@ func solve(tube,dt:float,belt:Transform3D,move:Transform3D,reset:bool,hands:Arra
 				if sewn(i,W,COUNT): continue
 				var side := i/COUNT
 				var s := 1. if side==0 else -1.
+				if woven_sleeve:
+					# Neighboring links can take several steps to carry tension
+					# across the sheet at sprint speed. This loose maximum is
+					# measured along the resting cloth from its sewn corner.
+					var reach := pos[i]-pos[side*COUNT]
+					var tension := (reach.limit_length(sewn_reach[i]*1.12+.055)-reach)*.74
+					pos[i]+=tension
+					last[i]+=tension*.92
 				var top := side*COUNT+i%W
 				var row := float((i%COUNT)/W)/(H-1)
 				if inertial:

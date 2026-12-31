@@ -278,6 +278,7 @@ func probe() -> void:
 		"moving":moving,"hero":model.get_instance_id(),"parts":model.meshes.size(),"world":island.get_instance_id(),
 		"hair_vertices":model.meshes[1].mesh.surface_get_array_len(0),
 		"bones":model.rig.get_bone_count(),"pose":model.motion.state,"near":model.close,
+		"cloth_profile":model.cloth_profile.id,
 		"action":model.motion.actions.active if model.motion.actions else "",
 		"external":model.motion.actions.external_weight if model.motion.actions else 0.,
 		"jaw_neutral":model.rig.find_bone("Jaw")<0 or model.rig.get_bone_pose_rotation(model.rig.find_bone("Jaw")).is_equal_approx(model.rig.get_bone_rest(model.rig.find_bone("Jaw")).basis.get_rotation_quaternion()),

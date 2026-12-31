@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
+uniform float fold_lighting = .72;
 void fragment() {
 	// The closed sleeve has its own inner facing. Do not light the reverse
 	// of a folded triangle through it. Keep open trims double-sided.
@@ -9,7 +10,7 @@ void fragment() {
 	vec3 n = FRONT_FACING ? NORMAL : -NORMAL;
 	if (dot(folded,VIEW)<0.) folded=-folded;
 	if (dot(n,folded)<0.) n=-n;
-	vec3 lit=normalize(mix(n,folded,.72));
+	vec3 lit=normalize(mix(n,folded,fold_lighting));
 	NORMAL=normalize(mix(n,mix(lit,VIEW,.38),COLOR.a));
 	ALBEDO=COLOR.rgb;
 	ROUGHNESS=.68+.24*COLOR.a;
