@@ -1,6 +1,7 @@
 extends "res://tests/rig.gd"
+const Aoi = preload("res://avatar/aoi.gd")
 
-const TIPS := {"CuffL":"DrapeL","CuffR":"DrapeR","HemL":"ThighL","HemR":"ThighR","TailTip":"Ponytail"}
+const TIPS := {"FoldL":"DrapeL","FoldR":"DrapeR","CuffL":"FoldL","CuffR":"FoldR","HemL":"ThighL","HemR":"ThighR","TailTip":"Ponytail"}
 
 # Cache actual distal cloth vertices and their skin weights at each LOD.
 func edges() -> Array:
@@ -11,16 +12,31 @@ func edges() -> Array:
 		var j: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
 		var w: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
 		var skin: Skin = part.skin
+		var stride := 8 if part==actor.meshes[0] else 4
 		var selected := {}
+		var parent := PackedInt32Array()
+		for k in skin.get_bind_count():
+			var key := String(skin.get_bind_name(k))
+			parent.append(actor.rig.get_bone_parent(actor.rig.find_bone(key)) if key.begins_with("Tuck") or key.begins_with("Fan") else actor.rig.find_bone(key))
 		for i in v.size():
-			var key := String(skin.get_bind_name(j[4*i]))
-			if key not in TIPS or w[4*i]<.6:
+			# The exporter splits the original first influence among
+			# coincident children. Sum it before selecting the patch.
+			var first := parent[j[stride*i]]
+			var key := String(actor.rig.get_bone_name(first))
+			key = key.replace("Rib","Fold").replace("Leaf","Cuff")
+			if key not in TIPS: continue
+			var total := 0.
+			for k in range(i*stride,i*stride+stride):
+				if parent[j[k]]==first: total += w[k]
+			if total<.6:
 				continue
 			selected[key] = selected.get(key,0)+1
-			if (selected[key]-1)%11:
+			# Check every strongly weighted left sleeve vertex against
+			# the scabbard, including aliases on the back edge.
+			if key not in ["FoldL","CuffL"] and (selected[key]-1)%11:
 				continue
 			var row := [key]
-			for k in range(i*4,i*4+4):
+			for k in range(i*stride,i*stride+stride):
 				if w[k]>.0:
 					row.append([actor.rig.find_bone(skin.get_bind_name(j[k])),skin.get_bind_pose(j[k])*v[i],w[k]])
 			rows.append(row)
@@ -47,16 +63,19 @@ func clearance(rows: Array) -> bool:
 			return false
 		# Conservative inner volumes. These catch deep penetration, not
 		# every surface intersection between folds.
-		if row[0]=="CuffL":
+		if row[0] in ["CuffL","FoldL"]:
 			# Centreline sampled from Katana-weighted geometry in rest space.
 			var local: Vector3 = pelvis*pt + actor.motion.rest.Pelvis
-			var blade := Geometry3D.get_closest_point_to_segment(local,Vector3(.243,.9,-.014),Vector3(.517,.46,-.407))
+			var blade := Geometry3D.get_closest_point_to_segment(local,Aoi.POINTS[5],Aoi.POINTS[10])
 			if local.distance_to(blade)<.026:
 				print("scabbard ",local," ",actor.motion.clock," ",actor.motion.state," ",actor.motion.sway," ",actor.motion.amount," ",actor.motion.run," ",actor.motion.phase)
 				return false
 		if row[0]=="TailTip" and (head*pt).z>-.04 and (head*pt).y>-.06:
 			return false
-		if row[0].begins_with("Cuff") and absf((spine*pt).x)<.10 and absf((spine*pt).z)<.066:
+		if row[0].begins_with("Fold") and pt.distance_to(poses[sk.find_bone("Hand"+row[0].right(1))].origin)<.024:
+			print("hand ",pt," ",actor.motion.clock)
+			return false
+		if (row[0].begins_with("Cuff") or row[0].begins_with("Fold")) and absf((spine*pt).x)<.10 and absf((spine*pt).z)<.066:
 			return false
 		if row[0].begins_with("Hem"):
 			var hip := poses[sk.find_bone("Thigh"+row[0].right(1))].affine_inverse()*pt
@@ -70,7 +89,7 @@ func exercise(pattern: Array, near: bool) -> void:
 	var active := {}
 	for row in rows:
 		active[row[0]] = 0.
-	check(active.size()==5,"both sleeves, pleats and tail weighted")
+	check(active.size()==7,"both folds, cuffs, pleats and tail weighted")
 	# Measure relative to relaxed elbows, where the hanging sleeve already
 	# has a small bend. Rest is not the identity transform.
 	for n in 100:

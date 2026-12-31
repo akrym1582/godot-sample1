@@ -6,9 +6,9 @@ var capsule: CollisionShape3D
 func bindings_ok() -> bool:
 	var mixed := 0
 	for part in actor.meshes:
-		if part.skin.get_bind_count()!=56 or part.get_node(part.skeleton)!=actor.rig:
+		if part.skin.get_bind_count()!=80 or part.get_node(part.skeleton)!=actor.rig:
 			return false
-		for bind in 56:
+		for bind in 80:
 			var idx := actor.rig.find_bone(part.skin.get_bind_name(bind))
 			if idx<0 or not part.skin.get_bind_pose(bind).is_equal_approx(actor.rig.get_bone_global_rest(idx).affine_inverse()):
 				return false
@@ -22,20 +22,21 @@ func bindings_ok() -> bool:
 		for v in idx:
 			if v<0 or v>=vertices.size() or not vertices[v].is_finite():
 				return false
-		if weights.size()!=vertices.size()*4 or bones.size()!=weights.size():
+		var stride := 8 if part==actor.meshes[0] else 4
+		if weights.size()!=vertices.size()*stride or bones.size()!=weights.size():
 			return false
 		for i in vertices.size():
 			var total := 0.0
 			var influences := 0
-			for j in 4:
-				var k := 4*i+j
-				if bones[k]<0 or bones[k]>=56:
+			for j in stride:
+				var k := stride*i+j
+				if bones[k]<0 or bones[k]>=80:
 					return false
 				total += weights[k]
 				if weights[k]>.001:
 					influences += 1
 			# Mesh stores each influence as UNORM16.
-			if absf(total-1)>4.0/65535:
+			if absf(total-1)>float(stride)/65535:
 				return false
 			if influences>1:
 				mixed += 1
@@ -83,7 +84,7 @@ func heights(stable:=false) -> Vector2:
 	var planted := {}
 	for i in sole:
 		var pt := Vector3.ZERO
-		for k in range(i*4,i*4+4):
+		for k in range(i*8,i*8+8):
 			pt += weights[k]*(pose[joints[k]]*points[i])
 		var dist: float = pt.y-current_scene.island.ground.sample(Vector2(pt.x,pt.z))
 		var side := int(points[i].x>0.)
@@ -117,7 +118,7 @@ func run() -> void:
 	check(startup_far,"startup at gameplay LOD")
 	capsule = current_scene.player.get_child(0)
 	var rig := actor.rig
-	check(rig.get_bone_count()==56 and rig.get_bone_parent(rig.find_bone("Ponytail"))==rig.find_bone("Head"),"Lite skeleton")
+	check(rig.get_bone_count()==80 and rig.get_bone_parent(rig.find_bone("Ponytail"))==rig.find_bone("Head"),"Lite skeleton")
 	var height := (capsule.shape as CapsuleShape3D).height
 	for near in [true,false]:
 		actor.update_detail(2.7 if near else 5.4)

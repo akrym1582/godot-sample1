@@ -1,4 +1,5 @@
 extends RefCounted
+const Aoi = preload("res://avatar/aoi.gd")
 
 # Phase follows surface travel. The ankle constraint compensates for
 # transient changes of stride and turning within reach of each hip.
@@ -91,15 +92,15 @@ const DASH := [
 # One step: impact, compression, mid-support, release, flight.
 # Channels are hip descent (metres), forward chest pitch and rebound.
 const LOAD := [
-	Vector3(.056,.080,.0), Vector3(.071,.104,.7),
-	Vector3(.049,.074,1.), Vector3(.022,.032,.38),
-	Vector3(.009,.009,-.25), Vector3(.012,-.004,-.65),
+	Vector3(.052,.071,.0), Vector3(.061,.088,.7),
+	Vector3(.047,.071,1.), Vector3(.028,.038,.38),
+	Vector3(.015,.014,-.25), Vector3(.014,.005,-.65),
 	Vector3(.025,.014,-.68), Vector3(.043,.046,-.36)]
 # Heel contact, loading, rise over the ankle, transfer to the other foot.
 # Descent and lateral travel in metres, sampled once per step.
 const TRANSFER := [
-	Vector2(.060,0.),Vector2(.068,.009),Vector2(.048,.025),Vector2(.026,.036),
-	Vector2(.012,.040),Vector2(.010,.035),Vector2(.021,.028),Vector2(.042,.015)]
+	Vector2(.056,0.),Vector2(.059,.014),Vector2(.047,.028),Vector2(.031,.037),
+	Vector2(.018,.041),Vector2(.015,.038),Vector2(.024,.029),Vector2(.042,.015)]
 var arm_pose := [Vector2.ZERO,Vector2.ZERO]
 var counter := 0.
 var shoulder_lag := 0.
@@ -181,12 +182,14 @@ func update(dt: float, speed: float, vertical: float, grounded: bool, normal: Ve
 	sway = lerpf(sway,clampf(turn/maxf(.001,dt)*.052,-.55,.55),1.-exp(-13.*dt))
 	amount = move_toward(amount,clampf(speed/1.6,0.,1.),dt*(7.5 if speed>0. else 4.2))
 	run = move_toward(run,smoothstep(2.6,7.6,speed),dt*6.)
-	var stride := lerpf(1.30,3.25,run)
+	# At part stick, offset some of the shortening from amount so the beat slows too.
+	# The same distance drives the ankle target and phase progression.
+	var stroll := 1.-smoothstep(.35,1.6,speed)
+	var stride := lerpf(1.30+.42*stroll,3.25,run)
 	# Bound cadence as stride length catches up with a dash. Advancing
 	# a walk-length step at 8 m/s swept a boot 26 cm in a single tick.
 	var cadence := speed/(stride*maxf(amount,.15))
-	if run>0. or speed>1.6:
-		cadence = minf(cadence,lerpf(2.15/1.30,8./3.25,run))
+	cadence = minf(cadence,lerpf(2.15/1.30,8./3.25,run))
 	var transfer := absf(bearing)*(1.-run)*amount
 
 	phase = fposmod(phase+cadence*dt*(1.-air),1.)
@@ -203,8 +206,14 @@ func update(dt: float, speed: float, vertical: float, grounded: bool, normal: Ve
 	var breath := sin(clock*2.33)
 	# Lower after heel strike, rise as the body passes over the planted foot.
 	var bounce := cos(2.*angle-.69)
-	var weight: Vector2 = TRANSFER[i].cubic_interpolate(TRANSFER[(i+1)&7],TRANSFER[(i-1)&7],TRANSFER[(i+2)&7],u-i)
-	var lateral := lerpf(.039*sin(angle),weight.y,smoothstep(0.,1.,minf(u,8.-u)))*(1. if phase<.5 else -1.)
+	# Mirror the neighbouring step's lateral tangents across double support.
+	# Height repeats each step, signed weight transfer every two steps.
+	var before: Vector2 = TRANSFER[(i-1)&7]
+	var after: Vector2 = TRANSFER[(i+2)&7]
+	if i==0: before.y = -before.y
+	if i>=6: after.y = -after.y
+	var weight: Vector2 = TRANSFER[i].cubic_interpolate(TRANSFER[(i+1)&7],before,after,u-i)
+	var lateral := weight.y*(1. if phase<.5 else -1.)
 	# Compress on the launch tick. Never defer the jump input for a wind-up.
 	var crouch := .132*sink+.090*smoothstep(.13,1.,takeoff)+.008*air+drive*lerpf(weight.x,load_pose.x+.014,run)
 	if gathering:
@@ -212,9 +221,9 @@ func update(dt: float, speed: float, vertical: float, grounded: bool, normal: Ve
 		crouch += .022*settle
 		lateral += (.022 if support_side=="L" else -.022)*settle
 	crouch += .032*pivot_load+.044*brake
-	var shift := Vector3(lerpf(lateral,.019*support,run)*drive+.006*(1.-amount)*breath+.029*sway,-crouch,0.)
+	var shift := Vector3(lerpf(.59*lateral,.019*support,run)*drive+.006*(1.-amount)*breath+.029*sway,-crouch,0.)
 	shift.x += .024*pivot_leg*transfer
-	hip_rotation = Quaternion.from_euler(Vector3(0,-.063*bearing-(.078+.027*run)*beat*drive,-.038*support*drive))
+	hip_rotation = Quaternion.from_euler(Vector3(0,-.063*bearing-(.078+.027*run)*beat*drive,-lerpf(.020,.032,run)*support*drive))
 	rig.set_bone_pose_rotation(ids.Pelvis,hip_rotation)
 	# The body origin sits above steep ground because the capsule has
 	# a rounded base. Use the same tangent plane for both shoes.
@@ -223,7 +232,7 @@ func update(dt: float, speed: float, vertical: float, grounded: bool, normal: Ve
 	shift.y -= sole_drop
 	var left := step_target("L",phase,stride,floor_rot,sole_drop)
 	var right := step_target("R",fposmod(phase+.5,1.),stride,floor_rot,sole_drop)
-	balance = balance.move_toward((unwind+residual).limit_length(.11),dt*lerpf(.48,1.72,smoothstep(0.,.38,handover)))
+	balance = balance.move_toward((unwind+residual).limit_length(.15),dt*lerpf(.48,2.55,smoothstep(0.,.38,handover)))
 	# A shared correction for the overloaded leg would drag the other
 	# planted sole. Give it an equal and opposite reach in double support.
 	if plants.L.held and plants.R.held and residual.length_squared()>0.:
@@ -244,7 +253,7 @@ func update(dt: float, speed: float, vertical: float, grounded: bool, normal: Ve
 	shoulder_lag = lerpf(shoulder_lag,impact,1.-exp(-22.*dt))
 	var lean := coast+.10*air+shoulder_lag+.12*push-.051*brake
 	lean += drive*lerpf(.016*bounce,load_pose.y-.034,run)
-	var roll := -.035*support*drive-.38*sway
+	var roll := lerpf(.059,.072,run)*support*drive-.38*sway
 	counter = lerpf(counter,(.201+.071*run)*left_pose.w*drive+.34*sway+.123*bearing,1.-exp(-42.*dt))
 	rotate("Spine",lean+.011*breath,counter,roll)
 	# Hold gaze near the travel heading while shoulders travel underneath.
@@ -278,16 +287,18 @@ func update(dt: float, speed: float, vertical: float, grounded: bool, normal: Ve
 			guard = clearance
 		rotate("Arm"+side,arm,-sign_x*.085*drive*(1.-swing),.132*guard+sign_x*(.052*drive+(.43-.18*lift)*air+.013*breath))
 		rotate("Elbow"+side,elbow)
-		rotate("Hand"+side,.085*swing+.038*push+.12*(smooth.y-flex),.068*sign_x*drive,-sign_x*.055*run)
+		var release := pitch-smooth.x
+		rotate("Hand"+side,.075*swing+.038*push+.34*release,.068*sign_x*drive-.24*sign_x*release,-sign_x*.055*run)
 		for finger in ["Index","Middle","Ring","Little"]:
 			rotate(finger+".02."+side,0.,0.,-sign_x*(.16+.15*drive+.32*run))
-		var sleeve := follow("Drape"+side,Vector3(.84*drag-.45*(arm+elbow),0.,-.13*sign_x*air-.29*sway),24.,.65,dt)
-		rotate("Drape"+side,clampf(sleeve.x,-.32,1.06),0.,sleeve.z+.26*guard)
-		var cuff := follow("Cuff"+side,Vector3(.35*sleeve.x-.16*swing+.16*push,0.,-.34*sway),16.,.63,dt)
-		rotate("Cuff"+side,clampf(cuff.x,-.34,.54),0.,clampf(cuff.z,-.14,.14)+.11*guard)
+		sleeves(side,sign_x,smooth.x+elbow,drag,guard,dt)
 		var hem := follow("Hem"+side,Vector3(.031*swing+.065*push-.045*lift,0.,sign_x*(.025*drive+.041*air)-.082*sway),21.,.57,dt)
 		rotate("Hem"+side,hem.x,0.,hem.z)
 		leg(side,left if side=="L" else right,shift,floor_rot)
+	# Both knees must be posed before solving either side.
+	pleat_drive = move_toward(pleat_drive, maxf(amount,air), dt*(7. if amount>pleat_drive else 1.65))
+	for side in ["L","R"]:
+		if not detached: pleats(side,dt)
 
 # Normalized swing after toe-off. Fore-aft travel, clearance (m),
 # ankle pitch (rad). The trailing heel folds before the knee passes.
@@ -328,14 +339,14 @@ func step_target(side: String, cycle: float, stride: float, floor_rot: Quaternio
 		target.z += opening*(.056 if spin else .091)
 	# Heel -> flat -> toe. Roll about the boot's contact patch, not
 	# the ankle centre. Use less roll at sprint cadence.
-	var heel := .16*smoothstep(.62,.85,t)*(1.-smoothstep(.89,1.,t))
-	var toe := .26*smoothstep(0.,.20,t)*(1.-smoothstep(.21,.69,t))
+	var heel := .17*smoothstep(.59,.84,t)*(1.-smoothstep(.87,1.,t))
+	var toe := .31*smoothstep(0.,.16,t)*(1.-smoothstep(.19,.61,t))
 	var roll := (toe-heel)*amount*(1.-run)
 	var pivot := Vector3(0.,-.098,.144 if roll>0 else -.047)
 	target += pivot-Quaternion(Vector3.RIGHT,roll)*pivot
 	var pass_low := smoothstep(.32,.64,t)*(1.-smoothstep(.74,.94,t))
-	target.y += amount*up*lerpf(.105+.021*cos(t*PI)-.022*pass_low,.38,run)
-	var pitch := roll+up*amount*(.17+.44*run)
+	target.y += amount*up*lerpf(.097+.028*cos(t*PI)-.025*pass_low,.38,run)
+	var pitch := roll+up*amount*(.14+.47*run)
 	if run>0. and t>0.:
 		var blend := run*smoothstep(0.,.04,t)*(1.-smoothstep(.91,.98,t))
 		target.y = lerpf(target.y,rest["Foot"+side].y+arc.y*amount,blend)
@@ -386,14 +397,20 @@ func plant_foot(side: String, side_sign: float, target: Vector3, stance: bool, t
 				var fixed := relative*Vector3(last.x,last.y,last.z)
 				var yaw := relative.basis.get_euler().y
 				var toe_yaw := plant.twist+yaw
-				plant.twist = clampf(toe_yaw,-1.,1.)
+				plant.twist = clampf(toe_yaw,-1.18,1.18)
 				# Use a shorter pivot radius for a spin once the ankle can no
 				# longer turn with the floor.
 				var pivot := Vector3(0.,0.,.012 if spin else .026)
 				fixed += pivot.rotated(Vector3.UP,toe_yaw)-pivot.rotated(Vector3.UP,plant.twist)
 				var wanted := fixed
-				fixed.x = side_sign*clampf(side_sign*fixed.x,lerpf(.036,-.035,pivot_load),.27+.08*pivot_load)
-				var extent := .365+.046*pivot_load+.019*run*(1.-pivot_load)
+				# Reserve lateral reach while the boot still carries yaw.
+				# Unwinding the chest is not a new footfall.
+				var turned := smoothstep(.08,.89,absf(plant.twist))
+				var opening := maxf(pivot_load,turned*(1.-.64*run)*smoothstep(.0,.33,pivot_load))
+				var inner := lerpf(.036,-.082-.033*run,opening)
+				var outer := .27+(.155+.048*run)*opening
+				fixed.x = side_sign*clampf(side_sign*fixed.x,inner,outer)
+				var extent := .365+.065*opening+.019*run
 				# A straight walking leg can trail farther. Reserve extension
 				# for lateral reach, recent hip travel and the transition to a run.
 				var trail := extent+maxf(0.,.446-extent-absf(balance.z))*(1.-smoothstep(.02,.11,absf(fixed.x-side_sign*.105)))
@@ -453,3 +470,418 @@ func leg(side: String, goal: Vector4, shift: Vector3, floor_rot: Quaternion) -> 
 	rig.set_bone_pose_rotation(ids[thigh],hip_rotation.inverse()*a)
 	rig.set_bone_pose_rotation(ids[knee],a.inverse()*b)
 	rig.set_bone_pose_rotation(ids[foot],b.inverse()*floor_rot*Quaternion(Vector3.UP,plants[side].twist)*Quaternion(Vector3.RIGHT,goal.w))
+
+# Two world-space particles per free panel. Store offsets from moving
+# pins (not bone angles) to avoid subtracting large world positions.
+class DrapePanel:
+	var pin := Vector3.ZERO
+	var origin := Vector3.ZERO
+	var mid := .19*Vector3.DOWN
+	var tip := .24*Vector3.DOWN
+	var mid_v := Vector3.ZERO
+	var tip_v := Vector3.ZERO
+	var ready := false
+
+	func advance(seam: Vector3, frame: Transform3D, wind: Vector3, free: float, dt: float) -> void:
+		var travel := frame.origin-origin
+		var delta := seam-pin
+		if not ready or dt>.1 or delta.length_squared()>.45:
+			attached = false
+			mid = .19*Vector3.DOWN
+			tip = .24*Vector3.DOWN
+			mid_v = Vector3.ZERO
+			tip_v = Vector3.ZERO
+			delta = Vector3.ZERO
+			travel = Vector3.ZERO
+			ready = true
+		origin = frame.origin
+		pin = seam
+		if dt<=0. or dt>.1: return
+		var steps := clampi(ceili(dt*120.),1,12)
+		var h := dt/steps
+		# Air entrainment carries most of the cloth along with the wearer.
+		# Only the seam-relative component drives the wave at steady speed.
+		var pull := (delta-travel).limit_length(4.*dt)*.35*free/steps
+		var gravity := Vector3.DOWN*9.81+frame.basis*wind
+		# Bending stiffness restores the rest drape when the wrist stops.
+		var tension := 1.-free
+		for i in steps:
+			var prior := mid
+			mid_v = (mid_v+(gravity-Vector3(mid.x,0.,mid.z)*tension*98.)*h)/(1.+(10.+9.*tension)*h)
+			mid = (mid+mid_v*h-pull).normalized()*.19
+			mid_v = mid_v.slide(mid.normalized())
+			tip_v = (tip_v+(gravity-Vector3(tip.x,0.,tip.z)*tension*92.)*h)/(1.+(9.+8.*tension)*h)
+			tip = (tip+tip_v*h-.72*(mid-prior+pull)).normalized()*.24
+			tip_v = tip_v.slide(tip.normalized())
+
+	# The rear edge is a second rail. Residuals are world vectors relative
+	# to the skinned guide, so turning cannot rotate stored momentum.
+	var rib := Vector3.ZERO
+	var leaf := Vector3.ZERO
+	var velocity := Vector3.ZERO
+	var trailing := Vector3.ZERO
+	var previous := Vector3.ZERO
+	var attached := false
+
+	func edge(anchor: Vector3, across: Vector3, up: Vector3, dt: float) -> void:
+		var step := anchor-previous
+		previous = anchor
+		if not attached or dt<=0. or dt>.1 or step.length_squared()>.16:
+			attached = true
+			rib = Vector3.ZERO
+			leaf = Vector3.ZERO
+			velocity = Vector3.ZERO
+			trailing = Vector3.ZERO
+			return
+		# Move the leading seam, constrain width and bind the
+		# free corner to the middle with a shorter tether.
+		var count := ceili(dt*120.)
+		var h := dt/count
+		var pull := step.limit_length(3.*dt)*.25/count
+		var down := Vector3.DOWN*9.81
+		# The pattern is already hanging at bind. Keep the lower edge
+		# from stretching; sweeping the fold through air lifts it.
+		var pressure := minf(absf(step.dot(across))/dt,2.5)
+		var lift := up*(pressure*pressure*3.8)
+		var normal := up.cross(across)
+		var billow := normal*clampf(step.dot(across)/dt*4.,-9.,9.)
+		for i in count:
+			var old := rib
+			velocity = (velocity+h*(down+lift+billow-rib*480.))/(1.+24.*h)
+			rib += velocity*h-pull
+			rib += ((across*.17+rib).limit_length(.18)-across*.17-rib)*.55
+			rib = rib.limit_length(.057)
+			trailing = (trailing+h*(down+lift*.72-leaf*315.+(rib-leaf)*160.))/(1.+20.*h)
+			leaf += trailing*h-.54*pull+.32*(rib-old)
+			leaf = rib+(leaf-rib).limit_length(.042)
+			leaf = leaf.limit_length(.064)
+			leaf.y = maxf(leaf.y,-.026)
+			rib.y = maxf(rib.y,-.021)
+
+const Sheet = preload("res://avatar/sheet.gd")
+var sheets := [Sheet.new(),Sheet.new()]
+var panels := [DrapePanel.new(),DrapePanel.new()]
+
+func sleeves(side: String, sign_x: float, pitch: float, drag: float, guard: float, dt: float) -> void:
+	var frame := rig.global_transform
+	var panel: DrapePanel = panels[0 if side=="L" else 1]
+	var seam := frame*rig.get_bone_global_pose(ids["Drape"+side]).origin
+	panel.advance(seam,frame,Vector3(-sway*1.7,0.,-drag*6.),maxf(amount,air),dt)
+	var local := frame.basis.inverse()
+	var mid := local*panel.mid
+	var tip := local*panel.tip
+	var a := clampf(atan2(-mid.z,-mid.y),-.42,.54)
+	var b := clampf(atan2(-tip.z,-tip.y),-.42,.54)
+	var side_pull := clampf(mid.x*3.,-.09,.09)
+	var fast := smoothstep(0.,1.,maxf(air,run))
+	var upper := follow("Drape"+side,Vector3(pitch,drag,-.13*sign_x*air-.29*sway),27.,.77,dt)
+	var lower := follow("Fold"+side,upper,21.,.73,dt)
+	var edge := follow("Cuff"+side,lower,17.,.72,dt)
+	# Keep the opening moving with the forearm. In a sprint the panel
+	# streams back from the elbow rather than wrapping around the wrist.
+	# Project the hand relative to the chest. The asymmetric authored
+	# pose puts the right wrist farther back, even at full extension.
+	var shoulder := rig.get_bone_global_pose(ids["Arm"+side]).origin
+	var wrist := rig.get_bone_global_pose(ids["Hand"+side]).origin
+	var reach := wrist.z-shoulder.z
+	var forward := smoothstep(.015,.285,reach)
+	var catch := lerpf(.37,1.,forward)*amount*(1.-fast)
+	# Keep the front stroke untouched. Normalize the return to the
+	# different reach of each shoulder, then use the spare spring axis.
+	var sweep := 1.-smoothstep(-.045,.142,reach) if side=="L" else 1.-smoothstep(-.19,.034,reach)
+	var recovery := sweep*amount*(1.-fast)*(1.-.75*pivot_load)
+	var wave := follow("Sweep"+side,Vector3(catch,recovery,0.),42.,.74,dt)
+	var trail := (.220 if side=="L" else .191)*wave.y
+	var send := (.228 if side=="L" else .460)*wave.x
+	var hang := lerpf(.15,.86,amount)*upper.x+.42*a-pitch
+	var stream := 1.12*upper.y-.39*upper.x
+	var root_angle := clampf(lerpf(hang,stream,fast)-send*.42+trail*.42,-.78,1.08)
+	var bend := lerpf(.65*a-.20*upper.x+.09*(lower.x-pitch),.27*(lower.x-pitch)+.19*lower.y,fast)
+	var curl := lerpf(.61*b-.55*a+.11*(edge.x-upper.x),.25*(edge.x-upper.x)+.14*edge.y,fast)
+	var twist := clampf(a-b,-.24,.24)*sign_x
+	# As the trailing panel drops, the elbow can already be closing.
+	var shoulder_open := clampf(guard,0.,1.)*(1.-fast)
+	var blade_guard := smoothstep(.0,.18,a)*(.14-.08*fast) if side=="L" else 0.
+	# The free edge hangs in from the flared rest pose. Leave room
+	# on the sword side, particularly during the return stroke.
+	var hang_in := (.115 if side=="R" else -.138*shoulder_open)*(1.-fast)
+	var spill := sign_x*.17*absf(lower.x-upper.x)
+	if side=="L": spill += .18*trail
+	# The right panel crosses the hip on a hard inward turn.
+	if side=="R": spill -= .135*smoothstep(.12,.45,-sway)*pivot_load
+	rotate("Drape"+side,root_angle,.18*twist,upper.z+.26*guard+side_pull*.55+blade_guard*(1.-shoulder_open)+spill+hang_in-.13*shoulder_open)
+	rotate("Fold"+side,clampf(bend-send*.65+trail*.65,-.61,.57),-.35*twist,lower.z*.29+.063*guard+side_pull*.42-.46*spill)
+	rotate("Cuff"+side,clampf(curl-send*.38+trail*.38,-.53,.48),.35*twist,edge.z*.48+.17*guard+.30*(lower.x-edge.x)*sign_x+clampf(tip.x*2.,-.1,.1))
+
+	# Restore guide translations before sampling this frame.
+	for key in ["Fold"+side,"Cuff"+side]:
+		rig.set_bone_pose_position(ids[key],rig.get_bone_rest(ids[key]).origin)
+	var fold := rig.get_bone_global_pose(ids["Fold"+side])
+	var cuff := rig.get_bone_global_pose(ids["Cuff"+side])
+	var elbow := rig.get_bone_global_pose(ids["Elbow"+side])
+	var hip_pose := rig.get_bone_global_pose(ids.Pelvis)
+	var start_world: Vector3 = frame*hip_pose*(Aoi.POINTS[5]-rest.Pelvis)
+	var end_world: Vector3 = frame*hip_pose*(Aoi.POINTS[10]-rest.Pelvis)
+	var sheet: Sheet = sheets[0 if side=="L" else 1]
+	var guide := PackedVector3Array()
+	var centre := frame*(elbow.origin.lerp(wrist,.55)+Vector3.DOWN*.045)
+	var top := frame.basis*elbow.basis
+	var middle := frame.basis*fold.basis
+	var bottom := frame.basis*cuff.basis
+	for p in sheet.pattern:
+		var t := -p.y/.4
+		var row := centre-middle.y*minf(.2,-p.y)-bottom.y*maxf(0.,-p.y-.2)
+		var width := top.z.lerp(middle.z,minf(1.,2.*t)).lerp(bottom.z,maxf(0.,2.*t-1.))
+		guide.append(row+p.z*width.normalized())
+	sheet.solve(frame,guide,frame*elbow.origin,frame*wrist,frame*hip_pose.origin,start_world,end_world,side=="L",dt)
+	# Transfer curvature, not root travel. The guide is already moving
+	# with the wrist, so remove the centreline motion shared by each row.
+	var middle_drift := sheet.points[12]-guide[12]
+	var hem_drift := sheet.points[22]-guide[22]
+	var rib := local*(sheet.points[10]-guide[10]-middle_drift*.78).limit_length(.05)
+	var leaf := local*(sheet.points[20]-guide[20]-hem_drift*.78).limit_length(.06)
+	var bow := local*(sheet.points[14]-guide[14]-middle_drift*.78).limit_length(.045)
+	var point := local*(sheet.points[24]-guide[24]-hem_drift*.78).limit_length(.05)
+	var across := frame.basis*fold.basis*Vector3.FORWARD
+	panel.edge(frame.basis*(fold.origin-.08*fold.basis.z),across,frame.basis.y,dt)
+	var mix := lerpf(.61,.22,forward)*(1.-.67*fast)*(1.-pivot_load)
+	rib = (local*panel.rib).lerp(rib,mix)
+	leaf = (local*panel.leaf).lerp(leaf,mix)
+	bow *= mix
+	point *= mix
+	# The scabbard passes behind the left wrist. Limit the inward
+	# excursion only on its side and ease out flutter while sprinting.
+	var scale_edge := 1.-.68*fast
+	if side=="L":
+		var hip := rig.get_bone_global_pose(ids.Pelvis)
+		var start: Vector3 = hip*(Aoi.POINTS[5]-rest.Pelvis)
+		var end: Vector3 = hip*(Aoi.POINTS[10]-rest.Pelvis)
+		var back: Vector3 = fold*(Vector3(.318,.80,-.052)-rest.FoldL)
+		var corner: Vector3 = cuff*(Vector3(.326,.60,.035)-rest.CuffL)
+		rib.x = maxf(rib.x,escape(back+rib,start,end))
+		leaf.x = maxf(leaf.x,escape(corner+leaf,start,end))
+	else:
+		# Keep the fold outside the trunk while recovering from a right pivot.
+		var clearance_x := .012*smoothstep(.08,.22,-sway)
+		bow.x -= clearance_x
+		rib.x = minf(.012,rib.x)-clearance_x
+		leaf.x = minf(.018,leaf.x)
+	var drape := rig.get_bone_global_pose(ids["Drape"+side])
+	bow *= .36
+	point *= .34
+	# Let the hanging corner move under its own weight as the opening
+	# lifts. Preserve forward reach while the trailing fold drops.
+	var fall := local*Vector3.DOWN
+	var drop := fall*(.013*wave.y+(.039 if side=="L" else .018)*wave.x)
+	var flex := local*(hem_drift-middle_drift).limit_length(.13)
+	var ripple := follow("Ripple"+side,flex,24.,.76,dt)
+	var tail := Vector3(0.,ripple.y*.085,ripple.z*.047)*(1.-pivot_load)
+	bow += drop*.3
+	rib += drop*.55
+	point += drop*.72+tail
+	leaf += drop+tail
+	rig.set_bone_pose_position(ids["Fold"+side],rig.get_bone_rest(ids["Fold"+side]).origin+drape.basis.transposed()*bow*scale_edge)
+	rig.set_bone_pose_position(ids["Cuff"+side],rig.get_bone_rest(ids["Cuff"+side]).origin+fold.basis.transposed()*(point-bow)*scale_edge)
+	rig.set_bone_pose_position(ids["Rib"+side],fold.basis.transposed()*(rib-bow)*scale_edge)
+	rig.set_bone_pose_position(ids["Leaf"+side],cuff.basis.transposed()*(leaf-point)*scale_edge)
+
+	# Pull the centre ridge separately from the two boundary rails.
+	# A limb reversal changes both the sign of the lag and the side
+	# under pressure. The distal fold responds later than the middle.
+	var pressure := local*(sheet.points[12]-(sheet.points[10]+sheet.points[14])*.5)
+	var load := clampf(pitch-upper.x,-.4,.4)
+	var swell := sign_x*clampf(.012+pressure.x*sign_x*.47+absf(load)*.045,-.008,.033)
+	var crease := follow("Tuck"+side,Vector3(swell,.009+load*.033,load*.066),30.,.68,dt)
+	var tip_fold := follow("TuckEnd"+side,Vector3(-crease.x*.42,crease.z*.64,crease.z*.75),19.,.62,dt)
+	var free := pleat_drive*(1.-.76*pivot_load)
+	for rail in ["Fold","Rib","Cuff","Leaf"]:
+		var key: String = rail+side
+		var upper_ridge: bool = rail=="Fold" or rail=="Rib"
+		var shape := crease if upper_ridge else tip_fold
+		# A reversal compresses one edge and opens the other. Orient
+		# the ridge as well as translating it so its shading can roll.
+		var edge_sign := 1. if rail=="Fold" or rail=="Cuff" else -1.
+		var pinch := clampf((crease.z-tip_fold.z)*14.,-.43,.43)
+		var roll_fold := (pinch*edge_sign+.08)*free
+		shape.y += edge_sign*pinch*.036
+		shape.z += edge_sign*(.011+absf(pinch)*.021)
+		if not upper_ridge: shape.z -= tip_fold.y*.28
+		if side=="L" and shape.x<0.: shape.x *= .25
+		var parent := rig.get_bone_global_pose(ids[key])
+		var child: int = ids["Tuck"+key]
+		var rotation := Quaternion.from_euler(Vector3(roll_fold*.28,sign_x*roll_fold*.51,-sign_x*roll_fold*.19))
+		# Centre each twist on the cloth instead of its upper bind pivot.
+		var pivot := Vector3(0.,-.082 if upper_ridge else -.058,0.)
+		rig.set_bone_pose_rotation(child,rotation)
+		rig.set_bone_pose_position(child,parent.basis.transposed()*shape*free+pivot-rotation*pivot)
+
+	# Measure approach in the forearm frame. The bent right hand sits
+	# in front of the hanging panel. Guide the ridge along the
+	# inside of the hand. Compensate at the next joint so the free
+		# end retains its swing with only a small tug from the cloth.
+	if side=="R":
+		var knuckle := Vector3(-.31,.8,-.064)
+		var ridge_pose := rig.get_bone_global_pose(ids.FoldR)
+		var palm_point: Vector3 = elbow.affine_inverse()*(ridge_pose*(knuckle-rest.FoldR))+rest.ElbowR
+		var over := maxf(0.,palm_point.z-knuckle.z-.009)
+		var engage := smoothstep(0.,.065,over)
+		# In a right pivot the inside route closes. Slide behind the
+		# fingers instead of letting the hanging edge enter the torso.
+		var center: Vector3 = rig.get_bone_global_pose(ids.Spine).affine_inverse()*(ridge_pose*(knuckle-rest.FoldR))
+		var blocked := maxf(smoothstep(-.294,-.248,center.x),smoothstep(0.,.12,-sway))
+		var inside := Vector3(-.102,0.,minf(over*.3,.06))*engage
+		var behind := Vector3(0.,0.,minf(over*1.22,.215))*smoothstep(0.,.02,over)
+		var shift := elbow.basis*inside.lerp(behind,blocked)
+		rig.set_bone_pose_position(ids.FoldR,rig.get_bone_pose_position(ids.FoldR)-drape.basis.transposed()*shift)
+		rig.set_bone_pose_position(ids.CuffR,rig.get_bone_pose_position(ids.CuffR)+ridge_pose.basis.transposed()*(shift-elbow.basis.z*.012*engage))
+
+		# The rear selvage crosses the flared hip before the wrist.
+		# Slide only this edge around the skirt, leaving the palm clear.
+		var selvage := rig.get_bone_global_pose(ids.RibR)
+		var waist := hip_pose.affine_inverse()*selvage
+		var compression := 0.
+		for probe in [Vector3(-.18,.89,-.217),Vector3(-.209,.838,-.19),Vector3(-.23,.79,-.165)]:
+			var p: Vector3 = waist*(probe-rest.RibR)+rest.Pelvis
+			var depth := 1.-smoothstep(.064,.195,absf(p.z))
+			compression = maxf(compression,(.244+p.x)*depth*smoothstep(.63,.74,p.y)*(1.-smoothstep(.935,1.035,p.y)))
+		hip_pressure = smoothstep(.015,.078,compression)*pleat_drive
+		var offset := hip_pose.basis.x*minf(compression*1.18,.108)*pleat_drive
+		# Counter the rib's small shared influence on the finger-side seam.
+		# Keep the cuff and hanging corner in their own frames.
+		var trim := offset*.01
+		rig.set_bone_pose_position(ids.FoldR,rig.get_bone_pose_position(ids.FoldR)+drape.basis.transposed()*trim)
+		rig.set_bone_pose_position(ids.CuffR,rig.get_bone_pose_position(ids.CuffR)-ridge_pose.basis.transposed()*trim)
+		rig.set_bone_pose_position(ids.RibR,rig.get_bone_pose_position(ids.RibR)-ridge_pose.basis.transposed()*(offset+trim))
+
+func escape(point: Vector3, start: Vector3, end: Vector3) -> float:
+	var gap := point.distance_to(Geometry3D.get_closest_point_to_segment(point,start,end))
+	return .043*(1.-smoothstep(.032,.112,gap))
+
+var hip_pressure := 0.
+var detached := false
+var pleat_drive := 0.
+var rear_release := {}
+var front_release := {}
+var skirts := [Sheet.new("L"),Sheet.new("R")]
+
+func pleats(side: String, dt: float) -> void:
+	var left := side=="L"
+	var other := "R" if left else "L"
+	var sheet: Sheet = skirts[0 if left else 1]
+	var frame := rig.global_transform
+	var pelvis := frame*rig.get_bone_global_pose(ids.Pelvis)
+	var thigh := frame*rig.get_bone_global_pose(ids["Thigh"+side])
+	var knee := frame*rig.get_bone_global_pose(ids["Knee"+side])
+	var foot := frame*rig.get_bone_global_pose(ids["Foot"+side])
+	var guide := PackedVector3Array()
+	for p in sheet.pattern:
+		var top: Vector3 = pelvis*(p-rest.Pelvis)
+		var lower: Vector3 = thigh*(p-rest["Thigh"+side])
+		# The waist carries the skirt. Contact with a retreating leg
+		# pushes the back out, a receding leg cannot pull it forward.
+		var follow_leg := 1.-smoothstep(.756,1.006,p.y)
+		if p.z<-.05: follow_leg = 0.
+		elif p.z>.05: follow_leg *= smoothstep(-.01,.05,(lower-top).dot(pelvis.basis.z))
+		guide.append(top.lerp(lower,follow_leg))
+	var blade: Vector3 = pelvis*(Aoi.POINTS[5]-rest.Pelvis)
+	var end: Vector3 = pelvis*(Aoi.POINTS[10]-rest.Pelvis)
+	sheet.solve(frame,guide,thigh.origin,knee.origin,foot.origin,blade,end,left,dt,
+		frame*rig.get_bone_global_pose(ids["Thigh"+other]).origin,
+		frame*rig.get_bone_global_pose(ids["Knee"+other]).origin)
+	# Project bottom-row swing and front/back shear onto the existing
+	# graduated hem weights. Never move the waist or rotate the legs.
+	var inv := thigh.basis.inverse()
+	var drift := Vector3.ZERO
+	for i in range(20,25):
+		drift += (sheet.points[i]-guide[i])*.2
+	drift = inv*drift
+	var shear := inv*(sheet.points[20]-guide[20]-sheet.points[24]+guide[24])
+	var outward := 1. if left else -1.
+	var pitch := clampf(-drift.z*1.4,-.094,.094)
+	var twist := clampf(shear.x*.53,-.048,.048)
+	var flare := outward*clampf(.028+drift.x*outward*1.45,.0,.105)
+	# A passing knee lifts the front of the panel. Track vertical
+	# curvature independently of the leg's pitch, including landing.
+	var centre := inv*(sheet.points[12]-guide[12])
+	var rise := clampf(drift.y-centre.y*.7,-.035,.115)
+	var arc := follow("Billow"+side,Vector3(pitch,clampf(rise*.32,-.008,.025),flare),24.,.72,dt)
+	var id: int = ids["Hem"+side]
+	# During a crossover the inner pleat is weighted to both legs.
+	# Reduce the extra flare as the base pose takes up its clearance.
+	var freedom := pleat_drive*(1.-smoothstep(.035,.22,absf(sway)))
+	rig.set_bone_pose_position(id,rig.get_bone_rest(id).origin+Vector3.UP*arc.y*freedom*.44)
+	rig.set_bone_pose_rotation(id,rig.get_bone_pose_rotation(id)*Quaternion.from_euler(Vector3(arc.x,twist,arc.z)*freedom*.47))
+
+	# Project the residual shape of the five free columns separately.
+	# The shared hem already carries their mean. A crest meeting the
+	# rising knee can open before the following crease catches up.
+	var hem := frame*rig.get_bone_global_pose(id)
+	var axis := pelvis.basis.z
+	var knee_local: Vector3 = pelvis.affine_inverse()*knee.origin+rest.Pelvis
+	# Intersect the hanging back with the upper-leg capsule in pelvis
+	# space. Release the rear columns as soon as the thigh moves away.
+	var hip_local: Vector3 = pelvis.affine_inverse()*thigh.origin+rest.Pelvis
+	var sample_point := Vector3(hip_local.x,.755,-.122)
+	var thigh_axis := Geometry3D.get_closest_point_to_segment(sample_point,hip_local,knee_local)
+	var moving := smoothstep(0.,.21,pleat_drive)
+	var loose := smoothstep(.093,.131,thigh_axis.z-sample_point.z)*moving
+	var front := Vector3(hip_local.x,.755,.127)
+	var ahead := Geometry3D.get_closest_point_to_segment(front,hip_local,knee_local)
+	front_release[side] = smoothstep(.090,.127,front.z-ahead.z)*moving
+	# One-sided follow-through: keep a little outward momentum
+	# when the leg pulls clear, but never trail an approaching leg.
+	var contact := Vector3(maxf(0.,ahead.z-.005),0.,minf(0.,thigh_axis.z+.018))
+	var coast := follow("Skirt"+side,contact,25.,.86,dt)-contact
+	rear_release[side] = loose
+	var stride := axis.dot(knee.origin-frame*rig.get_bone_global_pose(ids["Knee"+other]).origin)
+	var open := clampf(stride*3.,-1.,1.)
+	var closing := smoothstep(.08,.24,absf(sway))
+	var gait := amount*(1.-maxf(air,run))
+	for k in 5:
+		var current := inv*(sheet.points[20+k]-guide[20+k])
+		var above := inv*(sheet.points[15+k]-guide[15+k])
+		var local_drift := current-drift
+		var radial := Vector3(outward*sin(k*PI/4.),0.,cos(k*PI/4.))
+		var strain := local_drift.dot(radial)
+		var spread := clampf(.006+strain*.36,-.003,.023)
+		var lift_edge := clampf(local_drift.y*.57+(current.y-above.y)*.23,-.021,.019)
+		var key := "Fan"+str(k)+"Hem"+side
+		# The back and side release successively as the knee passes.
+		# Use opposing pleat pressure rather than a periodic flutter.
+		var alternating := 1. if k%2==0 else -1.
+		var release := follow("Crease"+key,Vector3(open*gait,0.,0.),26.-k*2.7,.68,dt).x
+		var across := Vector3(radial.z*outward,0.,-radial.x*outward)
+		var local_fold := (across*.013+Vector3.UP*.009)*release*alternating
+		var bend := follow(key,radial*spread+Vector3.UP*lift_edge+local_fold,29.-k*2.,.7,dt)
+		var tilt := clampf((above.y-current.y)*1.9,-.135,.135)*freedom
+		var rotation := Quaternion(radial.cross(Vector3.UP).normalized(),tilt)
+		var pivot := Vector3(0.,-.11,0.)+radial*.11
+		rig.set_bone_pose_rotation(ids[key],rotation)
+		# A fast turn can pull the centre seam through the other leg.
+		# Preserve clearance in pelvis space. The back opens in the
+		# opposite direction to the front as the legs cross.
+		var relief := Vector3.ZERO
+		if k<=1:
+			var midline := Vector3(-.012,.73,.15)
+			var edge: Vector3 = pelvis.affine_inverse()*(hem*(midline-rest["Hem"+side]))+rest.Pelvis
+			var folded_in := clampf((midline.x-edge.x)*outward-.014,0.,.031)
+			relief = pelvis.basis.x*(outward*folded_in*closing)
+			# Ease the leading ridge over a raised thigh.
+			relief += thigh.basis.z*.010*smoothstep(.26,.39,knee_local.z)*pleat_drive
+		elif k==2 and not left:
+			# The outermost right pleat yields slightly under the sleeve.
+			relief = pelvis.basis.x*.018*hip_pressure
+		elif k>=3:
+			relief = (pelvis.basis.x*clampf(sway*.07,-.024,.024)-axis*.016)*closing
+		rig.set_bone_pose_position(ids[key],hem.basis.inverse()*(thigh.basis*bend*freedom+relief)+pivot-rotation*pivot)
+
+		if k!=2:
+			# Remove inherited forward leg motion around the waist.
+			var rear: Transform3D = pelvis.translated_local(rest["Hem"+side]-rest.Pelvis)
+			var pin := hem.affine_inverse()*rear
+			var local := Transform3D(Basis(rotation),rig.get_bone_pose_position(ids[key]))
+			var hang := Transform3D.IDENTITY.interpolate_with(pin,loose if k>=3 else front_release[side])*local
+			var after := clampf(coast.z,-.023,0.) if k>=3 else clampf(coast.x,0.,.023)
+			hang.origin += hem.basis.inverse()*axis*after*freedom*(1.-run)*.42
+			rig.set_bone_pose_rotation(ids[key],hang.basis.get_rotation_quaternion())
+			rig.set_bone_pose_position(ids[key],hang.origin)

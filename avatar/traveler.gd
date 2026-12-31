@@ -1,4 +1,5 @@
 extends Node3D
+const Aoi = preload("res://avatar/aoi.gd")
 
 const NEAR := preload("res://avatar/Traveler.glb")
 const FAR := preload("res://avatar/TravelFar.glb")
@@ -9,6 +10,10 @@ var close := false
 var meshes: Array[MeshInstance3D] = []
 var near_mesh: Array[Mesh] = []
 var far_mesh: Array[Mesh] = []
+const Tube = preload("res://avatar/tube.gd")
+var tube: Tube
+const Kosode = preload("res://avatar/kosode.gd")
+var coat: Kosode
 var elapsed := 0.0
 
 func _ready() -> void:
@@ -26,6 +31,30 @@ func _ready() -> void:
 			mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	detailed.free()
 	motion = Motion.new(rig)
+	Aoi.fit(rig)
+	# Standard Android launch and AVD share the same cloth path.
+	var full := OS.has_feature("android") or OS.has_feature("avd") or "--wafuku" in OS.get_cmdline_user_args()
+	if full or "--kosode" in OS.get_cmdline_user_args():
+		coat=Kosode.new()
+		add_child(coat)
+		coat.init(full)
+	if not coat and "--tube" not in OS.get_cmdline_user_args():
+		return
+	tube = Tube.new()
+	motion.detached = true
+	add_child(tube)
+	tube.init()
+	for i in 2:
+		meshes[0].mesh=far_mesh[0] if i==0 else near_mesh[0]
+		var split := tube.split(meshes[0])
+		if coat:
+			meshes[0].mesh=split
+			split=coat.split(meshes[0])
+		if i==0: far_mesh[0]=split
+		else: near_mesh[0]=split
+	meshes[0].mesh=far_mesh[0]
+	tube.mesh.mesh=tube.skins[0]
+	if coat: coat.mesh.mesh=coat.skins[0]
 
 func update_detail(distance: float) -> void:
 	var next := distance < (3.65 if close else 3.35)
@@ -33,6 +62,8 @@ func update_detail(distance: float) -> void:
 		return
 	var blink := meshes[3].get_blend_shape_value(0)
 	close = next
+	if tube: tube.mesh.mesh=tube.skins[int(close)]
+	if coat: coat.mesh.mesh=coat.skins[int(close)]
 	for i in 4:
 		meshes[i].mesh = near_mesh[i] if close else far_mesh[i]
 	meshes[3].set_blend_shape_value(0,blink)
@@ -43,3 +74,5 @@ func animate(dt: float, speed: float, vertical: float, grounded: bool, normal: V
 	var blink := minf(absf(t-1.8),absf(t-5.12))
 	meshes[3].set_blend_shape_value(0,1.-smoothstep(.014,.102,blink))
 	motion.update(dt,speed,vertical,grounded,normal,turn)
+	if tube: tube.step(motion,dt,-vertical if coat and coat.garment and not grounded else 0.)
+	if coat: coat.step(motion,tube,meshes[0].skin,dt)
