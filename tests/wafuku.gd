@@ -37,7 +37,7 @@ func run() -> void:
 		var start := Vector3.ZERO
 		for tick in hz*4:
 			var walk:bool=tick>=hz and tick<hz*2
-			actor.animate(1./hz,2.15 if walk else 0.,0.,true,Vector3.UP,0.)
+			actor.animate(1./hz,current_scene.walk_speed if walk else 0.,0.,true,Vector3.UP,0.)
 			for i in wrap.COUNT:
 				var distance:float=wrap.pos[i].distance_to(wrap.targets[i])
 				stable = stable and is_finite(distance)
@@ -56,7 +56,7 @@ func run() -> void:
 	current_scene.set_physics_process(false)
 	current_scene.set_process(false)
 	var rig:Skeleton3D=actor.rig
-	var arm:=rig.find_bone("ArmR")
+	var arm:=int(actor.motion.ids.ArmR)
 	var belt_stable:=true
 	var seam_peak:=0.
 	var support_peak:=0.
@@ -67,17 +67,17 @@ func run() -> void:
 	for i in 121:
 		var angle:=sin(PI*i/120.)*.83
 		var rotation:=Quaternion(Vector3.FORWARD,angle)
-		rig.set_bone_pose_rotation(arm,rotation)
+		actor.motion.pose_space.set_bone_pose_rotation(arm,rotation)
 		actor.tube.step(actor.motion,1./60.)
 		coat.step(actor.motion,actor.tube,actor.meshes[0].skin,1./60.)
-		var raw:Transform3D=rig.get_bone_global_pose(arm)*actor.meshes[0].skin.get_bind_pose(4)
+		var raw:Transform3D=rig.get_bone_global_pose(arm)*rig.get_bone_global_rest(arm).affine_inverse()
 		support_peak=maxf(support_peak,raw.origin.distance_to(coat.frames[4].origin))
 		reaction=maxf(reaction,actor.tube.return_load)
 		for index in wrap.STITCHES:
 			seam_peak=maxf(seam_peak,wrap.pos[index].distance_to(wrap.targets[index]))
 		for j in wrap.W:
 			belt_stable=belt_stable and wrap.pos[j].distance_to(wrap.targets[j])<.00001
-		belt_stable=belt_stable and rig.get_bone_pose_rotation(arm).is_equal_approx(rotation)
+		belt_stable=belt_stable and actor.motion.pose_space.get_bone_pose_rotation(arm).is_equal_approx(rotation)
 		if "--inspect" in OS.get_cmdline_user_args() and i in [0,30,60,90,120]:
 			var eye:=Camera3D.new()
 			current_scene.add_child(eye)
@@ -152,11 +152,11 @@ func check_bag(actor,hz:int) -> void:
 	var rig:Skeleton3D=actor.rig
 	rig.reset_bone_poses()
 	coat.pos.clear()
-	var arm:=rig.find_bone("ArmR")
+	var arm:=int(actor.motion.ids.ArmR)
 	var previous:=0.
 	var tracked:int=coat.PANEL*2-1-4
 	for angle in [0.,.48,1.26,0.]:
-		rig.set_bone_pose_rotation(arm,Quaternion(Vector3.FORWARD,angle))
+		actor.motion.pose_space.set_bone_pose_rotation(arm,Quaternion(Vector3.FORWARD,angle))
 		for i in hz:
 			actor.tube.step(actor.motion,1./hz)
 			coat.step(actor.motion,actor.tube,actor.meshes[0].skin,1./hz)
@@ -200,8 +200,8 @@ func check_cuff(actor,hz:int) -> void:
 	var ring=coat.cuff_ring
 	var rig:Skeleton3D=actor.rig
 	rig.reset_bone_poses()
-	var arm:=rig.find_bone("ArmR")
-	var hand:=rig.find_bone("HandR")
+	var arm:=int(actor.motion.ids.ArmR)
+	var hand:=int(actor.motion.ids.HandR)
 	coat.pos.clear()
 	var valid:=true
 	var supported:=false
@@ -211,9 +211,9 @@ func check_cuff(actor,hz:int) -> void:
 	var prior:PackedVector3Array
 	for i in hz*2:
 		var time:=float(i)/hz
-		rig.set_bone_pose_rotation(arm,Quaternion(Vector3.FORWARD,1.26*smoothstep(0.,.4,time)))
+		actor.motion.pose_space.set_bone_pose_rotation(arm,Quaternion(Vector3.FORWARD,1.26*smoothstep(0.,.4,time)))
 		var bend:=.54*(smoothstep(.45,.7,time)-2.*smoothstep(.7,1.,time)+smoothstep(1.,1.25,time))
-		rig.set_bone_pose_rotation(hand,Quaternion(Vector3.RIGHT,bend))
+		actor.motion.pose_space.set_bone_pose_rotation(hand,Quaternion(Vector3.RIGHT,bend))
 		actor.tube.step(actor.motion,1./hz)
 		coat.step(actor.motion,actor.tube,actor.meshes[0].skin,1./hz)
 		var mean:=0.
@@ -260,7 +260,7 @@ func check_cuff(actor,hz:int) -> void:
 		check(rest[nearest].distance_to(target)<.025 and offset.y<-.054 and absf(offset.x)<.055,"free lip falls below wrist in both LODs")
 	# Isolate wrist roll, then pronation. The rim must not rotate like
 	# a rigid extension of the hand while the centreline is stationary.
-	var elbow:=rig.find_bone("ElbowR")
+	var elbow:=int(actor.motion.ids.ElbowR)
 	var axis:Vector3=(actor.motion.rest.HandR-actor.motion.rest.ElbowR).normalized()
 	for only_hand in [true,false]:
 		var initial:=Vector3.ZERO
@@ -269,14 +269,14 @@ func check_cuff(actor,hz:int) -> void:
 		var turn:=0.
 		for tick in hz:
 			var twist:=.94*cos(PI*smoothstep(.05,.80,float(tick)/hz))
-			rig.set_bone_pose_rotation(hand,Quaternion(Vector3.DOWN,twist) if only_hand else Quaternion.IDENTITY)
-			rig.set_bone_pose_rotation(elbow,Quaternion.IDENTITY if only_hand else Quaternion(axis,twist))
+			actor.motion.pose_space.set_bone_pose_rotation(hand,Quaternion(Vector3.DOWN,twist) if only_hand else Quaternion.IDENTITY)
+			actor.motion.pose_space.set_bone_pose_rotation(elbow,Quaternion.IDENTITY if only_hand else Quaternion(axis,twist))
 			actor.tube.step(actor.motion,1./hz)
 			coat.step(actor.motion,actor.tube,actor.meshes[0].skin,1./hz)
 			var edge:=Vector3.ZERO
 			for k in [12,18]:
 				edge+=(coat.frames[ring.START+k]*ring.base[k])*(1. if k==12 else -1.)
-			var normal:=rig.get_bone_global_pose(hand).basis.z
+			var normal: Vector3 = actor.motion.pose_space.get_bone_global_pose(hand).basis.z
 			if tick==int(hz*.15):
 				initial=edge
 				palm=normal

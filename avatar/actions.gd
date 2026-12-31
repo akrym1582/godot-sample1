@@ -13,6 +13,7 @@ var in_air := false
 var impulse_from := {}
 var impulse_offset := Vector3.ZERO
 var external_weight := 0.
+var air_weight := 0.
 
 func _init(pelvis: Vector3) -> void:
 	rest_height = pelvis
@@ -65,6 +66,7 @@ func mix_clip(name: String, fraction: float, weight: float, mirror := false) -> 
 func sample(m, vertical: float, dt: float) -> void:
 	# An extra jump can start from any point in flight. Preserve the
 	# previous sample and blend into Rise without a second ground crouch.
+	air_weight = 0.
 	if not m.airborne:
 		impulse_from.clear()
 	elif in_air and vertical>6.5 and vertical>previous_vertical:
@@ -81,7 +83,9 @@ func sample(m, vertical: float, dt: float) -> void:
 	if not impulse_from.is_empty():
 		rotations.assign(impulse_from)
 		offset = impulse_offset
-		mix_clip("Rise", 1.-vertical/7., smoothstep(0., .15, (7.-vertical)/19.), mirror)
+		var carry := smoothstep(0., .15, (7.-vertical)/19.)
+		mix_clip("Rise",1.-vertical/7.,carry,mirror)
+		mix_flight(vertical,mirror)
 		if vertical<=0.:
 			impulse_from.clear()
 		return
@@ -103,8 +107,22 @@ func sample(m, vertical: float, dt: float) -> void:
 			mix_clip("Rise", 1.-vertical/5.1, 1., mirror)
 		else:
 			mix_clip("Fall", -vertical/7., 1., mirror)
+		mix_flight(vertical,mirror)
 	elif m.landing > 0.:
-		mix_clip("Land", 1.-m.landing, smoothstep(0., .66, m.landing), mirror)
+		var recovery: float = 1.-m.landing
+		mix_clip("Land",recovery,smoothstep(0.,.66,m.landing),mirror)
+		if clips.has(&"Female1Touchdown"):
+			var weight := .43*smoothstep(0.,.21,recovery)*(1.-smoothstep(.53,.88,recovery))
+			mix_clip("Female1Touchdown",recovery,weight,mirror)
+
+func mix_flight(vertical: float, mirror: bool) -> void:
+	if not clips.has(&"Female1Flight"):
+		return
+	# Keyed poses follow the gameplay impulse. Restart the blend from
+	# the saved pose at the second impulse instead of replaying a crouch.
+	var flight := clampf((7.-vertical)/14.,0.,1.)
+	air_weight = .64*smoothstep(.02,.24,flight)*(1.-smoothstep(.82,1.,flight))
+	mix_clip("Female1Flight",flight,air_weight,mirror)
 
 func angles(bone: String) -> Vector3:
 	var q: Quaternion = rotations[bone]

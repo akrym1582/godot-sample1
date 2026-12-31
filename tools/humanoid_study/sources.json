@@ -26,7 +26,26 @@
       "member": "Female1_A07_Crouch.bvh",
       "sha256": "a1639e579ed0948f6d5c1fb30e916bfa643baa426db4ee4c1fc1a51af2c72b85",
       "sampled_frames": [61, 127]
+    },
+    {
+      "member": "Female1_C20_RunToJumpToWalk.bvh",
+      "sha256": "a2f8efc0e32b091c602bd66ad6345babf55cd11cfbd9b8d08523e3f2dea0c5d2",
+      "sampled_frames": [
+        15,
+        100
+      ],
+      "runtime_segments_60_hz_after_crop": {
+        "flight": [
+          47,
+          78
+        ],
+        "touchdown": [
+          78,
+          93
+        ]
+      },
+      "runtime_changes": "Direction-aligned Blender retarget, wrist guard, heading and root translation removed, blended at gameplay-driven flight and touchdown phases."
     }
   ],
-  "changes": "Trimmed as listed, 60 Hz bake to Traveler, horizontal pelvis trend removed, pelvis height retained except the explicit ground study, world preview facing aligned equally for both rigs. No raw or derived motion binaries shipped."
+  "changes": "Trimmed as listed, 60 Hz bake to Traveler, horizontal pelvis trend removed, pelvis height retained except the explicit ground study, world preview facing aligned equally for both rigs. Only the adapted B03 walking and C20 flight/touchdown tracks are included in the game. No raw donor files are shipped."
 }

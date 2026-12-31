@@ -131,6 +131,10 @@ func update(dt: float, speed: float, vertical: float, grounded: bool, normal: Ve
 	clock += dt
 	if grounded and airborne:
 		landing = 1.
+		if actions and actions.clips.has(&"Female1Touchdown") and speed>.35:
+			# Resume the gait with the landing foot beginning its support.
+			# The airborne phase may otherwise end in the dash's aerial gap.
+			phase = .015 if lead<0. else .515
 	if not grounded and not airborne and vertical>0.:
 		lead = 1. if cos(TAU*phase)>0. else -1.
 		takeoff = 1.
@@ -281,7 +285,14 @@ func update(dt: float, speed: float, vertical: float, grounded: bool, normal: Ve
 		# Preserve reach while a planted contact releases. A walking donor
 		# can have a larger reach change at toe-off than the authored cycle.
 		var release := lerpf(35.,12.,actions.external_weight)
-		reach_depth = maxf(required, reach_depth*exp(-dt*release))
+		var carried := reach_depth*exp(-dt*release)
+		if external_walk:
+			# Join the two reach constraints with a small rounded maximum.
+			var delta_depth := required-carried
+			var width := .005*actions.external_weight
+			reach_depth = .5*(required+carried+sqrt(delta_depth*delta_depth+width*width))
+		else:
+			reach_depth = maxf(required,carried)
 	else:
 		reach_depth = required
 	shift.y -= reach_depth
@@ -379,6 +390,11 @@ func step_target(side: String, cycle: float, stride: float, floor_rot: Quaternio
 	var stance := lerpf(.53,.176*3.25/(3.25+.55*sprint),minf(1.,run*2.55))
 	var t := clampf((cycle-stance)/(1.-stance),0.,1.)
 	var up := sin(PI*t)
+	if actions and actions.external_weight>0.:
+		# Match the vertical tangent of the planted ankle at both ends of swing.
+		# The original sine starts at full slope as the support lock is released.
+		var ease := smoothstep(0.,.16,t)*smoothstep(0.,.19,1.-t)
+		up *= lerpf(1.,ease,actions.external_weight)
 	up *= (1.+.12*run*(1.-up))*(1.-smoothstep(.977,1.,t))
 	var z := stride*(stance*.5-cycle+smoothstep(.035,.965,t))
 	var arc := Vector3.ZERO
@@ -449,6 +465,9 @@ func step_target(side: String, cycle: float, stride: float, floor_rot: Quaternio
 	var fold := air*(1.-.76*smoothstep(.36,1.,takeoff))
 	if actions and airborne:
 		jump = jump.lerp(actions.ankle(side,rest), .65)
+		# Borrow the donor's tucked legs after liftoff. The same ankle
+		# targets hand back to the planted solver as the flight blend ends.
+		fold = maxf(fold,.75*actions.air_weight)
 	target = target.lerp(jump,fold)
 	return Vector4(target.x,target.y,target.z,lerpf(pitch,.29+.13*lift,fold)+.15*takeoff)
 
@@ -514,7 +533,10 @@ func root_hip(side: String) -> Vector3:
 func reach(side: String, goal: Vector4, shift: Vector3) -> float:
 	var base := root_hip(side)
 	var joint: Vector3 = rest["Knee"+side]
-	var radius := joint.distance_to(rest["Thigh"+side])+joint.distance_to(rest["Foot"+side])-.002
+	# Reserve a little flexion so the reachable ankle does not drive
+	# the walking knee through the steep end of the IK extension curve.
+	var reserve := .006*actions.external_weight if actions and not airborne else 0.
+	var radius := joint.distance_to(rest["Thigh"+side])+joint.distance_to(rest["Foot"+side])-.002-reserve
 	var xz := Vector2(base.x+shift.x-goal.x,base.z-goal.z)
 	return goal.y+sqrt(maxf(0.,radius*radius-xz.length_squared()))-base.y
 
