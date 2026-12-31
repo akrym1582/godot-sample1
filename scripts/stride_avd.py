@@ -46,7 +46,18 @@ adb("shell", "input", "tap", x, y)
 first = wait(home["frame"], lambda s: not s["air_used"] and s["pos"][1] > .65, "first impulse")
 adb("shell", "input", "tap", x, y)
 air = wait(first["frame"], lambda s: s["air_used"] and s["pos"][1] > 1.45, "second impulse")
-wait(air["frame"], lambda s: not s["air_used"] and s["pos"][1] < .04, "landed")
+# Send a third press while the second launch is still airborne.
+adb("shell", "input", "tap", x, y)
+landed = wait(air["frame"], lambda s: not s["air_used"] and s["pos"][1] < .04, "landed after third tap")
+observed = [s for s in frames() if air["frame"] < s["frame"] <= landed["frame"]]
+log = adb("logcat", "-d", "--pid="+pid, "-v", "raw", "-s", "godot:I")
+# Use the frame number to delimit the actual formatted Godot payload.
+rows = log.splitlines()
+start = next(i for i,row in enumerate(rows)
+             if row.startswith("IslandLife frame ") and json.loads(row[17:])["frame"] == home["frame"])
+if rows[start:].count("IslandLife jump") != 2 or not observed:
+    raise RuntimeError("expected exactly two jump impulses before landing")
+print("PASS third tap produced no impulse", flush=True)
 x, y = home["walk"]
 adb("shell", "input", "motionevent", "DOWN", x, y-16)
 try:

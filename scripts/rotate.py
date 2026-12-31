@@ -88,7 +88,7 @@ def idle(s):
 
 
 def same(a,b):
-    for field in ["camera","hero","world","licenses"]:
+    for field in ["camera","hero","world","licenses","automatic","stats"]:
         check(a[field]==b[field],"retained "+field)
     check(math.dist(a["pos"],b["pos"])<.05 and idle(b),"stationary, no captured pointers")
 
@@ -253,6 +253,36 @@ def cold(size):
     return s
 
 
+def rapid_returns(s):
+    # Exercise consecutive short transitions as well as full stops.
+    # Both must resume from a fresh pause. A failure aborts immediately.
+    for cycle in range(2):
+        s = pause_turn(s,landscape,rapid=True)
+        check(shell("pidof",pkg)==pid, "rapid same process "+str(cycle+1))
+        # A resized Godot surface can precede the Android input window. Require
+        # settled display and focus before one jump tap per return.
+        deadline = time.monotonic()+20
+        while time.monotonic()<deadline:
+            win = shell("dumpsys","window","displays")
+            if ("mRotation=1 mDeferredRotationPauseCount=0" in win
+                    and re.search(r"mCurrentFocus=.*"+re.escape(pkg)+"/",win)
+                    and "no ScreenRotationAnimation" in win):
+                break
+            time.sleep(.25)
+        else:
+            raise RuntimeError("Landscape input window did not settle")
+        ready = frame(landscape,idle,"focused after HOME")
+        same(s,ready)
+        tap(ready,"jump")
+        frame(landscape,lambda v:v["pos"][1]>s["pos"][1]+.1 and v["pose"]=="Jump","jump after HOME")
+        print("Verified post-HOME jump",cycle+1,flush=True)
+        landed = frame(landscape,lambda v:idle(v) and v["pose"]=="Idle"
+                           and math.dist(v["pos"],s["pos"])<.05,"land before second HOME")
+        same(s,landed)
+        s = landed
+    return s
+
+
 def run():
     # sys.boot_completed can precede SIM provisioning and display overrides.
     # Godot handles rotation but its activity does not handle MCC/MNC changes.
@@ -317,33 +347,7 @@ def run():
         s = pause_turn(s,portrait)
         s = walk_turn(s,landscape)
         check(shell("pidof",pkg)==pid, "touch and rotation after HOME "+str(cycle+1))
-    # Exercise consecutive short transitions as well as full stops.
-    # Both must resume from a fresh pause. A failure aborts immediately.
-    for cycle in range(2):
-        s = pause_turn(s,landscape,rapid=True)
-        check(shell("pidof",pkg)==pid, "rapid same process "+str(cycle+1))
-        # A resized Godot surface can precede the Android input window. Require
-        # settled display and focus before one jump tap per return.
-        deadline = time.monotonic()+20
-        while time.monotonic()<deadline:
-            win = shell("dumpsys","window","displays")
-            if ("mRotation=1 mDeferredRotationPauseCount=0" in win
-                    and re.search(r"mCurrentFocus=.*"+re.escape(pkg)+"/",win)
-                    and "no ScreenRotationAnimation" in win):
-                break
-            time.sleep(.25)
-        else:
-            raise RuntimeError("Landscape input window did not settle")
-        ready = frame(landscape,idle,"focused after HOME")
-        same(s,ready)
-        tap(ready,"jump")
-        frame(landscape,lambda v:v["pos"][1]>s["pos"][1]+.1 and v["pose"]=="Jump","jump after HOME")
-        print("Verified post-HOME jump",cycle+1,flush=True)
-        if cycle == 0:
-            landed = frame(landscape,lambda v:idle(v) and v["pose"]=="Idle"
-                           and math.dist(v["pos"],s["pos"])<.05,"land before second HOME")
-            same(s,landed)
-            s = landed
+    s = rapid_returns(s)
     print([r for r in adb("logcat","-d","--pid="+pid,"-v","raw").decode().splitlines()
            if "IslandLife profile" in r])
     shell("am","force-stop",pkg)
@@ -376,6 +380,23 @@ def run():
               and abs(v["camera"][1]-s["camera"][1])>.05 for v in active),
           "simultaneous stick and orbit")
     frame(landscape,lambda v:idle(v) and math.dist(v["pos"],s["pos"])>.2,"both fingers released")
+
+    s = frame(landscape,idle,"default Auto run off")
+    check(not s["automatic"],"legacy by default")
+    tap(s,"mode")
+    s = frame(landscape,lambda v:v["automatic"],"enable for lifecycle checks")
+    tap(s,"meter")
+    s = frame(landscape,lambda v:v["stats"] and v["ms"]>0,"Auto run Stats landscape")
+    s = pause_turn(s,portrait)
+    check(s["automatic"] and s["stats"],"Auto run and Stats retained in portrait")
+    capture("auto-portrait-stats",portrait)
+    s = walk_turn(s,landscape)
+    check(s["automatic"] and s["stats"],"Auto run and Stats retained in landscape")
+    s = rapid_returns(s)
+    tap(s,"meter")
+    s = frame(landscape,lambda v:not v["stats"],"Auto run Stats off")
+    tap(s,"mode")
+    frame(landscape,lambda v:not v["automatic"],"restore default before locomotion checks")
 
 
 try:
