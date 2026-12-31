@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 import sys
 
+import mouth
 import numpy as np
 from scipy.spatial.transform import Rotation
 
@@ -22,10 +23,8 @@ EXTRAS = {
     # Fitted behind the existing iris patches. At modest gaze angles the
     # eyelid/morph perimeter is held by retaining Head weight at the rim.
     "LeftEye": (.0494,1.6101,.0633), "RightEye": (-.0282,1.6111,.0733),
+    "Jaw": mouth.HINGE,
 }
-# The closed-mouth parts lie nearly coplanar in the current rig; a
-# working jaw needs actual lip/teeth/tongue articulation and a creative pass.
-OMITTED = {"Jaw"}
 EYES = json.loads((ROOT/"tools/single_humanoid/eye_spans.json").read_text())
 DTYPES = {5121:"u1",5123:"<u2",5125:"<u4",5126:"<f4"}
 WIDTH = {"SCALAR":1,"VEC3":3,"VEC4":4,"MAT4":16}
@@ -236,10 +235,26 @@ def bake(source,destination,profile):
             raise ValueError("Eye partition is pinned to the original Traveler GLB hash.")
         spans = recorded["eyes"]
     counts = redistribute(doc,binary,old_slots,slots,spans) if locked else {}
+    if locked:
+        surface = doc["meshes"][2]["primitives"][0]
+        attributes = surface["attributes"]
+        arrays = {key:accessor(doc,binary,index).copy() for key,index in attributes.items()}
+        faces = accessor(doc,binary,surface["indices"]).copy().reshape(-1,3)
+        result, faces, counts["Jaw"] = mouth.sculpt(source.name,arrays,faces,old_slots["Head"],slots["Jaw"])
+        for key, index in {**attributes, "indices":surface["indices"]}.items():
+            values = faces.ravel() if key=="indices" else result[key]
+            entry = doc["accessors"][index]
+            view = doc["bufferViews"][entry["bufferView"]]
+            view.update(byteOffset=len(binary),byteLength=values.nbytes)
+            entry["count"] = len(values)
+            if "min" in entry:
+                entry.update(min=values.min(0).tolist(),max=values.max(0).tolist())
+            binary.extend(values.tobytes())
+            binary.extend(bytes(-len(binary)%4))
     if counts and any(not count for count in counts.values()):
         raise ValueError(f"Unweighted intended joint: {counts}")
     # Append rather than reorder: the sleeve fitter addresses the original
-    # 80 bind slots by number. Positions/indices/morph accessors are untouched.
+    # 80 bind slots by number. The Blink morph is untouched.
     new_ids = old_ids+[canonical[name] for name in slots]
     skin["joints"], skin["skeleton"] = new_ids,root
     skin["inverseBindMatrices"] = append(doc,binary,[np.linalg.inv(new[i]).T for i in new_ids],"MAT4")
@@ -269,6 +284,15 @@ def bake(source,destination,profile):
             channels.append({**channel,"sampler":len(samplers)})
             samplers.append(sampler)
         clip["channels"],clip["samplers"] = channels,samplers
+    if locked:
+        # Drop the superseded Skin payload after replacing its buffer views.
+        packed = bytearray()
+        for view in doc["bufferViews"]:
+            start = view.get("byteOffset",0)
+            view["byteOffset"] = len(packed)
+            packed.extend(binary[start:start+view["byteLength"]])
+            packed.extend(bytes(-len(packed)%4))
+        binary = packed
     doc["buffers"][0]["byteLength"] = len(binary)
     write_glb(destination,doc,binary)
     print(destination.name,len(new_ids),"bones",counts)
@@ -281,7 +305,7 @@ def main():
     parser.add_argument("--clip",type=Path,action="append",default=[])
     args = parser.parse_args()
     profile = json.loads(args.profile.read_text())
-    if set(profile)!=set(BODY)|set(EXTRAS)|OMITTED:
+    if set(profile)!=set(BODY)|set(EXTRAS):
         raise ValueError("Use the actual 56-slot Godot SkeletonProfileHumanoid dump.")
     output = args.out.resolve()
     if output.is_relative_to(ROOT) and not output.is_relative_to(ROOT/"build"):
