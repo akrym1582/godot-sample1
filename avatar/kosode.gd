@@ -30,6 +30,7 @@ var drape_weights: PackedFloat32Array
 var bag_rest: PackedVector3Array
 var bag_release := PackedFloat32Array()
 const Wrap = preload("res://avatar/wrap.gd")
+const Tube = preload("res://avatar/tube.gd")
 var garment: Wrap
 
 # Inside face of the kosode. Two sewn boundaries, a sliding arm support,
@@ -479,6 +480,33 @@ func arm_contact(point: Vector3, shoulder: Vector3, elbow: Vector3, wrist: Vecto
 	var gap := point-(upper if point.distance_squared_to(upper)<point.distance_squared_to(lower) else lower)
 	return gap.normalized()*maxf(0.,radius-gap.length())
 
+# Sample the live hakama cross-section at the sleeve point's height
+# and depth. The ring nodes carry the pleats, so add a narrow allowance
+# for the render surface between them.
+func skirt_clearance(rings: PackedVector3Array, point: Vector3, side: int) -> float:
+	var height := clampf((1.006-point.y)/.0375,0.,Tube.H-1)
+	var row := mini(int(height),Tube.H-2)
+	var blend := height-row
+	var half := Tube.W/2
+	var start := side*half
+	var sign_x := 1. if side==0 else -1.
+	var lower := row*Tube.W
+	var upper := lower+Tube.W
+	var previous := rings[lower+start].lerp(rings[upper+start],blend)
+	var width := 0.
+	for column in range(start+1,start+half+1):
+		var next := column%Tube.W
+		var vertex := rings[lower+next].lerp(rings[upper+next],blend)
+		var gap := vertex.z-previous.z
+		if absf(gap)>.00001:
+			var t := clampf((point.z-previous.z)/gap,0.,1.)
+			var distance := absf(point.z-lerpf(previous.z,vertex.z,t))
+			var local_edge := sign_x*lerpf(previous.x,vertex.x,t)+.038
+			# Round off the pleat allowance at the front and back tangents.
+			width=maxf(width,local_edge*(1.-smoothstep(0.,.014,distance)))
+		previous=vertex
+	return width*smoothstep(.60,.70,point.y)
+
 func step(m,tube,skin: Skin,dt:float) -> void:
 	# The GLB bind table and Skeleton3D use different index orders.
 	if bind_ids.is_empty():
@@ -650,11 +678,16 @@ func solve(tube,dt:float,belt:Transform3D,move:Transform3D,reset:bool,hands:Arra
 				var width := body_width*(1.-smoothstep(.13,.38,absf(p.z)))*smoothstep(.48,.71,p.y)*(1.-smoothstep(.95,1.21,p.y))
 				if inertial: width+=.012*smoothstep(.55,.78,p.y)*(1.-smoothstep(.9,1.06,p.y))
 				if p.y>.6 and p.y<1.05 and absf(p.z)<.4:
-					var row_id := clampi(roundi((1.006-p.y)/.0375),0,tube.H-1)
-					var outer: Vector3 = tube.pos[row_id*tube.W+(tube.W/4 if side==0 else 3*tube.W/4)]
-					var clearance := 1.-smoothstep(.104,.273,absf(outer.z-p.z))
-					width=maxf(width,(s*outer.x+.124)*clearance*smoothstep(.60,.7,p.y))
-				if side==1: width+=.036*smoothstep(.68,.81,p.y)*(1.-smoothstep(.04,.28,absf(p.z)))
+					# The scabbard side still uses its fitted skirt envelope.
+					# The right sleeve can pass the side pleats at their actual depth.
+					if inertial and side==1:
+						width=maxf(width,skirt_clearance(tube.pos,p,side))
+					else:
+						var row_id := clampi(roundi((1.006-p.y)/.0375),0,tube.H-1)
+						var outer: Vector3 = tube.pos[row_id*tube.W+(tube.W/4 if side==0 else 3*tube.W/4)]
+						var clearance := 1.-smoothstep(.104,.273,absf(outer.z-p.z))
+						width=maxf(width,(s*outer.x+.124)*clearance*smoothstep(.60,.7,p.y))
+				if side==1 and not inertial: width+=.036*smoothstep(.68,.81,p.y)*(1.-smoothstep(.04,.28,absf(p.z)))
 				p.x=s*maxf(p.x*s,width)
 				if side == 0:
 					p += Aoi.push(p)

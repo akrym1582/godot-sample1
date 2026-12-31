@@ -4,6 +4,24 @@ const Aoi := preload("res://avatar/aoi.gd")
 const Hero := preload("res://avatar/humanoid_traveler.gd")
 const SAMPLE_COUNT := 30
 
+func verify_skirt_contact() -> void:
+	var coat := preload("res://avatar/kosode.gd").new()
+	var rings := PackedVector3Array()
+	for row in 9:
+		for column in 24:
+			var angle := TAU*column/24.
+			rings.append(Vector3((.15+.02*row)*sin(angle),1.006-.0375*row,.12*cos(angle)))
+	var middle := Vector3(0.,1.006-.0375*4.5,0.)
+	var edge := middle+Vector3.BACK*.11
+	var behind := middle+Vector3.BACK*.18
+	for side in 2:
+		check(is_equal_approx(coat.skirt_clearance(rings,middle,side),.278),
+			"skirt clearance follows the interpolated moving side")
+		check(coat.skirt_clearance(rings,edge,side)<.19 and coat.skirt_clearance(rings,behind,side)==0.,
+			"skirt clearance narrows at the tangent and releases beyond the fabric")
+	coat.mesh.free()
+	coat.free()
+
 # Sample the actually skinned garment below the cuff, without sampling the
 # same vertices as the solver. Keep separate surfaces for both sleeves.
 func lower_mesh(coat) -> Array:
@@ -82,7 +100,7 @@ func sample(model: Hero, vertices: Array) -> Array:
 			finite = finite and point.is_finite()
 			mesh_center += inv*point/vertices[side].size()
 			meshes = meshes.max(clearance(point,side,coat,model.tube,arm,elbow,hand,inv))
-		side_samples.append([seam.z,lower.z,hem.z,bag.z,mesh_center.z,hem.y])
+		side_samples.append([seam.z,lower.z,hem.z,bag.z,mesh_center.z,hem.y,absf(mesh_center.x)])
 	return [side_samples,proxies,meshes,finite]
 
 func readout(model: Hero, samples: Array, near: bool, mode: String, hz: int) -> Array:
@@ -91,6 +109,7 @@ func readout(model: Hero, samples: Array, near: bool, mode: String, hz: int) -> 
 	var worst_mesh := Vector4.ZERO
 	var stable := true
 	var settled := 0.
+	var back_swing_width := Vector2.ZERO
 	for i in samples.size():
 		var row: Array = samples[i]
 		stable = stable and row[3]
@@ -99,6 +118,10 @@ func readout(model: Hero, samples: Array, near: bool, mode: String, hz: int) -> 
 		if mode=="game" and i>=hz*5:
 			for side in 2:
 				settled = maxf(settled,absf(row[0][side][2]-samples[i-1][0][side][2])*hz)
+		if i>=roundi(.70*hz) and i<=roundi(2.80*hz):
+			for side in 2:
+				if row[0][side][0]>.10:
+					back_swing_width[side]=maxf(back_swing_width[side],row[0][side][6])
 	for side in 2:
 		var waves := []
 		for field in range(1,5):
@@ -106,12 +129,18 @@ func readout(model: Hero, samples: Array, near: bool, mode: String, hz: int) -> 
 		directional.append(waves)
 	print("INERTIAL_WALK ",JSON.stringify({"id":model.cloth_profile.id,"mode":mode,"near":near,"hz":hz,
 		"measured_frames":samples.size(),"lag_ms":directional,"proxy_mm":list4(worst_proxies*1000.),
-		"mesh_mm":list4(worst_mesh*1000.),"settling_mps":settled}))
+		"mesh_mm":list4(worst_mesh*1000.),"settling_mps":settled,
+		"backswing_mesh_extent_mm":[back_swing_width.x*1000.,back_swing_width.y*1000.]}))
 	if "--trace-sleeve" in OS.get_cmdline_user_args():
 		var trace := []
 		for row in samples: trace.append(row[0])
 		print("INERTIAL_TRACE ", JSON.stringify({"id":model.cloth_profile.id,"mode":mode,"near":near,"hz":hz,"points":trace}))
 	check(stable and (mode!="game" or settled<.15),"finite sampled cloth and bounded stop response")
+	if model.coat.inertial and mode=="game" and near and hz==60:
+		# Exercise the contact change through the rendered sleeve on the island.
+		# The former broad skirt envelope put this sample beyond .32 m.
+		check(back_swing_width.y>.20 and back_swing_width.y<.32,
+			"right lower sleeve stays close to the live pleats on backswing")
 	return directional
 
 func list4(value: Vector4) -> Array:
@@ -212,6 +241,7 @@ func verify_wind(entry: Dictionary, double: bool, hz: int) -> void:
 	check(peak.x>.003 and maxf(peak.z,peak.w)>.006 and settled<.075,"inertial sleeve and hakama lift on descent and settle")
 
 func run() -> void:
+	verify_skirt_contact()
 	var all := "--sleeve-matrix" in OS.get_cmdline_user_args()
 	var models: Array = Registry.read().models
 	for hz: int in ([30,60,90] if all else [60]):
