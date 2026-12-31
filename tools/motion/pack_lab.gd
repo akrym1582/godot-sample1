@@ -11,6 +11,7 @@ func _initialize() -> void:
 		return
 	var config: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://motion_lab/catalog.json"))
 	var library := AnimationLibrary.new()
+	library.resource_scene_unique_id = "AnimationLibrary_MotionLab"
 	for item: Dictionary in config.clips:
 		if item.source=="Actions.glb" or item.get("game_resource",false):
 			continue
