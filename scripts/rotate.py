@@ -71,8 +71,10 @@ def frame(size, test=lambda s: True, label="", deadline=None):
 
 def capture(name,size):
     png = adb("exec-out","screencap","-p")
-    check(png.startswith(b"\x89PNG") and list(struct.unpack(">II",png[16:24]))==size
-          and len(png)>12000, f"{name} screenshot {size} {len(png)} bytes")
+    png_header = png.startswith(b"\x89PNG\r\n\x1a\n") and len(png)>=24
+    actual_size = list(struct.unpack(">II",png[16:24])) if png_header else None
+    check(actual_size==size and len(png)>12000,
+          f"{name} screenshot {actual_size}, expected {size}, {len(png)} bytes")
     (temp/(name+".png")).write_bytes(png)
 
 
@@ -319,11 +321,16 @@ def exercise_lab(s,size):
     s = lab_frame(size,s["frame"],lambda v:not v["near"])
     capture("motion-lab-portrait",size)
     turn(landscape)
-    s = lab_frame(landscape,s["frame"],lambda v:v["clip"]=="UALWalk" and v["angle"]==1 and not v["near"])
+    s = settled_lab_rotation(landscape,s["frame"],
+                             lambda v:v["clip"]=="UALWalk" and v["angle"]==1 and not v["near"])
     capture("motion-lab-landscape",landscape)
     turn(size)
-    # Godot can render the new size before Android finishes rotating the
-    # input window. Wait for Android first, then read fresh button bounds.
+    return settled_lab_rotation(size,s["frame"],lambda v:v["clip"]=="UALWalk")
+
+
+def settled_lab_rotation(size, previous_frame, test):
+    # Godot can report the new viewport before Android presents it.
+    # Wait for the display and input window before reading a fresh frame.
     rotation = 0 if size == portrait else 1
     deadline = time.monotonic()+20
     while time.monotonic()<deadline:
@@ -331,9 +338,9 @@ def exercise_lab(s,size):
         if (re.search(r"mCurrentFocus=.*"+re.escape(pkg)+"/",win)
                 and f"mRotation={rotation} mDeferredRotationPauseCount=0" in win
                 and "no ScreenRotationAnimation" in win):
-            return lab_frame(size,s["frame"],lambda v:v["clip"]=="UALWalk")
+            return lab_frame(size,previous_frame,test)
         time.sleep(.25)
-    raise RuntimeError("Motion Lab input window did not settle after rotation")
+    raise RuntimeError(f"Motion Lab display and input did not settle at {size}")
 
 
 def cold(size,check_lab=False):
