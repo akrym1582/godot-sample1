@@ -4,7 +4,7 @@ Traveler · Free sleeve (Woven) starts in Motion Lab and in the standard island 
 
 The new preset uses the original Free sleeve attachments, sleeve cut, mesh, 91-bone body and animation catalog. At sprint speed the local constraints in 0.31 can take several substeps to carry tension from the sewn edge through the panel. The cloth can temporarily extend much farther than the resting pattern permits. Woven adds a slack long-range tension limit measured from the sewn corner along adjacent links in the resting cage. Local quad area bounds and a bend response beyond ordinary curvature guide the shape during large deformations. They distribute corrections by inverse mass and apply most of the correction to the stored sample as well, limiting an artificial rebound. Existing contact runs after the new corrections.
 
-The underarm transfer averages short local ripples between neighboring columns and still takes its main shape from the simulated sheet. Alternating procedural ridges and geometric face-normal lighting have less weight on the Woven sleeves. This can soften the appearance of a crease when the underlying mesh still folds sharply.
+The underarm transfer averages short local ripples between neighboring columns and still takes its main shape from the simulated sheet. Alternating procedural ridges and geometric face-normal lighting have less weight on the Woven sleeves. This can soften the appearance of a crease when the underlying mesh still folds sharply. The actual sewn tip of the cuff uses a local copy of the wrist contact and gravity support. The surrounding loose facing keeps the Free sleeve transfer.
 
 ## Editing and testing
 

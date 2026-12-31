@@ -6,6 +6,7 @@ const START:=499
 const BANDS:=8
 const CREST:=START+2*N
 const LIP:=[55,52]
+const STITCH:=[Vector3(.299,.845,.122),Vector3(-.3425681,.8400772,-.0650806)]
 const WRIST:=[Vector3(.284681,.96218,.147732),Vector3(-.299848,.94814,-.004055)]
 const ELBOW:=[Vector3(.193199,1.188759,.047627),Vector3(-.202554,1.191456,-.036595)]
 const RADII:=[[86,70,55,51,48,46,55,69,86,89,81,78],[43,46,51,53,66,83,84,75,82,93,69,49]]
@@ -214,7 +215,7 @@ func left_facing(frames:Array[Transform3D]):
 	# The left hand sits forward of the facing. Keep the inner lip
 	# outside the fingers without changing the body's bind transform.
 	var hand:=mitten[0]
-	var q:=Vector3(.299,.845,.122)
+	var q: Vector3 = STITCH[0]
 	var sample:Vector3=(frames[55]*q)*.32+(frames[24]*q)*.22+(frames[41]*q)*.19+(frames[START+7]*q)*.08+(frames[90]*q)*.11+(frames[START+8]*q)*.08
 	var gap:=sample-hand*Vector3(.294,.874,.153)
 	var n:=-hand.basis.z

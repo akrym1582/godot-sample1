@@ -309,6 +309,7 @@ func hang(dt:float,down:Vector3,reset:bool,move:Transform3D,draft:float,frame_li
 	dt_last=h
 
 var extra_bind_start := 0
+var stitched_lip_start := 0
 var body_bind_count := FIT
 
 func init(full := false, skin_binds := FIT, profile: Profiles = null) -> void:
@@ -370,6 +371,9 @@ func init(full := false, skin_binds := FIT, profile: Profiles = null) -> void:
 	var size := FIT+COUNT*2+(Wrap.COUNT+SUPPORT.size()*3*C+Cuff.N*2+4*Cuff.BANDS+Shell.EXTRA if full else 0)
 	extra_bind_start = size
 	size += body_bind_count-FIT
+	if woven_sleeve:
+		stitched_lip_start=size
+		size+=2
 	for i in size:
 		add_bone("Cloth%d"%i)
 	frames.resize(size)
@@ -533,6 +537,9 @@ func split(part: MeshInstance3D) -> ArrayMesh:
 			weights.append(mix[best])
 			mix[best]=-1.
 		for t in range(weights.size()-8,weights.size()): weights[t]/=total
+	if woven_sleeve:
+		for vertex in verts.size():
+			bind_stitched_lip(verts[vertex],bones,weights,vertex*8)
 	for t in tri:
 		if flags[t]: idx.append(remap[t])
 		else: keep.append(t)
@@ -559,6 +566,33 @@ func split(part: MeshInstance3D) -> ArrayMesh:
 		silk.surface_set_material(0,fabric)
 	skins.append(silk)
 	return model
+
+# Keep wrist contact on the sewn tip. Only vertices around that seam
+# receive the corrected lip transform. The loose facing still uses the
+# arm-independent Free sleeve transfer.
+func bind_stitched_lip(point: Vector3, joints: PackedInt32Array, weights: PackedFloat32Array, first: int) -> void:
+	var side := int(point.x<0.)
+	var share := 1.-smoothstep(.018,.058,point.distance_to(Cuff.STITCH[side]))
+	if share<=0.:
+		return
+	for slot in range(first,first+8):
+		if joints[slot]!=Cuff.LIP[side] or weights[slot]<=0.:
+			continue
+		var stitched := stitched_lip_start+side
+		if share>=.999:
+			joints[slot]=stitched
+			return
+		var smallest := first+1 if slot==first else first
+		for candidate in range(first,first+8):
+			if candidate!=slot and weights[candidate]<weights[smallest]:
+				smallest=candidate
+		var weight := weights[slot]*share
+		if weight>weights[smallest]:
+			weights[slot]-=weight
+			joints[smallest]=stitched
+			weights[slot]+=weights[smallest]
+			weights[smallest]=weight
+		return
 
 var pins := PackedVector3Array()
 var wake := Vector2.ZERO
@@ -913,12 +947,18 @@ func solve(tube,dt:float,belt:Transform3D,move:Transform3D,reset:bool,hands:Arra
 		cuff_ring.solve(frames,dt,reset,move,prev.basis.inverse()*Vector3.DOWN)
 	for i in rest.size():
 		frames[FIT+i]=Transform3D(belt.basis,pos[i]-belt.basis*rest[i])
+	if woven_sleeve:
+		for side in 2:
+			frames[stitched_lip_start+side]=frames[Cuff.LIP[side]]
 	if garment and contact:
 		var left_lip := frames[Cuff.LIP[0]]
 		var right_lip := frames[Cuff.LIP[1]]
 		cuff_ring.facing(frames)
 		cuff_ring.left_facing(frames)
 		cuff_ring.hanging_edge(frames,dt,reset,move,prev.basis.inverse()*Vector3.DOWN,not free_sleeve)
+		if woven_sleeve:
+			for side in 2:
+				frames[stitched_lip_start+side]=frames[Cuff.LIP[side]]
 		if free_sleeve:
 			# The ring still receives local wrist contact. The old lip
 			# offsets would also move the loose facing via its skin weights.
@@ -932,15 +972,15 @@ func solve(tube,dt:float,belt:Transform3D,move:Transform3D,reset:bool,hands:Arra
 # can clear the hand even though the interpolated material cuts into it.
 # Rest probe from the exported right pocket, against the palm on bind 6.
 func palm(belt:Transform3D) -> void:
-	const EDGE:=Vector3(-.3425681,.8400772,-.0650806)
 	const PALM:=Vector3(-.2935,.883,-.023)
 	const NORMAL:=Vector3(.97113,-.20538,-.1199)
 	const GRID:=[57,58,63,64]
 	const MIX:=[.140785,.113587,.099154,.079998]
-	var sample:Vector3=(frames[52]*EDGE)*.370038+(frames[22]*EDGE)*.07658+(frames[76]*EDGE)*.061378+(frames[53]*EDGE)*.05848
+	var edge_point: Vector3 = Cuff.STITCH[1]
+	var sample:Vector3=(frames[52]*edge_point)*.370038+(frames[22]*edge_point)*.07658+(frames[76]*edge_point)*.061378+(frames[53]*edge_point)*.05848
 	for i in 4:
 		var j:int=GRID[i]
-		sample+=(pos[j]+belt.basis*(EDGE-rest[j]))*MIX[i]
+		sample+=(pos[j]+belt.basis*(edge_point-rest[j]))*MIX[i]
 	var delta:=cuff_ring.mitten[1].affine_inverse()*sample-PALM
 	var d:=delta.dot(NORMAL)
 	if d>=.006 or d<-.018: return
