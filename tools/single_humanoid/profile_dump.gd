@@ -14,8 +14,7 @@ func _initialize() -> void:
 			var map := BoneMap.new()
 			map.profile = profile
 			for name in output:
-				if name!="Jaw":
-					map.set_skeleton_bone_name(name,name)
+				map.set_skeleton_bone_name(name,name)
 			if ResourceSaver.save(map,arg.trim_prefix("--map="))!=OK:
 				push_error("Cannot save BoneMap")
 				quit(1)

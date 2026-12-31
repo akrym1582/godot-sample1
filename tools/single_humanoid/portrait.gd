@@ -1,0 +1,58 @@
+extends "res://tools/single_humanoid/reel.gd"
+## Developer-only neutral portrait in the same dressed Traveler path as gameplay.
+const MOUTH := Vector3(.010897,1.550324,.090909)
+const FORWARD := Vector3(.13757,-.00139,.99049)
+const HINGE_AXIS := Vector3(.99044,-.01003,-.13757)
+
+func run() -> void:
+	var folder := ""
+	var output := ""
+	var baseline := false
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--rig-dir="): folder = arg.trim_prefix("--rig-dir=")
+		if arg.begins_with("--stills="): output = arg.trim_prefix("--stills=")
+		if arg=="--reference": baseline = true
+	var world := stage()
+	var actor := Candidate.new()
+	actor.folder = folder
+	world.add_child(actor)
+	var camera := Camera3D.new()
+	world.add_child(camera)
+	camera.make_current()
+	camera.near = .01
+	camera.fov = 24
+	var id := actor.rig.find_bone("Jaw")
+	if folder.is_empty() or not actor.coat or not actor.tube or (id<0 and not baseline):
+		push_error("Pass --wafuku and a generated --rig-dir. Use --reference for #37.")
+		quit(1)
+		return
+	actor.rig.reset_bone_poses()
+	for tick in 5:
+		cloth(actor,1./60.)
+	var axis := actor.rig.get_bone_global_rest(id).basis.inverse()*HINGE_AXIS if id>=0 else Vector3.RIGHT
+	var rest := actor.rig.get_bone_rest(id).basis.get_rotation_quaternion() if id>=0 else Quaternion.IDENTITY
+	var still := not output.is_empty()
+	if still:
+		DirAccess.make_dir_recursive_absolute(output)
+	for lod in ["near","far"]:
+		actor.update_detail(2.6 if lod=="near" else 5.)
+		for view in ["portrait","detail","angle"]:
+			var aim := MOUTH + Vector3.UP*(.024 if view=="portrait" else -.005)
+			var offset := FORWARD.rotated(Vector3.UP,.65 if view=="angle" else 0.)
+			camera.position = aim+offset*(.91 if view=="portrait" else .193)
+			camera.look_at(aim)
+			var poses := [0.,3.,7.,0.] if not baseline else [0.]
+			for frame in (poses.size() if still else 48):
+				var angle := float(poses[frame]) if still else 7.*pow(sin(PI*frame/47.),2.)
+				if id>=0:
+					actor.rig.set_bone_pose_rotation(id,rest*Quaternion(axis.normalized(),deg_to_rad(angle)))
+				var blink := 0. if still else 1.-smoothstep(0.,3.,absf(frame-35.))
+				actor.meshes[3].set_blend_shape_value(0,blink)
+				await process_frame
+				await RenderingServer.frame_post_draw
+				if still:
+					var path := output.path_join("%s-%s-%d.png" % [lod,view,frame])
+					if root.get_texture().get_image().save_png(path)!=OK:
+						quit(1)
+						return
+	quit()

@@ -148,7 +148,7 @@ func run() -> void:
 					distance = 2.85
 				camera.position = aim+Vector3(.28,.38,distance)
 				camera.look_at(aim)
-				label.text = "%s  ·  %s LOD\nA  Legacy 80 bones       Single candidate 90 bones" % [name,"far" if far else "near"]
+				label.text = "%s  ·  %s LOD\nA  Legacy 80 bones       Single candidate 91 bones" % [name,"far" if far else "near"]
 				if not before_folder.is_empty():
 					label.text = "%s  ·  %s LOD\nOriginal wrist transfer                     Calibrated wrist transfer" % [name,"far" if far else "near"]
 				credits.text = "ACCAD / The Ohio State University  CC BY 3.0  ·  adapted" if String(name).begins_with("ACCAD") else ("Kay Lousberg / KayKit  CC0  ·  adapted" if name=="Jump_Full_Short" else "")
