@@ -118,6 +118,13 @@ func run() -> void:
 	check(startup_far,"startup at gameplay LOD")
 	capsule = current_scene.player.get_child(0)
 	var rig := actor.rig
+	var clips_seen := {}
+	var library := actor.motion.actions
+	if library:
+		for action in ["Resting","Walk","Run","Dash","Launch","Rise","Fall","Land"]:
+			var tracks: Dictionary = library.tracks[action]
+			check(tracks.size()==16 and tracks.has("offset") and tracks.has("HandL") and tracks.has("KneeR"),"import "+action)
+		clips_seen[library.active] = true
 	check(rig.get_bone_count()==80 and rig.get_bone_parent(rig.find_bone("Ponytail"))==rig.find_bone("Head"),"Lite skeleton")
 	var height := (capsule.shape as CapsuleShape3D).height
 	for near in [true,false]:
@@ -169,6 +176,8 @@ func run() -> void:
 		if t==60:
 			touch(hud.dash_center(),true,2)
 		await physics_frame
+		if library:
+			clips_seen[library.active] = true
 		var h := heights(t%60>=18)
 		bottom = minf(bottom,minf(h.x,h.y))
 		top = maxf(top,minf(h.x,h.y))
@@ -212,7 +221,10 @@ func run() -> void:
 	check(current_scene.player.position.x>9.9 and actor.basis.z.dot(Vector3.RIGHT)>.99,"travel and facing")
 	touch(hud.jump_center(),true,3)
 	touch(hud.jump_center(),false,3)
-	await frames(16)
+	for i in 16:
+		await physics_frame
+		if library:
+			clips_seen[library.active] = true
 	check(actor.motion.state=="Jump" and current_scene.player.position.y>1,"airborne pose")
 	touch(stick,false,1)
 	touch(stick,false,2)
@@ -222,7 +234,11 @@ func run() -> void:
 		await physics_frame
 		var h := heights()
 		var low := minf(h.x,h.y)
+		if library:
+			clips_seen[library.active] = true
 		airborne_clear = airborne_clear and low>-.006 and (not current_scene.player.is_on_floor() or low<.009)
+	if "--classic-motion" not in OS.get_cmdline_user_args():
+		check(clips_seen.size()==8, "all eight actions reached via stick, dash and jump")
 	check(airborne_clear,"first touchdown and descent")
 	check(actor.motion.state=="Land","landing compression")
 	await contacts("landing and recovery",17)
