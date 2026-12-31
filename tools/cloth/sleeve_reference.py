@@ -29,7 +29,7 @@ scene.gravity = (0, 0, -9.81)
 
 def to_blender(point):
     x, y, z = point
-    return Vector((z, -x, y))
+    return Vector((-z, -x, y))
 
 def mesh_geometry(side):
     panel = points[side*span*depth:(side+1)*span*depth]
@@ -80,7 +80,9 @@ def create_panel(side, shared, shift):
     support_b=Vector(pose["pins"][side*span+span-1])
     if shared:
         net_index=side*45+13
-        support_a=Vector(pose["net"][net_index])+Vector(points[side*span*depth][1:4])-Vector(underarm[net_index][1:4])
+        offset=Vector(points[side*span*depth][1:4])-Vector(underarm[net_index][1:4])
+        offset.z=0.
+        support_a=Vector(pose["net"][net_index])+offset
     for c, target in ((0,support_a),(span-1,support_b)):
         corners=[ids[0,c],ids[1,c]]
         group.add(corners, 1.0, "REPLACE")

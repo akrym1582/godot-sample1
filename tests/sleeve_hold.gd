@@ -33,14 +33,14 @@ func sleeve_points(coat: Coat) -> Array:
 
 func center(group: Array, coat: Coat) -> Array:
 	var sum := Vector3.ZERO
-	var back := -INF
+	var back := INF
 	var bottom := INF
 	for s: Array in group:
 		var v := Vector3.ZERO
 		for k in 8:
 			v+=s[2][k]*(coat.frames[s[1][k]]*s[0])
 		sum+=v
-		back=maxf(back,v.z)
+		back=minf(back,v.z)
 		bottom=minf(bottom,v.y)
 	return [sum/maxi(1,group.size()),back,bottom,group.size()]
 
@@ -58,7 +58,7 @@ func record(stage, selection: Array, tick: int, hz: int) -> Array:
 		var mid: Vector3 = shirt[0]-seam
 		var tip: Vector3 = hem[0]-seam
 		samples.append([seam.y,seam.z,guide.z,drape.y,drape.z,shirt[0].y,shirt[0].z,shirt[1],hem[0].y,hem[0].z,hem[1],hem[2],
-			rad_to_deg(atan2(mid.z,maxf(.002,-mid.y))),rad_to_deg(atan2(tip.z,maxf(.002,-tip.y)))])
+			rad_to_deg(atan2(-mid.z,maxf(.002,-mid.y))),rad_to_deg(atan2(-tip.z,maxf(.002,-tip.y)))])
 	return [float(tick)/hz,samples]
 
 func run() -> void:
@@ -97,8 +97,8 @@ func run() -> void:
 			var tag := "L" if side==0 else "R"
 			var p: Vector3 = pose.get_bone_global_pose(model.motion.ids["Hand"+tag]).origin
 			var a: Vector3 = pose.get_bone_global_pose(model.motion.ids["Arm"+tag]).origin
-			if p.z-a.z>farthest[side]:
-				farthest[side]=p.z-a.z
+			if a.z-p.z>farthest[side]:
+				farthest[side]=a.z-p.z
 				times[side]=stage.clock
 	var out := FileAccess.open(argv[3],FileAccess.WRITE)
 	if not out:

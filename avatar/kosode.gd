@@ -581,7 +581,11 @@ func step(m,tube,skin: Skin,dt:float) -> void:
 			# cloth. Use its last solved sample in the current frame.
 			var seam := side*PANEL+C+4
 			var anchor := (frames[23 if side==0 else 4]*bag_rest[seam]) if reset else move*net[seam]
-			pins[side*W]=anchor+belt.basis*(rest[side*COUNT]-bag_rest[seam])
+			var offset := rest[side*COUNT]-bag_rest[seam]
+			# Match the two panels at the same depth. Their older, separate
+			# bind coordinates leave a rearward spacer at this joint.
+			offset.z=0.
+			pins[side*W]=anchor+belt.basis*offset
 	solve(tube,dt,belt,move,reset,hands)
 
 # The pins carry the sewn edge. No arm transform is applied to free rows.
@@ -744,12 +748,17 @@ func solve(tube,dt:float,belt:Transform3D,move:Transform3D,reset:bool,hands:Arra
 				var correction := belt*p-pos[i]
 				pos[i]+=correction
 				last[i]+=correction*.8
-				# Unilateral palm-side plane with a finite finger capsule.
+				# The pocket can slide past either side of the hand in Hanging.
 				if contact:
 					var hand := hands[side]
 					var end := hand.origin-hand.basis.y*.168
-					var distance := pos[i].distance_to(Geometry3D.get_closest_point_to_segment(pos[i],hand.origin,end))
-					if distance<.238:
+					var closest := Geometry3D.get_closest_point_to_segment(pos[i],hand.origin,end)
+					var distance := pos[i].distance_to(closest)
+					if hanging_sleeve:
+						var hand_push := (pos[i]-closest).normalized()*maxf(0.,.051-distance)
+						pos[i]+=hand_push
+						last[i]+=hand_push*.89
+					elif distance<.238:
 						var n := -hand.basis.z
 						var push := maxf(0.,(left_clearance if side==0 else right_clearance)-(pos[i]-hand.origin).dot(n))*(1.-smoothstep(.108,.211,distance))
 						pos[i]+=n*push
