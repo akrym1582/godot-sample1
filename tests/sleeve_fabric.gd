@@ -93,8 +93,17 @@ func readout(coat: Coat, selected: Array) -> Array:
 			if minf(old_a,old_b)>1e-10:
 				var min_area := minf((b-a).cross(c-a).length()/old_a,(b-a).cross(d-a).length()/old_b)
 				var fold := bend(a,b,c,d) if min_area>=.04 else -1.
-				rendered[g].append([fold,base,min_area])
+				var rest_edge: Vector3 = edge[1][0]-edge[0][0]
+				rendered[g].append([fold,base,min_area,b.distance_to(a)/rest_edge.length(),absf(rest_edge.normalized().y)])
 	return [net_shape,rendered]
+
+func pocket_positions(coat: Coat) -> Array:
+	var values := []
+	var local := coat.frames[0].affine_inverse()
+	for point in coat.pos:
+		var p := local*point
+		values.append([p.x,p.y,p.z])
+	return values
 
 func run() -> void:
 	var argv := OS.get_cmdline_user_args()
@@ -105,7 +114,7 @@ func run() -> void:
 	var hz := int(argv[0])
 	var near := argv[1]=="near"
 	var index := int(argv[2])
-	var models: Array = Registry.read().models
+	var models: Array = Registry.read().get("models",[])
 	if hz not in [30,60,90] or argv[1] not in ["near","far"] or index<0 or index>=models.size():
 		push_error("Expected a supported rate, LOD and registration")
 		quit(1)
@@ -124,6 +133,7 @@ func run() -> void:
 	output.store_line(JSON.stringify({"counts":[selected[0].size(),selected[1].size()],"hz":hz,"near":near,
 		"excluded_fold":"-1 means a constituent triangle is degenerate or below 4 percent of its rest area"}))
 	var center: Vector2 = hud.center()
+	var maximum_stretch := 0.
 	if not hud.automatic:
 		var mode: Vector2 = hud.mode_button().get_center()
 		touch(mode,true,4)
@@ -139,6 +149,15 @@ func run() -> void:
 			touch(hud.jump_center(),false,2)
 		if tick==roundi(5.18*hz): touch(center,false,1)
 		await physics_frame
+		if coat.shaped_sleeve:
+			for edge: Vector4 in coat.links:
+				var a := int(edge.x)
+				var b := int(edge.y)
+				if absi(a%Coat.W-b%Coat.W)+absi(a/Coat.W-b/Coat.W)==1:
+					maximum_stretch=maxf(maximum_stretch,coat.pos[a].distance_to(coat.pos[b])/edge.z)
 		if tick%maxi(1,hz/30)==0:
-			output.store_line(JSON.stringify([t,game.player.velocity.length(),game.model.motion.state, readout(coat,selected)]))
+			output.store_line(JSON.stringify([t,game.player.velocity.length(),game.model.motion.state,
+				readout(coat,selected),pocket_positions(coat)]))
+	if coat.shaped_sleeve:
+		check(maximum_stretch<3.,"rounded sleeve avoids a stretched seam during sprint, reversal and jump (peak %.2f)"%maximum_stretch)
 	quit(int(failed))
