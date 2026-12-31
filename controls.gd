@@ -1,5 +1,9 @@
 extends Control
 
+signal mode_requested
+signal cleared
+var automatic := false
+
 signal orbit(delta: Vector2)
 signal zoom(delta: float)
 signal reset_requested
@@ -10,6 +14,7 @@ var average_ms := 0.
 var samples := 0
 var started := 0
 const STATS := Rect2(192,24,102,52)
+const STATS_PANEL := Rect2(32,88,263,49)
 
 func reset_stats() -> void:
 	started = 0
@@ -36,8 +41,9 @@ func _process(_delta: float) -> void:
 var stick := Vector2.ZERO
 var jump_id := -1
 var released_time := 0.
+var completed_taps := 0
 var jump: bool:
-	get: return maxf(jump_time,released_time)>0.
+	get: return completed_taps > 0 or maxf(jump_time,released_time)>0.
 var jump_time := 0.
 var orbiting := false
 
@@ -47,6 +53,17 @@ var fingers: Dictionary[int,Vector2] = {}
 
 # One tap may lead a landing by a few physics ticks. Never auto-repeat.
 func take_jump(delta: float, grounded: bool) -> bool:
+	# On slow displays two completed taps may arrive before one physics tick.
+	# Consume separately, leaving a still-held contact cancellable.
+	if automatic:
+		if grounded and completed_taps > 0:
+			completed_taps -= 1
+			return true
+		# Only one edge can be used in air. Discard extras before landing.
+		var pressed := jump
+		completed_taps = 0
+		jump_time = 0.
+		return pressed
 	if grounded and jump:
 		jump_time = 0.
 		released_time = 0.
@@ -54,6 +71,16 @@ func take_jump(delta: float, grounded: bool) -> bool:
 	jump_time = maxf(0.,jump_time-delta)
 	released_time = maxf(0.,released_time-delta)
 	return false
+
+func mode_button() -> Rect2:
+	# The narrow safe frame has no space between Stats and Detail.
+	if size.x < 824:
+		var button := Rect2(size.x-182,88,150,52)
+		# Reserve the expanded meter even while hidden so the target stays put.
+		if button.position.x < STATS_PANEL.end.x + 12:
+			button.position.y = STATS_PANEL.end.y + 12
+		return button
+	return Rect2(size.x-514,24,150,52)
 
 func center() -> Vector2:
 	return Vector2(124,size.y-118)
@@ -70,10 +97,12 @@ func clear() -> void:
 	dash_id = -1
 	stick = Vector2.ZERO
 	jump_id = -1
+	completed_taps = 0
 	released_time = 0.
 	jump_time = 0.
 	orbiting = false
 	fingers.clear()
+	cleared.emit()
 	queue_redraw()
 
 func _notification(what: int) -> void:
@@ -106,7 +135,9 @@ func _input(event: InputEvent) -> void:
 				jump_id = -1
 				# Commit the unexpired part of a tap. A canceled later
 				# contact cannot revoke an earlier completed tap.
-				if not event.canceled:
+				if automatic and not event.canceled and jump_time > 0.:
+					completed_taps = mini(2,completed_taps+1)
+				elif not automatic and not event.canceled:
 					released_time = maxf(released_time,jump_time)
 				jump_time = 0.
 			elif fingers.has(id):
@@ -123,8 +154,10 @@ func _input(event: InputEvent) -> void:
 			if jump_id<0:
 				jump_id = id
 				jump_time = .12
-		elif p.distance_to(dash_center()) <= 52 and dash_id < 0:
+		elif not automatic and p.distance_to(dash_center()) <= 52 and dash_id < 0:
 			dash_id = id
+		elif mode_button().has_point(p):
+			mode_requested.emit()
 		elif STATS.has_point(p):
 			stats = not stats
 			reset_stats()
@@ -190,7 +223,8 @@ func _draw() -> void:
 	draw_multiline(ticks,Color("fff8dad9"),3.,true)
 	disc(center()+stick*52,32,Color("fff4c9"))
 	disc(jump_center(),53,Color("a9472bed"),"Jump")
-	disc(dash_center(),45,Color("bd7826") if dash_id >= 0 else Color("145159db"),"Dash")
+	if not automatic:
+		disc(dash_center(),45,Color("bd7826") if dash_id >= 0 else Color("145159db"),"Dash")
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color("145159df")
 	style.set_corner_radius_all(22)
@@ -206,6 +240,11 @@ func _draw() -> void:
 	draw_string(ThemeDB.fallback_font,Vector2(192,57),"Stats",HORIZONTAL_ALIGNMENT_CENTER,102,18)
 	if stats:
 		style.bg_color = Color("112635e0")
-		draw_style_box(style,Rect2(32,88,263,49))
+		draw_style_box(style,STATS_PANEL)
 		var label := "%.1f fps   %.1f ms"%[1000./average_ms,average_ms] if average_ms>0 else "Sampling..."
 		draw_string(ThemeDB.fallback_font,Vector2(32,120),label,HORIZONTAL_ALIGNMENT_CENTER,263,19)
+	var button := mode_button()
+	style.bg_color = Color("17604cef") if automatic else Color("172f42d9")
+	draw_style_box(style,button)
+	draw_string(ThemeDB.fallback_font,button.position+Vector2(0,33),
+		"Auto run: On" if automatic else "Auto run: Off",HORIZONTAL_ALIGNMENT_CENTER,button.size.x,18)
