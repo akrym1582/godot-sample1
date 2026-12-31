@@ -9,6 +9,7 @@ const FIT := 80
 var mesh := MeshInstance3D.new()
 var skins: Array[ArrayMesh] = []
 var support := PackedFloat32Array()
+var pocket_release := PackedFloat32Array()
 var rest := PackedVector3Array()
 var pos := PackedVector3Array()
 var last := PackedVector3Array()
@@ -25,6 +26,7 @@ var bag: Dictionary
 var bag_stretch := 1.
 var drape_weights: PackedFloat32Array
 var bag_rest: PackedVector3Array
+var bag_release := PackedFloat32Array()
 const Wrap = preload("res://avatar/wrap.gd")
 var garment: Wrap
 
@@ -130,12 +132,13 @@ func hang(dt:float,down:Vector3,reset:bool,move:Transform3D,draft:float,frame_li
 			for i in range(first+C,first+PANEL):
 				var dv:=(net[i]-memory[i])*(h/maxf(h*.25,dt_last))
 				memory[i]=net[i]
+				var follow := 1. - bag_release[i]
 				# Compression against the flank damps the sheet as
 				# the hand comes back down, before it can invert.
 				if open<.5:
 					var row:=(i-first)/C
 					var tucked:=net[first+i%C]+down*.083*row
-					dv+=(tucked-net[i])*185.*(.5-open)*h*h
+					dv+=(tucked-net[i])*185.*(.5-open)*follow*h*h
 				var force := down*9.81
 				if draft>.002:
 					var row := (i-first)/C
@@ -145,7 +148,7 @@ func hang(dt:float,down:Vector3,reset:bool,move:Transform3D,draft:float,frame_li
 					var vent := 1.-smoothstep(.045,.125,rise)
 					var speed := clampf(draft+dv.dot(down)/h*.60,0.,6.8)
 					force += ((.76*speed*speed*vent+frame_lift)*-down-inward*.42*speed*speed)*(slack*wind_gain)
-				net[i]+=dv.limit_length(4.*h)*exp(-(damping+13.*(1.-open))*h)+force*h*h
+				net[i]+=dv.limit_length(4.*h)*exp(-(damping+13.*(1.-open)*follow)*h)+force*h*h
 			for repeat in 4:
 				for r in range(1,ROWS):
 					for c in C:
@@ -195,7 +198,9 @@ func hang(dt:float,down:Vector3,reset:bool,move:Transform3D,draft:float,frame_li
 				var v:=float(band+1)/3.
 				var r:=v*(ROWS-1)
 				var i:=first+c+mini(int(r),ROWS-2)*C
-				var q:=net[i].lerp(net[i+C],r-mini(int(r),ROWS-2))
+				var blend := r-mini(int(r),ROWS-2)
+				var q:=net[i].lerp(net[i+C],blend)
+				var release := lerpf(bag_release[i],bag_release[i+C],blend)
 				q+=along_arm*.085*v*smoothstep(.22,.86,u)*open
 				var delta:=(q-fitted*(point+inward*(.10*v-.031))).limit_length(.387)
 				for channel in 3:
@@ -204,9 +209,11 @@ func hang(dt:float,down:Vector3,reset:bool,move:Transform3D,draft:float,frame_li
 					# The free section cannot pass through the arm to
 					# the outside face when the elbow flexes.
 					var local:=anchor.basis.inverse()*delta
+					var lag_z := clampf(local.z,-.032,.032) - clampf(local.z,-.005,.005)
 					local.z=clampf(local.z,-.005,.005)
 					local.x=-sign_x*maxf(-sign_x*local.x,.20*delta.length())
 					var offset:=anchor.basis*local*open
+					offset+=anchor.basis.z*lag_z*release
 					var ease:=shell.load_ratio[side]*v*smoothstep(.0,.27,u)*(1.-smoothstep(.46,.82,u))
 					offset+=down*.077*ease*open+inward*.091*ease*open*open*open
 					# Let the facing turn with the crease while slack is
@@ -231,9 +238,14 @@ func init(full := false, skin_binds := FIT, profile: Profiles = null) -> void:
 	support = region.support
 	drape_weights = region.drape
 	pocket = region.material
-	bag = source.regions.sleeve_underarm.material
+	for mobility: float in region.free:
+		pocket_release.append(mobility*pocket.swing_release)
+	var underarm_region: Dictionary = source.regions.sleeve_underarm
+	bag = underarm_region.material
 	bag_stretch = bag.stretch_gain
-	bag_rest = source.regions.sleeve_underarm.rest
+	bag_rest = underarm_region.rest
+	for mobility: float in underarm_region.free:
+		bag_release.append(mobility*bag.swing_release)
 	body_bind_count = skin_binds
 	if full:
 		garment=Wrap.new(source)
@@ -516,9 +528,10 @@ func solve(tube,dt:float,belt:Transform3D,move:Transform3D,reset:bool,hands:Arra
 			var drift := inv.basis*(center-belt*mid)
 			var carry := .24 if i<COUNT else .66
 			shape+=belt.basis.z*clampf(drift.z*carry,-.012,.175)*f
-			var force := Vector3.DOWN*9.81+(shape-pos[i])*((245.+support[i]*1250.)*mass_inverse)
+			var follow := 1. - pocket_release[i]
+			var force := Vector3.DOWN*9.81+(shape-pos[i])*((245.*follow+support[i]*1250.)*mass_inverse)
 			var pin_v := (pins[k]-previous_pins[k])/maxf(.004,dt)
-			force.z+=clampf(pin_v.z,-2.2,2.2)*10.
+			force.z+=clampf(pin_v.z,-2.2,2.2)*(10.*follow)
 			if draft>.002:
 				# Wind enters the free lower pocket from below. The sewn
 				# edge and fitted cuff remain on the arm; clearance runs below.
@@ -527,7 +540,7 @@ func solve(tube,dt:float,belt:Transform3D,move:Transform3D,reset:bool,hands:Arra
 				var advance := clampf(draft-v.dot(up)/h*.62,0.,7.5)
 				var vent := 1.-smoothstep(.058,.128,(pos[i]-shape).dot(up))
 				force += (up*(2.1*advance*advance*vent+frame_lift)+outward*.82*advance*advance)*(opening*wind_gain)
-			pos[i]+=v.limit_length(6.*h)*exp(-damping*h)+force*h*h
+			pos[i]+=v.limit_length(6.*h)*exp(-damping*(1.-pocket_release[i]*.35)*h)+force*h*h
 		for iteration2 in 3:
 			for e in links:
 				var i := int(e.x)

@@ -271,6 +271,9 @@ def exercise_lab(s,size):
                   and v["profile"]=="traveler-soft-study" and v["clip"]=="Female1Walk")
     check(s["near"],"registered study retains the near LOD")
     tap(s,"model_button")
+    s = lab_frame(size,s["frame"],lambda v:v["model"]=="traveler-sleeve-study"
+                  and v["profile"]=="traveler-sleeve-study" and v["clip"]=="Female1Walk")
+    tap(s,"model_button")
     s = lab_frame(size,s["frame"],lambda v:v["model"]=="traveler" and v["profile"]=="traveler-default")
     tap(s,"next")
     s = lab_frame(size,s["frame"],lambda v:v["clip"]=="KayJump" and v["time"]>.05)

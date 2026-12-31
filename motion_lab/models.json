@@ -114,11 +114,25 @@
     },
     {
       "id": "traveler-cloth-study",
-      "label": "Traveler · Soft",
+      "label": "Traveler \u00b7 Soft",
       "rig": "traveler_bind_v1",
       "near": "res://avatar/humanoid/Traveler.scn",
       "far": "res://avatar/humanoid/TravelFar.scn",
       "cloth_profile": "res://avatar/cloth/traveler-soft-study.json",
+      "collision_binding": "traveler_cloth_v1",
+      "capabilities": {
+        "motion_lab": true,
+        "cloth": true,
+        "game_test": false
+      }
+    },
+    {
+      "id": "traveler-sleeve-study",
+      "label": "Traveler \u00b7 Sleeve",
+      "rig": "traveler_bind_v1",
+      "near": "res://avatar/humanoid/Traveler.scn",
+      "far": "res://avatar/humanoid/TravelFar.scn",
+      "cloth_profile": "res://avatar/cloth/traveler-sleeve-study.json",
       "collision_binding": "traveler_cloth_v1",
       "capabilities": {
         "motion_lab": true,

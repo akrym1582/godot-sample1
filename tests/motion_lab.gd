@@ -98,6 +98,11 @@ func run() -> void:
 		and "Soft / wind study" in lab.profile_caption.text,"model selector loads same rig with the Blender study profile")
 	click(lab.model_button)
 	await frames(6)
+	check(lab.stage.actor.registration.id=="traveler-sleeve-study" and lab.stage.actor.cloth_profile.id=="traveler-sleeve-study"
+		and lab.selected.id=="UALWalk" and lab.stage.actor.rig.get_bone_count()==91
+		and "Sleeve inertia study" in lab.profile_caption.text,"sleeve study is selectable without changing the active clip")
+	click(lab.model_button)
+	await frames(6)
 	check(lab.stage.actor.registration.id=="traveler" and lab.stage.actor.cloth_profile.id=="traveler-default",
 		"model selector restores baseline")
 

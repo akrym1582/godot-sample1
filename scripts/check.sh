@@ -59,7 +59,7 @@ if [[ ${1:-} == apk ]]; then
   grep -Fx assets/motion_lab/catalog.json build/contents.txt
   grep -Fx assets/motion_lab/ExternalMotions.res build/contents.txt
   grep -Fx assets/motion_lab/models.json build/contents.txt
-  for profile in contract traveler-default traveler-soft-study; do
+  for profile in contract traveler-default traveler-soft-study traveler-sleeve-study; do
     grep -Fx "assets/avatar/cloth/$profile.json" build/contents.txt
   done
   if grep -Ei '\.(bvh|fbx)$|ACCADRun|KayKit' build/contents.txt; then exit 1; fi

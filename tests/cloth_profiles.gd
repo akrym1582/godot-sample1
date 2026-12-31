@@ -38,7 +38,7 @@ func scenario(entry: Dictionary, double: bool) -> Array:
 		touch(hud.mode_button().get_center(),false,4)
 	await frames(14)
 	var rows := []
-	var valid := actor.cloth_profile.id==("traveler-default" if entry.capabilities.game_test else "traveler-soft-study")
+	var valid: bool = actor.cloth_profile.id==entry.cloth_profile.get_file().get_basename()
 	for tick in 208:
 		if double and tick==6:
 			touch(hud.center()+Vector2.UP*68,true,1)
@@ -54,6 +54,89 @@ func scenario(entry: Dictionary, double: bool) -> Array:
 			actor.coat.cuff_ring.hit.count(1),actor.coat.shell.collisions])
 	check(valid,"registered material drives finite pinned cloth")
 	return rows
+
+func walk(entry: Dictionary, near: bool) -> Array:
+	if current_scene:
+		var old := current_scene
+		root.remove_child(old)
+		old.queue_free()
+	var game := Game.instantiate()
+	game.model.registration = entry
+	root.add_child(game)
+	current_scene = game
+	game.set_process(false)
+	var model = game.model
+	var coat = model.coat
+	var hud = game.controls
+	model.update_detail(2.7 if near else 4.8)
+	await frames(15)
+	var records := []
+	for tick in 232:
+		match tick:
+			15: touch(hud.center()+Vector2.UP*48,true,1)
+			125:
+				touch(hud.center(),false,1)
+				touch(hud.center()+Vector2.DOWN*48,true,1)
+			174: touch(hud.center(),false,1)
+		await physics_frame
+		var sample := []
+		var inverse: Transform3D = coat.frames[0].affine_inverse()
+		for side in 2:
+			var first: int = side*coat.COUNT
+			var hem: int = first+coat.COUNT-coat.W
+			var bottom: Vector3 = inverse*((coat.pos[hem]+coat.pos[hem+coat.W-1])*.5)
+			var seam: Vector3 = inverse*((coat.pos[first]+coat.pos[first+coat.W-1])*.5)
+			var underarm: Vector3 = inverse*coat.net[(side+1)*coat.PANEL-int(coat.C/2)-1]
+			var angle := rad_to_deg(atan2(bottom.z-seam.z,seam.y-bottom.y))
+			var width: float = coat.pos[hem].distance_to(coat.pos[hem+coat.W-1])
+			sample.append([bottom,seam,underarm,angle,width])
+		records.append([game.player.position,sample,coat.cuff_ring.hit.count(1),coat.shell.collisions])
+	return records
+
+func compare_walk(models: Array, near: bool) -> void:
+	var before := await walk(models[1],near)
+	var after := await walk(models[2],near)
+	var peaks := Vector4.ZERO
+	var settle := 0.
+	var path := 0.
+	var seam := 0.
+	var contacts := Vector4i.ZERO
+	for tick in before.size():
+		path = maxf(path,before[tick][0].distance_to(after[tick][0]))
+		contacts += Vector4i(before[tick][2],after[tick][2],before[tick][3],after[tick][3])
+		for side in 2:
+			var a: Array = before[tick][1][side]
+			var b: Array = after[tick][1][side]
+			seam = maxf(seam,a[1].distance_to(b[1]))
+			peaks.x = maxf(peaks.x,a[0].distance_to(b[0]))
+			peaks.y = maxf(peaks.y,a[2].distance_to(b[2]))
+			peaks.z = maxf(peaks.z,absf(a[3]-b[3]))
+			peaks.w = maxf(peaks.w,absf(a[4]-b[4]))
+			if tick>=222: settle = maxf(settle,after[tick-1][1][side][0].distance_to(b[0]))
+	print("SLEEVE_WALK ",JSON.stringify({"near":near,"samples":before.size(),"hem_delta_mm":1000.*peaks.x,
+		"underarm_delta_mm":1000.*peaks.y,"relative_angle_delta_deg":peaks.z,"hem_width_delta_mm":1000.*peaks.w,
+		"settled_motion_mm_per_frame":1000.*settle,"seam_delta_mm":1000.*seam,"path_delta_mm":1000.*path,
+		"contacts":[contacts.x,contacts.y,contacts.z,contacts.w],
+		"seam_to_hem_lag_frames":[lag(before,0),lag(after,0),lag(before,1),lag(after,1)]}))
+	check(path<.000001 and seam<.00001 and peaks.is_finite() and peaks.x>.002 and peaks.y>.002
+		and peaks.x<.10 and peaks.y<.15 and settle<.012,"sleeve study changes the hanging cloth while preserving seam and path")
+
+func lag(samples: Array, side: int) -> int:
+	# Cross-correlate sagittal hem and seam velocities during the first
+	# steady stretch, leaving the reversal and stopping for separate probes.
+	var best := -INF
+	var delay := 0
+	for offset in range(-8,17):
+		var products := Vector3.ZERO
+		for tick in range(45,106):
+			var arm: float = samples[tick][1][side][1].z-samples[tick-1][1][side][1].z
+			var hem: float = samples[tick+offset][1][side][0].z-samples[tick+offset-1][1][side][0].z
+			products += Vector3(arm*hem,arm*arm,hem*hem)
+		var score := products.x / sqrt(maxf(.00000001,products.y*products.z))
+		if score>best:
+			best = score
+			delay = offset
+	return delay
 
 func run() -> void:
 	validation()
@@ -89,4 +172,6 @@ func run() -> void:
 			"swapping cloth material leaves jump input and trajectory intact")
 		check(differences.x>.002 and maxf(differences.z,differences.w)>.003
 			and differences.length()<.25 and settled<.035,"Blender material changes descent and settles")
+	for near in [false,true]:
+		await compare_walk(models,near)
 	quit(int(failed))
