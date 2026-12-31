@@ -59,3 +59,16 @@ ACCAD歩行の近い位相同士を切り出すと、初回の試し区間に比
 - [Godot Humanoid Profile](https://docs.godotengine.org/en/stable/classes/class_skeletonprofilehumanoid.html)
 - [Godot 3D リターゲット](https://docs.godotengine.org/en/stable/tutorials/assets_pipeline/retargeting_3d_skeletons.html)
 - [ACCAD Open Motion Project](https://accad.osu.edu/research/motion-lab/mocap-system-and-data)
+
+## 手首の違和感を抑える別 Action
+
+ACCAD の試走では、旅人の手指軸に対する手首の曲げが左88°・右77°近くまで達した。名前変更による差ではなく、入力手首の回転と旅人の腕・手の基準姿勢を合わせた結果。wrist_guard.py は #35 の編集用 .blend から別 Action を作る。旅人の手首から中指基部への軸で回転を分け、ねじりと曲げを別々に制限する。既定はねじり20°、曲げ35°で、試走のねじりは制限内だった。これは汎用の解剖学的制約ではなく、比較用のキャリブレーション。
+
+```sh
+blender -b /tmp/accad-run/ACCADRunCycle.blend --disable-autoexec --python-exit-code 1 \
+  -P tools/humanoid_study/wrist_guard.py -- \
+  --metadata /tmp/accad-run/ACCADRunCycle.json --name ACCADRunWrist \
+  --out /tmp/accad-run-wrist
+```
+
+前後の角度は JSON に記録。歩行と走行で、GLB の両手首以外の値と時刻キーが同一であることを確認した。足運び、肘、袖の接触判定、既存の握り処理への影響は別に評価する。手で物を持つ・接触する動作へ制限を一括適用しない。
