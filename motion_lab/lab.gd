@@ -245,6 +245,8 @@ func build_browser() -> void:
 	matches.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	matches.add_theme_constant_override("v_separation",12)
 	matches.add_theme_font_size_override("font_size",17)
+	matches.add_theme_stylebox_override("selected",panel_style(Color("305653"),6,0))
+	matches.add_theme_stylebox_override("selected_focus",panel_style(Color("426861"),6,0))
 	panel.add_child(matches)
 	prepare_button(panel,browse_open,"Play selected motion",0)
 	browse_open.pressed.connect(open_match)
@@ -256,8 +258,8 @@ func build_browser() -> void:
 	browser.hide()
 
 func show_browser() -> void:
-	refresh_matches()
 	browser.show()
+	refresh_matches()
 
 func close_browser() -> void:
 	search.release_focus()
@@ -276,9 +278,9 @@ func refresh_matches() -> void:
 			var item := matches.add_item(text)
 			matches.set_item_metadata(item,index)
 	browse_open.disabled = matches.item_count==0
+	matches.get_v_scroll_bar().value = 0.
 	if matches.item_count>0:
 		matches.select(0)
-		matches.ensure_current_is_visible()
 
 func open_match() -> void:
 	var chosen := matches.get_selected_items()

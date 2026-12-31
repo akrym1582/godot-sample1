@@ -151,7 +151,8 @@ func run() -> void:
 		"model selector restores baseline")
 	click(lab.browse)
 	await wait_layout()
-	check(lab.browser.visible and lab.matches.item_count==lab.catalog.clips.size(),"browse opens the expanded catalog")
+	check(lab.browser.visible and lab.matches.item_count==lab.catalog.clips.size()
+		and lab.matches.get_v_scroll_bar().value==0.,"browse opens at the first row of the expanded catalog")
 	for i in lab.origin_picker.item_count:
 		if lab.origin_picker.get_item_text(i)=="Quaternius UAL 2":
 			lab.origin_picker.select(i)
