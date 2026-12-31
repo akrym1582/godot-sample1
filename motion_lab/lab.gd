@@ -301,7 +301,9 @@ func update_model_labels() -> void:
 	model_button.text = stage.actor.registration.label
 	model_button.disabled = models.size()<2
 	profile_caption.text = "Cloth: "+stage.actor.cloth_profile.label
-	if stage.actor.coat.hanging_sleeve:
+	if stage.actor.coat.free_sleeve:
+		profile_caption.text += " · Free sleeve"
+	elif stage.actor.coat.hanging_sleeve:
 		profile_caption.text += " · Hanging"
 	elif stage.actor.coat.underarm_drape:
 		profile_caption.text += " · Drape"
@@ -311,6 +313,8 @@ func update_model_labels() -> void:
 			game.text = "Game test · Drape"
 		if stage.actor.coat.hanging_sleeve:
 			game.text = "Game test · Hanging"
+		if stage.actor.coat.free_sleeve:
+			game.text = "Game test · Free sleeve"
 
 func next_model() -> void:
 	var next_index := (model_index+1)%models.size()
@@ -434,6 +438,7 @@ func probe() -> void:
 		"model":stage.actor.registration.id,"profile":stage.actor.cloth_profile.id,"model_button":point(model_button),
 		"underarm_drape":stage.actor.coat.underarm_drape,
 		"hanging_sleeve":stage.actor.coat.hanging_sleeve,
+		"free_sleeve":stage.actor.coat.free_sleeve,
 		"next":point(next),"play":point(play),"loop_button":point(loop),"lod":point(lod),
 		"browse":point(browse),"browser_open":browser.visible,"browse_play":point(browse_open),
 		"browse_close":point(browse_close),"browse_source":point(origin_picker),"browse_count":matches.item_count,

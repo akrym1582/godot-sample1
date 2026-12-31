@@ -26,6 +26,7 @@ var bag: Dictionary
 var inertial := false
 var underarm_drape := false
 var hanging_sleeve := false
+var free_sleeve := false
 var inverse_mass := PackedFloat32Array()
 var bag_stretch := 1.
 var drape_weights: PackedFloat32Array
@@ -354,6 +355,16 @@ func coordinate(p:Vector3) -> Vector4:
 	var v := clampf(depth/(seam(u)-.546),0.,1.)
 	var opening := .029*smoothstep(.57,.9,u) if side==1 else .017*u
 	var free := smoothstep(.01+opening,.136+opening*.71,depth)*smoothstep(.135,.187,absf(p.x))
+	if free_sleeve and free>0.:
+		# Release the return between the sewn edge and the loose pocket.
+		# Keep the fitted wrist opening in its own anatomical region.
+		var relative: Vector3 = p-Cuff.WRIST[side]
+		var axis: Vector3 = (Cuff.ELBOW[side]-Cuff.WRIST[side]).normalized()
+		var axial := absf(relative.dot(axis))
+		var radius := relative.slide(axis).length()
+		var mouth := (1.-smoothstep(.036,.101,axial))*(1.-smoothstep(.074,.117,radius))
+		var released := smoothstep(.03,.100,depth)*smoothstep(.138,.198,absf(p.x))*(1.-mouth)
+		free=maxf(free,released)
 	return Vector4(u*(W-1),v*(H-1),free,side*COUNT)
 
 func split(part: MeshInstance3D) -> ArrayMesh:
@@ -576,6 +587,10 @@ func step(m,tube,skin: Skin,dt:float) -> void:
 		for c in W:
 			var q := rest[side*COUNT+c]
 			pins[side*W+c]=(fore*q).lerp(drape*q,drape_weights[side*COUNT+c])
+		if free_sleeve:
+			# Only the anatomical sleeve frame supplies the wrist tether.
+			# The auxiliary Drape animation does not pull the free panel.
+			pins[(side+1)*W-1]=fore*rest[side*COUNT+W-1]
 		if hanging_sleeve:
 			# The inside of the hanging pocket is sewn to the underarm
 			# cloth. Use its last solved sample in the current frame.
@@ -773,9 +788,16 @@ func solve(tube,dt:float,belt:Transform3D,move:Transform3D,reset:bool,hands:Arra
 	for i in rest.size():
 		frames[FIT+i]=Transform3D(belt.basis,pos[i]-belt.basis*rest[i])
 	if garment and contact:
+		var left_lip := frames[Cuff.LIP[0]]
+		var right_lip := frames[Cuff.LIP[1]]
 		cuff_ring.facing(frames)
 		cuff_ring.left_facing(frames)
-		cuff_ring.hanging_edge(frames,dt,reset,move,prev.basis.inverse()*Vector3.DOWN)
+		cuff_ring.hanging_edge(frames,dt,reset,move,prev.basis.inverse()*Vector3.DOWN,not free_sleeve)
+		if free_sleeve:
+			# The ring still receives local wrist contact. The old lip
+			# offsets would also move the loose facing via its skin weights.
+			frames[Cuff.LIP[0]]=left_lip
+			frames[Cuff.LIP[1]]=right_lip
 	for k in frames.size():
 		set_bone_pose_position(k,frames[k].origin)
 		set_bone_pose_rotation(k,frames[k].basis.get_rotation_quaternion())

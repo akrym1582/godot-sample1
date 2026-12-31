@@ -57,6 +57,9 @@ static func error_for(data: Variant) -> String:
 		var hanging: Variant = model.get("hanging_sleeve",false)
 		if not drape is bool or not hanging is bool or ((drape or hanging) and model.get("cloth_profile")!="res://avatar/cloth/traveler-inertial-study.json"):
 			return id+": sleeve studies require the inertial cloth profile"
+		var free_sleeve: Variant = model.get("free_sleeve",false)
+		if not free_sleeve is bool or (free_sleeve and not hanging):
+			return id+": free sleeve requires the hanging sleeve constraints"
 		for key in ["near","far","cloth_profile"]:
 			var path: Variant = model.get(key)
 			var prefix := "res://avatar/cloth/" if key=="cloth_profile" else "res://avatar/humanoid/"

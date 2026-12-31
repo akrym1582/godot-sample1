@@ -19,6 +19,7 @@ func _ready() -> void:
 		get_tree().quit(1)
 		return
 	hanging_sleeve = cloth_profile.inertial_sleeve and registration.get("hanging_sleeve",false)
+	free_sleeve = hanging_sleeve and registration.get("free_sleeve",false)
 	super._ready()
 	if coat:
 		coat.underarm_drape = cloth_profile.inertial_sleeve and registration.get("underarm_drape",false)

@@ -5,6 +5,7 @@ const N:=12
 const START:=499
 const BANDS:=8
 const CREST:=START+2*N
+const LIP:=[55,52]
 const WRIST:=[Vector3(.284681,.96218,.147732),Vector3(-.299848,.94814,-.004055)]
 const ELBOW:=[Vector3(.193199,1.188759,.047627),Vector3(-.202554,1.191456,-.036595)]
 const RADII:=[[86,70,55,51,48,46,55,69,86,89,81,78],[43,46,51,53,66,83,84,75,82,93,69,49]]
@@ -234,7 +235,7 @@ func left_facing(frames:Array[Transform3D]):
 var line_dt:=0.
 var ends:=[Vector3.ZERO,Vector3.ZERO]
 var past:=[Vector3.ZERO,Vector3.ZERO]
-func hanging_edge(frames:Array[Transform3D],dt:float,reset:bool,move:Transform3D,down:Vector3):
+func hanging_edge(frames:Array[Transform3D],dt:float,reset:bool,move:Transform3D,down:Vector3,drive_pocket:=true):
 	var steps:=clampi(ceili(dt*120.),1,12)
 	var h:=clampf(dt/steps,.001,.010)
 	for s in 2:
@@ -261,7 +262,7 @@ func hanging_edge(frames:Array[Transform3D],dt:float,reset:bool,move:Transform3D
 		# on descent. Do not let the moving wrist drive it through the palm.
 		var sag:=p-wrist+axis*.105
 		var delta:=sag*upright*smoothstep(0.,.025,sag.dot(down))
-		var hem:=55 if s==0 else 52
+		var hem: int = LIP[s]
 		frames[hem].origin+=delta*1.05
 		for c in N:
 			var i:=s*N+c
@@ -269,6 +270,7 @@ func hanging_edge(frames:Array[Transform3D],dt:float,reset:bool,move:Transform3D
 			frames[START+i].origin+=delta*smoothstep(-.057,.032,depth)*.68
 		# Transfer tension across the existing 6 x 8 pocket. The
 		# lower rows retain their simulated height and lateral folds.
+		if not drive_pocket: continue
 		for i in 48:
 			var u:=float(i%6)/5.
 			var w:=.24+.76*smoothstep(.0,.82,u)

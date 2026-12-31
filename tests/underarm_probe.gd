@@ -75,6 +75,7 @@ func run() -> void:
 	var index := 3
 	if args.has("drape"): index=4
 	if args.has("hanging"): index=5
+	if args.has("free-sleeve"): index=6
 	var entry: Dictionary = models[index]
 	for mode in ["game","lab"]:
 		for near in [false,true]:
