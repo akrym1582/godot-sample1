@@ -50,7 +50,7 @@ func pick(coat: Coat) -> Array:
 func bend(a: Vector3,b: Vector3,c: Vector3,d: Vector3) -> float:
 	var u := (b-a).cross(c-a)
 	var v := (d-a).cross(b-a)
-	return rad_to_deg(u.angle_to(v)) if minf(u.length_squared(),v.length_squared())>1e-14 else 0.
+	return rad_to_deg(u.angle_to(v)) if minf(u.length_squared(),v.length_squared())>1e-14 else -1.
 
 func pull(sample: Array, coat: Coat) -> Vector3:
 	var result := Vector3.ZERO
@@ -71,11 +71,15 @@ func readout(coat: Coat, selected: Array) -> Array:
 				var pb := coat.pos[j]
 				var pc := coat.pos[k]
 				var pd := coat.pos[l]
-				var a := (pa-pb).cross(pc-pb).length()+(pd-pb).cross(pc-pb).length()
-				var r := (coat.rest[i]-coat.rest[j]).cross(coat.rest[k]-coat.rest[j]).length()+(coat.rest[l]-coat.rest[j]).cross(coat.rest[k]-coat.rest[j]).length()
-				var fold := bend(pb,pc,pa,pd)
+				var a0 := (pa-pb).cross(pc-pb).length()
+				var a1 := (pd-pb).cross(pc-pb).length()
+				var r0 := (coat.rest[i]-coat.rest[j]).cross(coat.rest[k]-coat.rest[j]).length()
+				var r1 := (coat.rest[l]-coat.rest[j]).cross(coat.rest[k]-coat.rest[j]).length()
+				var min_area := minf(a0/r0,a1/r1)
+				var fold := bend(pb,pc,pa,pd) if min_area>=.04 else -1.
 				var shear := absf(rad_to_deg((pb-pa).angle_to(pc-pa))-rad_to_deg((coat.rest[j]-coat.rest[i]).angle_to(coat.rest[k]-coat.rest[i])))
-				net_shape.append([a/r,fold,shear,(pb-pa).length()/coat.rest[i].distance_to(coat.rest[j]),(pc-pa).length()/coat.rest[i].distance_to(coat.rest[k])])
+				net_shape.append([(a0+a1)/(r0+r1),fold,shear,(pb-pa).length()/coat.rest[i].distance_to(coat.rest[j]),
+					(pc-pa).length()/coat.rest[i].distance_to(coat.rest[k]),min_area])
 	var rendered := [[],[]]
 	for g in 2:
 		for edge: Array in selected[g]:
@@ -84,9 +88,12 @@ func readout(coat: Coat, selected: Array) -> Array:
 			var c := pull(edge[2],coat)
 			var d := pull(edge[3],coat)
 			var base := bend(edge[0][0],edge[1][0],edge[2][0],edge[3][0])
-			var old_area: float = (edge[1][0]-edge[0][0]).cross(edge[2][0]-edge[0][0]).length()
-			if old_area>1e-10:
-				rendered[g].append([bend(a,b,c,d),base,(b-a).cross(c-a).length()/old_area])
+			var old_a: float = (edge[1][0]-edge[0][0]).cross(edge[2][0]-edge[0][0]).length()
+			var old_b: float = (edge[1][0]-edge[0][0]).cross(edge[3][0]-edge[0][0]).length()
+			if minf(old_a,old_b)>1e-10:
+				var min_area := minf((b-a).cross(c-a).length()/old_a,(b-a).cross(d-a).length()/old_b)
+				var fold := bend(a,b,c,d) if min_area>=.04 else -1.
+				rendered[g].append([fold,base,min_area])
 	return [net_shape,rendered]
 
 func run() -> void:
@@ -114,7 +121,8 @@ func run() -> void:
 		push_error("Cannot write the sleeve fabric trace")
 		quit(1)
 		return
-	output.store_line(JSON.stringify({"counts":[selected[0].size(),selected[1].size()],"hz":hz,"near":near}))
+	output.store_line(JSON.stringify({"counts":[selected[0].size(),selected[1].size()],"hz":hz,"near":near,
+		"excluded_fold":"-1 means a constituent triangle is degenerate or below 4 percent of its rest area"}))
 	var center: Vector2 = hud.center()
 	if not hud.automatic:
 		var mode: Vector2 = hud.mode_button().get_center()
