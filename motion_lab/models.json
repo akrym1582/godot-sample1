@@ -140,6 +140,20 @@
         "cloth": true,
         "game_test": false
       }
+    },
+    {
+      "id": "traveler-inertial-study",
+      "label": "Traveler \u00b7 Inertial",
+      "rig": "traveler_bind_v1",
+      "near": "res://avatar/humanoid/Traveler.scn",
+      "far": "res://avatar/humanoid/TravelFar.scn",
+      "cloth_profile": "res://avatar/cloth/traveler-inertial-study.json",
+      "collision_binding": "traveler_cloth_v1",
+      "capabilities": {
+        "motion_lab": true,
+        "cloth": true,
+        "game_test": true
+      }
     }
   ],
   "lod_layout": {

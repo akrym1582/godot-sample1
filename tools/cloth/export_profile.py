@@ -92,9 +92,15 @@ def profile(collection):
     objects = {obj.get("proxy_id"): obj for obj in collection.objects}
     if set(objects) != set(CONTRACT["regions"]) or len(objects) != len(collection.objects):
         raise ValueError(f"{name}: expected one named mesh for each solver proxy")
-    return {"schema": CONTRACT["schema"], "binding": CONTRACT["binding"], "unit": CONTRACT["unit"],
+    data = {"schema": CONTRACT["schema"], "binding": CONTRACT["binding"], "unit": CONTRACT["unit"],
             "axes": CONTRACT["axes"], "id": name, "label": label, "colliders": CONTRACT["colliders"],
             "regions": {key: region(objects[key], spec) for key,spec in CONTRACT["regions"].items()}}
+    if "sleeve_solver" in collection:
+        mode = collection["sleeve_solver"]
+        if mode not in ("fitted", "inertial"):
+            raise ValueError(f"{name}: unsupported sleeve solver")
+        data["sleeve_solver"] = mode
+    return data
 
 
 def main():

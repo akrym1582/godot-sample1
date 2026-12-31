@@ -23,6 +23,8 @@ var bind_ids := PackedInt32Array()
 const Profiles = preload("res://avatar/cloth/profile.gd")
 var pocket: Dictionary
 var bag: Dictionary
+var inertial := false
+var inverse_mass := PackedFloat32Array()
 var bag_stretch := 1.
 var drape_weights: PackedFloat32Array
 var bag_rest: PackedVector3Array
@@ -64,12 +66,18 @@ func make_bag():
 	memory.resize(net.size())
 	contact_line.resize(rail.size())
 
+func sewn(index: int, width: int, panel: int) -> bool:
+	var column := index%panel
+	return column<width and (not inertial or column==0 or column==width-1)
+
 func limit(a:int,b:int,length:float,ratio:float) -> void:
 	var d:=net[b]-net[a]
 	var magnitude:=d.length()
 	if magnitude<=length: return
 	var excess:=d*((magnitude-length)*minf(1.,ratio*bag_stretch)/magnitude)
-	if a%PANEL<C: net[b]-=excess
+	if sewn(a,C,PANEL):
+		if not inertial or not sewn(b,C,PANEL): net[b]-=excess
+	elif inertial and sewn(b,C,PANEL): net[a]+=excess
 	else:
 		net[a]+=excess*.5
 		net[b]-=excess*.5
@@ -82,6 +90,7 @@ func hang(dt:float,down:Vector3,reset:bool,move:Transform3D,draft:float,frame_li
 	var damping: float = bag.damping_per_s
 	var inertia: float = bag.inertia_gain
 	var arm_radius: float = bag.arm_radius_m
+	var old_line := contact_line.duplicate() if inertial else PackedVector3Array()
 	for side in 2:
 		var first:=side*PANEL
 		var sign_x:=1. if side==0 else -1.
@@ -108,10 +117,16 @@ func hang(dt:float,down:Vector3,reset:bool,move:Transform3D,draft:float,frame_li
 					net[i]=contact_line[start+c]-down*delta.y+upper.basis*Vector3(delta.x,0.,delta.z)
 					memory[i]=net[i]
 		if not reset:
-			for i in range(first+C,first+PANEL):
-				var travel:=((move*net[i]-net[i])*(.18*inertia)).limit_length(.03)
-				net[i]+=travel
-				memory[i]+=travel
+			if inertial:
+				for i in range(first,first+PANEL):
+					net[i]=move*net[i]
+					memory[i]=move*memory[i]
+				for i in range(start,start+C): old_line[i]=move*old_line[i]
+			else:
+				for i in range(first+C,first+PANEL):
+					var travel:=((move*net[i]-net[i])*(.18*inertia)).limit_length(.03)
+					net[i]+=travel
+					memory[i]+=travel
 		# Capsule projection on the entire wrist sheet as well as
 		# the underarm sheet. Pinned rows retain seam support.
 		for i in range(side*COUNT+W,(side+1)*COUNT):
@@ -124,18 +139,17 @@ func hang(dt:float,down:Vector3,reset:bool,move:Transform3D,draft:float,frame_li
 				pos[i]+=push
 				last[i]+=push*.84
 		for tick in steps:
-			for c in C:
-				var id:=first+c
-				# Support over the arm. Underneath, only the two ends
-				# are sewn: the material can bow away from the elbow.
-				net[id]=contact_line[start+c]
-			for i in range(first+C,first+PANEL):
+			for i in range(first,first+PANEL):
+				var rail_index := start+(i-first)%C
+				if sewn(i,C,PANEL):
+					net[i]=old_line[rail_index].lerp(contact_line[rail_index],float(tick+1)/steps) if inertial and not reset else contact_line[rail_index]
+					continue
 				var dv:=(net[i]-memory[i])*(h/maxf(h*.25,dt_last))
 				memory[i]=net[i]
 				var follow := 1. - bag_release[i]
 				# Compression against the flank damps the sheet as
 				# the hand comes back down, before it can invert.
-				if open<.5:
+				if not inertial and open<.5:
 					var row:=(i-first)/C
 					var tucked:=net[first+i%C]+down*.083*row
 					dv+=(tucked-net[i])*185.*(.5-open)*follow*h*h
@@ -148,8 +162,13 @@ func hang(dt:float,down:Vector3,reset:bool,move:Transform3D,draft:float,frame_li
 					var vent := 1.-smoothstep(.045,.125,rise)
 					var speed := clampf(draft+dv.dot(down)/h*.60,0.,6.8)
 					force += ((.76*speed*speed*vent+frame_lift)*-down-inward*.42*speed*speed)*(slack*wind_gain)
-				net[i]+=dv.limit_length(4.*h)*exp(-(damping+13.*(1.-open)*follow)*h)+force*h*h
+				var rate := damping if inertial else damping+13.*(1.-open)*follow
+				net[i]+=dv.limit_length(4.*h)*exp(-rate*h)+force*h*h
 			for repeat in 4:
+				if inertial:
+					for c in range(1,C):
+						var i := first+c
+						limit(i-1,i,bag_rest[i-1].distance_to(bag_rest[i])+.003,.94)
 				for r in range(1,ROWS):
 					for c in C:
 						var u:=float(c)/(C-1)
@@ -187,6 +206,12 @@ func hang(dt:float,down:Vector3,reset:bool,move:Transform3D,draft:float,frame_li
 							local += offset
 							memory[i] += frames[0].basis*offset*.8
 						net[i]=frames[0]*local
+				if inertial:
+					for i in range(first,first+PANEL):
+						if not sewn(i,C,PANEL):
+							var correction := arm_contact(net[i],shoulder,elbow,cuff,arm_radius)
+							net[i]+=correction
+							memory[i]+=correction*.86
 		# Transfer three transverse samples of the shared sheet per
 		# column. Duplicate the source frames to preserve exact bind
 		# detail when the cloth compresses against the torso.
@@ -213,7 +238,11 @@ func hang(dt:float,down:Vector3,reset:bool,move:Transform3D,draft:float,frame_li
 					local.z=clampf(local.z,-.005,.005)
 					local.x=-sign_x*maxf(-sign_x*local.x,.20*delta.length())
 					var offset:=anchor.basis*local*open
-					offset+=anchor.basis.z*lag_z*release
+					if inertial:
+						var sagittal := (q-fitted*(point+inward*(.10*v-.031))).dot(anchor.basis.z)
+						offset+=anchor.basis.z*(clampf(sagittal,-.085,.085)-local.z*open)
+					else:
+						offset+=anchor.basis.z*lag_z*release
 					var ease:=shell.load_ratio[side]*v*smoothstep(.0,.27,u)*(1.-smoothstep(.46,.82,u))
 					offset+=down*.077*ease*open+inward*.091*ease*open*open*open
 					# Let the facing turn with the crease while slack is
@@ -233,8 +262,15 @@ var body_bind_count := FIT
 
 func init(full := false, skin_binds := FIT, profile: Profiles = null) -> void:
 	var source: Profiles = profile if profile else Profiles.standard()
+	inertial = full and source.inertial_sleeve
 	var region: Dictionary = source.regions.sleeve_pockets
 	rest = region.rest
+	if inertial:
+		for i in rest.size():
+			var depth := float((i%COUNT)/W)/(H-1)
+			# Folded layers give the lower edge more mass than the single
+			# layer beside the cuff. Fixed seams have no inverse mass.
+			inverse_mass.append(0. if sewn(i,W,COUNT) else lerpf(1.,.43,smoothstep(.10,1.,depth)))
 	support = region.support
 	drape_weights = region.drape
 	pocket = region.material
@@ -437,6 +473,12 @@ var pins := PackedVector3Array()
 var wake := Vector2.ZERO
 var previous_pins := PackedVector3Array()
 
+func arm_contact(point: Vector3, shoulder: Vector3, elbow: Vector3, wrist: Vector3, radius: float) -> Vector3:
+	var upper := Geometry3D.get_closest_point_to_segment(point,shoulder,elbow)
+	var lower := Geometry3D.get_closest_point_to_segment(point,elbow,wrist)
+	var gap := point-(upper if point.distance_squared_to(upper)<point.distance_squared_to(lower) else lower)
+	return gap.normalized()*maxf(0.,radius-gap.length())
+
 func step(m,tube,skin: Skin,dt:float) -> void:
 	# The GLB bind table and Skeleton3D use different index orders.
 	if bind_ids.is_empty():
@@ -455,6 +497,8 @@ func step(m,tube,skin: Skin,dt:float) -> void:
 		pins.resize(2*W)
 		old_h=0.
 	previous_pins=pins.duplicate()
+	if inertial and not reset:
+		for i in previous_pins.size(): previous_pins[i]=move*previous_pins[i]
 	if garment: cuff_ring.transport(frames)
 	var hands: Array[Transform3D]=[]
 	for side in 2:
@@ -490,6 +534,11 @@ func solve(tube,dt:float,belt:Transform3D,move:Transform3D,reset:bool,hands:Arra
 		if reset:
 			pos[i]=pins[k]+belt.basis*(rest[i]-rest[(i/COUNT)*COUNT+i%W])
 			last[i]=pos[i]
+		elif inertial:
+			# Re-express both world-space samples in the new skeleton frame.
+			# The moving seams and colliders are the only sources of arm motion.
+			pos[i]=move*pos[i]
+			last[i]=move*last[i]
 		else:
 			var delta := ((move*pos[i]-pos[i])*(.12*inertia)).limit_length(.045)
 			pos[i]+=delta
@@ -497,7 +546,7 @@ func solve(tube,dt:float,belt:Transform3D,move:Transform3D,reset:bool,hands:Arra
 	if reset:
 		previous_pins=pins.duplicate()
 		wake=Vector2.ZERO
-	if garment:
+	if garment and not inertial:
 		# Directional loading from the actual sewn edge, in waist space.
 		for side in 2:
 			var travel := Vector3.ZERO
@@ -513,7 +562,7 @@ func solve(tube,dt:float,belt:Transform3D,move:Transform3D,reset:bool,hands:Arra
 		for i in rest.size():
 			var k := (i/COUNT)*W+i%W
 			var top := (i/COUNT)*COUNT+i%W
-			if i%COUNT<W:
+			if sewn(i,W,COUNT):
 				pos[i]=previous_pins[k].lerp(pins[k],float(iteration+1)/sub)
 				continue
 			var v := (pos[i]-last[i])*(h/maxf(h*.25,old_h))
@@ -529,9 +578,11 @@ func solve(tube,dt:float,belt:Transform3D,move:Transform3D,reset:bool,hands:Arra
 			var carry := .24 if i<COUNT else .66
 			shape+=belt.basis.z*clampf(drift.z*carry,-.012,.175)*f
 			var follow := 1. - pocket_release[i]
-			var force := Vector3.DOWN*9.81+(shape-pos[i])*((245.*follow+support[i]*1250.)*mass_inverse)
-			var pin_v := (pins[k]-previous_pins[k])/maxf(.004,dt)
-			force.z+=clampf(pin_v.z,-2.2,2.2)*(10.*follow)
+			var force := -up*9.81 if inertial else Vector3.DOWN*9.81
+			if not inertial:
+				force+=(shape-pos[i])*((245.*follow+support[i]*1250.)*mass_inverse)
+				var pin_v := (pins[k]-previous_pins[k])/maxf(.004,dt)
+				force.z+=clampf(pin_v.z,-2.2,2.2)*(10.*follow)
 			if draft>.002:
 				# Wind enters the free lower pocket from below. The sewn
 				# edge and fitted cuff remain on the arm; clearance runs below.
@@ -547,39 +598,57 @@ func solve(tube,dt:float,belt:Transform3D,move:Transform3D,reset:bool,hands:Arra
 				var j := int(e.y)
 				var d := pos[j]-pos[i]
 				d *= (1.-e.z/maxf(.00001,d.length()))*e.w
-				if j%COUNT<W: pos[i]+=d
+				if inertial:
+					var sum := inverse_mass[i]+inverse_mass[j]
+					if sum>0.:
+						pos[i]+=d*(inverse_mass[i]/sum)
+						pos[j]-=d*(inverse_mass[j]/sum)
+				elif sewn(j,W,COUNT): pos[i]+=d
 				else:
 					pos[i]+=d*.5
 					pos[j]-=d*.5
 			for i in rest.size():
-				if i%COUNT<W: continue
+				if sewn(i,W,COUNT): continue
 				var side := i/COUNT
 				var s := 1. if side==0 else -1.
 				var top := side*COUNT+i%W
 				var row := float((i%COUNT)/W)/(H-1)
+				if inertial:
+					# Keep the hanging cloth from folding into the mouth at a
+					# sharp turn. This bound acts only along gravity, and gives
+					# way during descent so the wind can lift the free edge.
+					var drop := (rest[top]-rest[i]).y
+					var allowance := lerpf(.70,.47,smoothstep(.6,5.,draft))
+					var fold := maxf(0.,drop*allowance+(pos[i]-pos[top]).dot(up))
+					var settle := -up*(fold*.34)
+					pos[i]+=settle
+					last[i]+=settle*.65
 				var line := pos[top].lerp(pos[top+COUNT-W],row)
-				if garment:
+				if garment and not inertial:
 					# Allow a bowed cross section between the two edges;
 					# the centre trails at reversal. Zero at rim and hem.
 					var across := float(i%W)/(W-1)
 					var arch := 4.*across*(1.-across)
 					var lag := wake[side]
 					line+=belt.basis*Vector3(s*arch*(.004+.010*absf(lag)),0.,-(.002+.007*arch)*lag)*(4.*row*(1.-row))*(1.-smoothstep(.05,1.,tube.draft))
-				var bend := (line-pos[i])*bend_strength
-				pos[i]+=bend
-				last[i]+=bend*.85
+				if not inertial:
+					var bend := (line-pos[i])*bend_strength
+					pos[i]+=bend
+					last[i]+=bend*.85
 				# Maintain pocket width without welding the two free edges.
 				var first := i-i%W
 				var u := float(i%W)/(W-1)
 				var chord := span(rest[i].y,side).y
 				var mid := (pos[first]+pos[first+W-1])*.5
 				var stretch := (pos[i]-mid).dot(belt.basis.z)
-				var unfold := belt.basis.z*((u-.5)*chord-stretch)*.48
-				pos[i]+=unfold
-				last[i]+=unfold*.90
+				if not inertial:
+					var unfold := belt.basis.z*((u-.5)*chord-stretch)*.48
+					pos[i]+=unfold
+					last[i]+=unfold*.90
 				var p := inv*pos[i]
 				# Conservative trunk, live skirt side rail and scabbard limits.
 				var width := body_width*(1.-smoothstep(.13,.38,absf(p.z)))*smoothstep(.48,.71,p.y)*(1.-smoothstep(.95,1.21,p.y))
+				if inertial: width+=.012*smoothstep(.55,.78,p.y)*(1.-smoothstep(.9,1.06,p.y))
 				if p.y>.6 and p.y<1.05 and absf(p.z)<.4:
 					var row_id := clampi(roundi((1.006-p.y)/.0375),0,tube.H-1)
 					var outer: Vector3 = tube.pos[row_id*tube.W+(tube.W/4 if side==0 else 3*tube.W/4)]

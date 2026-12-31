@@ -10,6 +10,7 @@ var id: String
 var label: String
 var regions := {}
 var collision_roles: Dictionary
+var inertial_sleeve := false
 
 static func standard() -> RefCounted:
 	if not baseline:
@@ -26,6 +27,7 @@ static func read(path: String) -> RefCounted:
 	profile.id = result.id
 	profile.label = result.label
 	profile.collision_roles = result.colliders
+	profile.inertial_sleeve = result.get("sleeve_solver","fitted")=="inertial"
 	for name: String in result.regions:
 		var raw: Dictionary = result.regions[name]
 		var area := {"rest":PackedVector3Array(),"support":PackedFloat32Array(),
@@ -52,6 +54,8 @@ static func error_for(data: Variant) -> String:
 		contract = schema
 	if not data is Dictionary:
 		return "invalid JSON"
+	if data.get("sleeve_solver","fitted") not in ["fitted","inertial"]:
+		return "unsupported sleeve solver"
 	for field in ["schema","binding","unit","axes","colliders"]:
 		if data.get(field)!=contract[field]:
 			return "unsupported or missing "+field

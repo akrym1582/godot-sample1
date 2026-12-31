@@ -274,6 +274,10 @@ def exercise_lab(s,size):
     s = lab_frame(size,s["frame"],lambda v:v["model"]=="traveler-sleeve-study"
                   and v["profile"]=="traveler-sleeve-study" and v["clip"]=="Female1Walk")
     tap(s,"model_button")
+    s = lab_frame(size,s["frame"],lambda v:v["model"]=="traveler-inertial-study"
+                  and v["profile"]=="traveler-inertial-study" and v["clip"]=="Female1Walk")
+    check(s["near"],"inertial sleeve retains the near LOD")
+    tap(s,"model_button")
     s = lab_frame(size,s["frame"],lambda v:v["model"]=="traveler" and v["profile"]=="traveler-default")
     tap(s,"browse")
     s = lab_frame(size,s["frame"],lambda v:v["browser_open"] and v["browse_count"]>=54)

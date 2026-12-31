@@ -106,6 +106,7 @@ func open_motion_lab() -> void:
 	island.hide()
 	player.hide()
 	lab = load("res://motion_lab/lab.gd").new()
+	lab.initial_registration = model.registration
 	ui.get_parent().add_child(lab)
 	lab.game.text = "Back to game"
 	lab.game_requested.connect(close_motion_lab,CONNECT_DEFERRED)

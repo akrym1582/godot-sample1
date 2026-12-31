@@ -147,6 +147,10 @@ func run() -> void:
 		and "Sleeve inertia study" in lab.profile_caption.text,"sleeve study is selectable without changing the active clip")
 	click(lab.model_button)
 	await frames(6)
+	check(lab.stage.actor.cloth_profile.inertial_sleeve and lab.selected.id=="UALWalk"
+		and "Inertial" in lab.game.text,"inertial comparison has its own game entry")
+	click(lab.model_button)
+	await frames(6)
 	check(lab.stage.actor.registration.id=="traveler" and lab.stage.actor.cloth_profile.id=="traveler-default",
 		"model selector restores baseline")
 	click(lab.browse)
@@ -225,4 +229,18 @@ func run() -> void:
 	touch(island.controls.jump_center(),false,2)
 	await frames(8)
 	check(island.player.position.y>place.y+.2,"new gameplay input after returning")
+
+	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
+	await scene_changed
+	lab = current_scene.lab
+	await wait_layout()
+	for i in 3:
+		click(lab.model_button)
+		await frames(5)
+	click(lab.game)
+	await scene_changed
+	await frames(14)
+	island = current_scene
+	check(island.model.cloth_profile.inertial_sleeve and island.model.rig.get_bone_count()==91,
+		"launching Game test with Inertial uses the inertial solver on the island")
 	quit(int(failed))

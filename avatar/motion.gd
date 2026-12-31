@@ -70,6 +70,7 @@ func follow(key: String, target: Vector3, rate: float, damping: float, dt: float
 
 const ActionSet = preload("res://avatar/actions.gd")
 var actions: ActionSet
+var jump_wrists: RefCounted
 var reach_depth := 0.
 var arm_drive := 0.
 var sprint := 0.
@@ -367,6 +368,9 @@ func update(dt: float, speed: float, vertical: float, grounded: bool, normal: Ve
 		var release := pitch-smooth.x
 		var wrist := actions.angles("Hand"+side) if actions else Vector3(.075*swing,.068*sign_x*drive,-sign_x*.055*run)
 		rotate("Hand"+side,wrist.x+.038*push+.34*release,wrist.y-.24*sign_x*release,wrist.z)
+		if jump_wrists and (airborne or landing>0.):
+			var weight := smoothstep(0.,.72,1.-takeoff) if airborne else smoothstep(.12,.94,landing)
+			jump_wrists.relax(side,weight)
 		for finger in ["Index","Middle","Ring","Little"]:
 			rotate(finger+".02."+side,0.,0.,-sign_x*(.16+.15*drive+.32*run))
 		sleeves(side,sign_x,smooth.x+elbow,drag,guard,dt)

@@ -23,7 +23,7 @@ godot --headless --fixed-fps 60 --script tests/motion_lab.gd
 
 ## Registered models and cloth
 
-Tap the displayed model name to switch registrations while holding the selected motion, playback phase, camera and detail. The cloth card names the active Blender-authored profile. Traveler, Traveler · Soft and Traveler · Sleeve share the same body and outfit. Try ACCAD Female 1 Walk with a side camera to compare how the lower sleeve follows the arm. The island uses Traveler's baseline.
+Tap the displayed model name to switch registrations while holding the selected motion, playback phase, camera and detail. Traveler, Traveler · Soft, Traveler · Sleeve and Traveler · Inertial share the same body and outfit. Try ACCAD Female 1 Walk with a side camera. **Game test · Inertial** from the startup Lab launches the island with the comparison solver. With the other cards, **Game test** launches the baseline outfit. **Back to game** returns to the active island and keeps its solver.
 
 A compatible variant is added in [models.json](models.json) with an ID, near/far PackedScenes, cloth profile, collision binding and capabilities. The Traveler adapter validates the 56+35 hierarchy, canonical local bone rest transforms, named roles, LOD topology and paired skin transforms. A different topology or rest frame needs another adapter. Runtime loading is confined to packaged assets.
 

@@ -9,6 +9,8 @@ const CATEGORIES := ["All motions","Walk","Run / Dash","Jump / Land","Dodge / Pa
 const REFERENCES := {"Walk":"Walk","Run / Dash":"Run","Jump / Land":"Launch","Daily / Emote":"Resting"}
 const RATE := [.25,.5,1.,1.5]
 const CATALOG := "res://motion_lab/catalog.json"
+const WRIST_STUDIES := [&"Female1Flight", &"Female1Touchdown", &"Female1RunningJump",
+	&"KayJump", &"Kay11_Jump_Full_Long", &"UAL2_NinjaJump_Start", &"UAL2_NinjaJump_Land"]
 
 var stage := Stage.new()
 var safe := SafeFrame.new()
@@ -18,6 +20,7 @@ var model_button := Button.new()
 var profile_caption := Label.new()
 var model_index := 0
 var models: Array
+var initial_registration := {}
 var category := OptionButton.new()
 var picker := OptionButton.new()
 var speeds := OptionButton.new()
@@ -54,6 +57,7 @@ func _ready() -> void:
 		get_tree().quit(1)
 		return
 	models = config.models
+	stage.initial_registration = initial_registration
 	create_layout()
 	if not stage.actor:
 		return
@@ -297,6 +301,8 @@ func update_model_labels() -> void:
 	model_button.text = stage.actor.registration.label
 	model_button.disabled = models.size()<2
 	profile_caption.text = "Cloth: "+stage.actor.cloth_profile.label
+	if game.text!="Back to game":
+		game.text = "Game test · Inertial" if stage.actor.cloth_profile.inertial_sleeve else "Game test"
 
 func next_model() -> void:
 	var next_index := (model_index+1)%models.size()
@@ -342,7 +348,7 @@ func get_clip(entry: Dictionary) -> Animation:
 
 func apply(entry: Dictionary, fraction: float) -> void:
 	var action := get_clip(entry)
-	stage.select(action,action.length*fraction,entry.loop,float(entry.get("stage_lift",0.)))
+	stage.select(action,action.length*fraction,entry.loop,float(entry.get("stage_lift",0.)),StringName(entry.id) in WRIST_STUDIES)
 	var origin: Dictionary = catalog.sources[entry.source]
 	source_text.text = origin.kind+"  ·  "+origin.license
 	note.text = entry.note
