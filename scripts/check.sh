@@ -32,6 +32,7 @@ run --fixed-fps 60 --script res://tests/footwork.gd
 run --fixed-fps 60 --script res://tests/corners.gd
 run --fixed-fps 60 --script res://tests/routes.gd
 run --fixed-fps 60 --script res://tests/stride.gd -- --wafuku
+run --fixed-fps 60 --script res://tests/action_stride.gd -- --wafuku
 run --fixed-fps 60 --script res://tests/routes.gd -- --stride --wafuku
 if [[ ${1:-} == apk ]]; then
   apk="$PWD/build/IslandLife.apk"

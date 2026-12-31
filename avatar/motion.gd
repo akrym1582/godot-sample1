@@ -66,12 +66,21 @@ func follow(key: String, target: Vector3, rate: float, damping: float, dt: float
 	return x
 
 
+const ActionSet = preload("res://avatar/actions.gd")
+var actions: ActionSet
+var reach_depth := 0.
+var arm_drive := 0.
+var sprint := 0.
+
 func _init(skeleton: Skeleton3D) -> void:
 	rig = skeleton
 	for i in rig.get_bone_count():
 		var key := rig.get_bone_name(i)
 		ids[key] = i
 		rest[key] = rig.get_bone_global_rest(i).origin
+
+	if "--classic-motion" not in OS.get_cmdline_user_args():
+		actions = ActionSet.new(rest.Pelvis)
 
 func rotate(key: String, pitch: float, yaw:=0., roll:=0.) -> void:
 	rig.set_bone_pose_rotation(ids[key],Quaternion.from_euler(Vector3(pitch,yaw,roll)))
@@ -185,11 +194,14 @@ func update(dt: float, speed: float, vertical: float, grounded: bool, normal: Ve
 	# At part stick, offset some of the shortening from amount so the beat slows too.
 	# The same distance drives the ankle target and phase progression.
 	var stroll := 1.-smoothstep(.35,1.6,speed)
-	var stride := lerpf(1.30+.42*stroll,3.25,run)
+	# Share the extra 3 m/s of Auto run between stride length and cadence.
+	# Scale stance inversely so the loaded boot stays within reach.
+	sprint = clampf((speed-8.01)/2.99,0.,1.) if actions else 0.
+	var stride := lerpf(1.30+.42*stroll,3.25+.55*sprint,run)
 	# Bound cadence as stride length catches up with a dash. Advancing
 	# a walk-length step at 8 m/s swept a boot 26 cm in a single tick.
 	var cadence := speed/(stride*maxf(amount,.15))
-	cadence = minf(cadence,lerpf(2.15/1.30,8./3.25,run))
+	cadence = minf(cadence,lerpf(2.15/1.30,lerpf(8./3.25,11./3.8,sprint),run))
 	var transfer := absf(bearing)*(1.-run)*amount
 
 	phase = fposmod(phase+cadence*dt*(1.-air),1.)
@@ -206,24 +218,33 @@ func update(dt: float, speed: float, vertical: float, grounded: bool, normal: Ve
 	var breath := sin(clock*2.33)
 	# Lower after heel strike, rise as the body passes over the planted foot.
 	var bounce := cos(2.*angle-.69)
-	# Mirror the neighbouring step's lateral tangents across double support.
-	# Height repeats each step, signed weight transfer every two steps.
-	var before: Vector2 = TRANSFER[(i-1)&7]
-	var after: Vector2 = TRANSFER[(i+2)&7]
-	if i==0: before.y = -before.y
-	if i>=6: after.y = -after.y
-	var weight: Vector2 = TRANSFER[i].cubic_interpolate(TRANSFER[(i+1)&7],before,after,u-i)
-	var lateral := weight.y*(1. if phase<.5 else -1.)
-	# Compress on the launch tick. Never defer the jump input for a wind-up.
-	var crouch := .132*sink+.090*smoothstep(.13,1.,takeoff)+.008*air+drive*lerpf(weight.x,load_pose.x+.014,run)
+	# Preserve foot placement and steering on both animation paths.
+	var lateral: float
+	var crouch: float
+	if actions:
+		actions.sample(self, vertical)
+		# Let the forearms join the stride gradually during the first step.
+		arm_drive = move_toward(arm_drive, amount, dt * 2.5)
+		crouch = -actions.offset.y
+		lateral = actions.offset.x
+	else:
+		var before: Vector2 = TRANSFER[(i-1)&7]
+		var after: Vector2 = TRANSFER[(i+2)&7]
+		if i==0: before.y = -before.y
+		if i>=6: after.y = -after.y
+		var weight: Vector2 = TRANSFER[i].cubic_interpolate(TRANSFER[(i+1)&7],before,after,u-i)
+		lateral = lerpf(.59*weight.y*(1. if phase<.5 else -1.),.019*support,run)*drive+.006*(1.-amount)*breath
+		crouch = .132*sink+.090*smoothstep(.13,1.,takeoff)+.008*air+drive*lerpf(weight.x,load_pose.x+.014,run)
 	if gathering:
 		var settle := sin(PI*minf(stop_time/.32,1.))
 		crouch += .022*settle
-		lateral += (.022 if support_side=="L" else -.022)*settle
+		lateral += (.022 if support_side=="L" else -.022)*settle*.59*(1.-run)*drive
 	crouch += .032*pivot_load+.044*brake
-	var shift := Vector3(lerpf(.59*lateral,.019*support,run)*drive+.006*(1.-amount)*breath+.029*sway,-crouch,0.)
+	var shift := Vector3(lateral+.029*sway,-crouch,0.)
 	shift.x += .024*pivot_leg*transfer
 	hip_rotation = Quaternion.from_euler(Vector3(0,-.063*bearing-(.078+.027*run)*beat*drive,-lerpf(.020,.032,run)*support*drive))
+	if actions:
+		hip_rotation = Quaternion(Vector3.UP, -.063*bearing)*actions.rotations.Pelvis
 	rig.set_bone_pose_rotation(ids.Pelvis,hip_rotation)
 	# The body origin sits above steep ground because the capsule has
 	# a rounded base. Use the same tangent plane for both shoes.
@@ -245,7 +266,15 @@ func update(dt: float, speed: float, vertical: float, grounded: bool, normal: Ve
 		if opposite=="L": left += delta
 		else: right += delta
 	# Sink only as far as needed to reach the downhill ankle.
-	shift.y = minf(shift.y,minf(reach("L",left,shift),reach("R",right,shift)))
+	var ceiling := minf(reach("L",left,shift),reach("R",right,shift))
+	# The ankle lock can require extra flexion during a rapid acceleration.
+	# Release that correction over the next few ticks instead of popping up.
+	var required := maxf(0., shift.y-ceiling)
+	if actions and grounded and run>.1:
+		reach_depth = maxf(required, reach_depth * exp(-dt*35.))
+	else:
+		reach_depth = required
+	shift.y -= reach_depth
 	rig.set_bone_pose_position(ids.Pelvis,rest.Pelvis+shift+floor_rot*balance)
 	# Positive X pitch brings the shoulders forward (+Z).
 	coast = lerpf(coast,drive*(.073+.253*run),1.-exp(-17.*dt))
@@ -255,9 +284,17 @@ func update(dt: float, speed: float, vertical: float, grounded: bool, normal: Ve
 	lean += drive*lerpf(.016*bounce,load_pose.y-.034,run)
 	var roll := lerpf(.059,.072,run)*support*drive-.38*sway
 	counter = lerpf(counter,(.201+.071*run)*left_pose.w*drive+.34*sway+.123*bearing,1.-exp(-42.*dt))
-	rotate("Spine",lean+.011*breath,counter,roll)
+	if actions:
+		var spine := actions.angles("Spine")
+		lean = spine.x+.12*push-.051*brake
+		roll = spine.z-.38*sway
+		counter = spine.y+.34*sway+.123*bearing
+	rotate("Spine",lean+(.011*breath if not actions else 0.),counter,roll)
 	# Hold gaze near the travel heading while shoulders travel underneath.
 	var gaze := Vector3(.026+.022*run+.01*sin(clock*1.7),.024*sin(clock*1.17)+sway*.54,-.12*sway)
+	if actions:
+		var look: Quaternion = actions.rotations.Pelvis*actions.rotations.Spine*actions.rotations.Head
+		gaze = look.get_euler()+Vector3(0.,sway*.54,-.12*sway)
 	var torso := hip_rotation*rig.get_bone_pose_rotation(ids.Spine)
 	rig.set_bone_pose_rotation(ids.Head,torso.inverse()*Quaternion.from_euler(gaze))
 	# Drag follows velocity. The exposed ends respond later to acceleration,
@@ -274,6 +311,10 @@ func update(dt: float, speed: float, vertical: float, grounded: bool, normal: Ve
 		var pitch := (key.x+.048*run+.028)*drive*(.98 if side=="L" else 1.02)
 		pitch += sign_x*lead*air*(.49+.21*lift)-.21*takeoff+.22*sink
 		var flex := lerpf(-.085,key.y,drive)-.47*air-.29*takeoff-.12*sink
+		if actions:
+			pitch = actions.angles("Arm"+side).x + actions.angles("Spine").x
+			flex = actions.angles("Elbow"+side).x
+			flex += .12*maxf(0.,amount-arm_drive)*(1.-run)*(1.-air)
 		var slot := 0 if side=="L" else 1
 		var smooth: Vector2 = arm_pose[slot].lerp(Vector2(pitch,flex),1.-exp(-34.*dt))
 		arm_pose[slot] = smooth
@@ -285,10 +326,16 @@ func update(dt: float, speed: float, vertical: float, grounded: bool, normal: Ve
 		if side=="L":
 			clearance = lerpf(clearance,guard,1.-exp(-dt*(44. if guard>clearance else 19.)))
 			guard = clearance
-		rotate("Arm"+side,arm,-sign_x*.085*drive*(1.-swing),.132*guard+sign_x*(.052*drive+(.43-.18*lift)*air+.013*breath))
-		rotate("Elbow"+side,elbow)
+		if actions:
+			var arm_key := actions.angles("Arm"+side)
+			rotate("Arm"+side,arm,arm_key.y,arm_key.z+.132*guard)
+		else:
+			rotate("Arm"+side,arm,-sign_x*.085*drive*(1.-swing),.132*guard+sign_x*(.052*drive+(.43-.18*lift)*air+.013*breath))
+		var bend := actions.angles("Elbow"+side) if actions else Vector3.ZERO
+		rotate("Elbow"+side,elbow,bend.y,bend.z)
 		var release := pitch-smooth.x
-		rotate("Hand"+side,.075*swing+.038*push+.34*release,.068*sign_x*drive-.24*sign_x*release,-sign_x*.055*run)
+		var wrist := actions.angles("Hand"+side) if actions else Vector3(.075*swing,.068*sign_x*drive,-sign_x*.055*run)
+		rotate("Hand"+side,wrist.x+.038*push+.34*release,wrist.y-.24*sign_x*release,wrist.z)
 		for finger in ["Index","Middle","Ring","Little"]:
 			rotate(finger+".02."+side,0.,0.,-sign_x*(.16+.15*drive+.32*run))
 		sleeves(side,sign_x,smooth.x+elbow,drag,guard,dt)
@@ -319,7 +366,7 @@ func step_target(side: String, cycle: float, stride: float, floor_rot: Quaternio
 	var side_sign := 1. if side=="L" else -1.
 	# Ground speed changes immediately. Shorten stance before the upper
 	# body finishes blending so the planted leg stays within reach.
-	var stance := lerpf(.53,.176,minf(1.,run*2.55))
+	var stance := lerpf(.53,.176*3.25/(3.25+.55*sprint),minf(1.,run*2.55))
 	var t := clampf((cycle-stance)/(1.-stance),0.,1.)
 	var up := sin(PI*t)
 	up *= (1.+.12*run*(1.-up))*(1.-smoothstep(.977,1.,t))
@@ -351,6 +398,13 @@ func step_target(side: String, cycle: float, stride: float, floor_rot: Quaternio
 		var blend := run*smoothstep(0.,.04,t)*(1.-smoothstep(.91,.98,t))
 		target.y = lerpf(target.y,rest["Foot"+side].y+arc.y*amount,blend)
 		pitch = lerpf(pitch,arc.z*amount,blend)
+	if actions and not airborne and not gathering and t>.0:
+		# Carry the keyed leg through mid-swing. Fade to the world anchor
+		# before loading the sole and keep heel/toe contact on the IK arc.
+		var blend := smoothstep(.18,.38,t)*(1.-smoothstep(.68,.87,t))*amount*.35
+		var free := actions.ankle(side,rest)
+		target.z = lerpf(target.z,free.z,blend)
+		target.y = lerpf(target.y,maxf(free.y,rest["Foot"+side].y+.075),blend)
 	if gathering:
 		var planted := side==support_side
 		var u := smoothstep(.15,.32,stop_time) if planted else smoothstep(0.,.15,stop_time)
@@ -382,6 +436,8 @@ func step_target(side: String, cycle: float, stride: float, floor_rot: Quaternio
 	var jump := Vector3(side_sign*.13,.31+front*.048+.044*lift,front*(.3+.1*lift)-.065)
 	# Let the trailing toe extend before folding the legs under the body.
 	var fold := air*(1.-.76*smoothstep(.36,1.,takeoff))
+	if actions and airborne:
+		jump = jump.lerp(actions.ankle(side,rest), .65)
 	target = target.lerp(jump,fold)
 	return Vector4(target.x,target.y,target.z,lerpf(pitch,.29+.13*lift,fold)+.15*takeoff)
 
@@ -389,7 +445,7 @@ func plant_foot(side: String, side_sign: float, target: Vector3, stance: bool, t
 	# Recover the previous contact in this frame, including actual
 	# translation and yaw. Release progressively as the leg lifts.
 	var plant: Plant = plants[side]
-	if not airborne and previous_speed>.02 and relative.origin.length_squared()<.09:
+	if not airborne and previous_speed>.02 and relative.origin.length_squared()<(.16 if sprint>.6 else .09):
 		# Let the sole complete its roll across the stance boundary.
 		if stance or (plant.held and t<.018 and run<.05 and pivot_load>.15):
 			if plant.held:
