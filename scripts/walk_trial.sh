@@ -3,15 +3,20 @@
 set -euo pipefail
 revision=$(git rev-parse HEAD)
 apk=$(realpath -m "${1:?Provide an APK output path}")
+case "${2:-walk}" in
+  walk) suffix=walktrial; label='IslandLife Walk Trial'; code=22; version=0.22-walk.1 ;;
+  motion) suffix=motiontrial; label='IslandLife Motion Trial'; code=24; version=0.23-contact-air.2 ;;
+  *) echo "Expected walk or motion trial" >&2; exit 2 ;;
+esac
 stage=$(mktemp -d "${TMPDIR:-/tmp}/island-walk.XXXXXXXX")
 mkdir -p "$(dirname "$apk")"
 git archive "$revision" | tar -x -C "$stage"
 cd "$stage"
 printf 'Trial project %s for %s\n' "$stage" "$revision"
-sed -i 's/package\/unique_name="org.islandlife.prototype"/package\/unique_name="org.islandlife.walktrial"/
-  s/package\/name="IslandLife"/package\/name="IslandLife Walk Trial"/
-  s/version\/code=19/version\/code=22/
-  s/version\/name="0.19"/version\/name="0.22-walk.1"/' export_presets.cfg
+sed -i "s/package\/unique_name=\"org.islandlife.prototype\"/package\/unique_name=\"org.islandlife.$suffix\"/
+  s/package\/name=\"IslandLife\"/package\/name=\"$label\"/
+  s/version\/code=19/version\/code=$code/
+  s/version\/name=\"0.19\"/version\/name=\"$version\"/" export_presets.cfg
 run() {
   godot --headless "$@" > build/last.log 2>&1 || { tail -100 build/last.log; return 1; }
   if grep -E 'SCRIPT ERROR|^ERROR:' build/last.log; then return 1; fi
@@ -26,7 +31,7 @@ tools="$ANDROID_HOME/build-tools/36.1.0"
 "$tools/aapt" dump badging "$apk" | sed -n '/^package:/p; /^application-label:/p; /^native-code:/p'
 unzip -Z1 "$apk" > build/contents.txt
 test "$(awk -F/ '/^lib\/.*\.so$/{print $2}' build/contents.txt | sort -u)" = arm64-v8a
-for resource in TravelFar.scn Traveler.scn Female1Walk.res; do
+for resource in TravelFar.scn Traveler.scn Female1Walk.res Female1Flight.res Female1Touchdown.res; do
   grep -Fx "assets/avatar/humanoid/$resource" build/contents.txt
 done
 if grep -Ei '\.(bvh|fbx)$|ACCADRun|KayKit' build/contents.txt; then exit 1; fi

@@ -60,6 +60,12 @@ start = next(i for i,row in enumerate(rows)
 if rows[start:].count("IslandLife jump") != 2 or not observed:
     raise RuntimeError("expected exactly two jump impulses before landing")
 print("PASS third tap produced no impulse", flush=True)
+if not preview:
+    flight_frames = [s for s in frames() if home["frame"] < s["frame"] <= landed["frame"]
+                     and s["action"] == "Female1Flight"]
+    if {s["air_used"] for s in flight_frames} != {False, True}:
+        raise RuntimeError("expected ACCAD flight on both impulses")
+    print("PASS ACCAD flight on both impulses", len(flight_frames), flush=True)
 x, y = home["walk"]
 adb("shell", "input", "motionevent", "DOWN", x, y-16)
 try:

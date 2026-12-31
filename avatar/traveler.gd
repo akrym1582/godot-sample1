@@ -56,6 +56,7 @@ func _ready() -> void:
 	if not coat and "--tube" not in OS.get_cmdline_user_args():
 		return
 	tube = Tube.new()
+	tube.extra_airflow = "--calm-cloth" not in OS.get_cmdline_user_args()
 	motion.detached = true
 	add_child(tube)
 	tube.init()

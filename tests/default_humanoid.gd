@@ -22,7 +22,10 @@ func run() -> void:
 		named += int(actor.rig.find_bone(profile.get_bone_name(index))>=0)
 	check(named==56,"all 56 Humanoid names in default skeleton")
 	var actions = actor.motion.actions
-	check(actions.tracks.size()==(8 if "--authored-walk" in OS.get_cmdline_user_args() else 9),"authored action set and licensed default")
+	var expected_count := 8
+	expected_count += int("--authored-walk" not in OS.get_cmdline_user_args())
+	expected_count += 2*int("--authored-air" not in OS.get_cmdline_user_args())
+	check(actions.tracks.size()==expected_count,"authored action set and licensed defaults")
 	var game := current_scene
 	var hud = game.controls
 	var stick: Vector2 = hud.center()

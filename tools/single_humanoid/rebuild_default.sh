@@ -21,3 +21,16 @@ blender -b --factory-startup --disable-autoexec "$work/retarget/ACCADWalkCycle.b
   --name ACCADWalkWrist --out "$work/wrist"
 godot --headless --script tools/single_humanoid/pack_walk.gd -- "$work/wrist/ACCADWalkWrist.glb" "$output/Female1Walk.res"
 sha256sum "$output"/{Traveler.scn,TravelFar.scn,Female1Walk.res}
+if [[ -n ${3:-} ]]; then
+  air_bvh=$(realpath "$3")
+  printf '%s  %s\n' a2f8efc0e32b091c602bd66ad6345babf55cd11cfbd9b8d08523e3f2dea0c5d2 "$air_bvh" | sha256sum -c
+  blender -b --factory-startup --disable-autoexec --python-exit-code 1 \
+    -P tools/motion/retarget.py -- "$air_bvh" \
+    --profile tools/humanoid_study/accad-female1-v1.json --name ACCADC20 \
+    --crop 15 100 --alignment direction --trajectory --out "$work/air"
+  blender -b --factory-startup --disable-autoexec "$work/air/ACCADC20.blend" --python-exit-code 1 \
+    -P tools/humanoid_study/wrist_guard.py -- --metadata "$work/air/ACCADC20.json" \
+    --name ACCADC20Wrist --out "$work/air-wrist"
+  godot --headless --script tools/single_humanoid/pack_air.gd -- "$work/air-wrist/ACCADC20Wrist.glb" "$output"
+  sha256sum "$output"/{Female1Flight.res,Female1Touchdown.res}
+fi
