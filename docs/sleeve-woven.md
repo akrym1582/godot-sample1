@@ -13,7 +13,7 @@ The `traveler-woven-sleeve` collection in `art/cloth/TravelerCloth.blend` contai
 ```sh
 blender -b art/cloth/TravelerCloth.blend --python-exit-code 1 -P tools/cloth/export_profile.py -- /tmp/cloth-profiles
 godot --headless --fixed-fps 60 --script tests/sleeve_fabric.gd -- 60 near 6 /tmp/free-fabric.jsonl
-godot --headless --fixed-fps 60 --script tests/sleeve_fabric.gd -- 60 near 8 /tmp/woven-fabric.jsonl
+godot --headless --fixed-fps 60 --script tests/sleeve_fabric.gd -- 60 near 7 /tmp/woven-fabric.jsonl
 ```
 
 Use matching physics and frame-rate arguments of 30 or 90 for the other rates, and `far` for the lower-detail mesh. The trace contains the same island input sequence for both profiles, a grid-area and diagonal-fold sample, and 256 neighboring triangle pairs from each of the rendered lower pocket and upper gusset selections. Each pair records its smaller triangle-to-rest area ratio. A pair is marked without an angle if either triangle collapses or has less than 4% of its rest area. Count these pairs separately. Area and angle statistics describe these samples. Use `tests/sleeve_hold.gd` and `tests/sleeve_rotation.gd` to compare backward hanging and response to rotation independently.
