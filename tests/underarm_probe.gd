@@ -72,7 +72,10 @@ func run() -> void:
 		return
 	Engine.physics_ticks_per_second=hz
 	var models: Array = Registry.read().models
-	var entry: Dictionary = models[4 if args.has("drape") else 3]
+	var index := 3
+	if args.has("drape"): index=4
+	if args.has("hanging"): index=5
+	var entry: Dictionary = models[index]
 	for mode in ["game","lab"]:
 		for near in [false,true]:
 			if current_scene:

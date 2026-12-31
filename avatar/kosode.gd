@@ -25,6 +25,7 @@ var pocket: Dictionary
 var bag: Dictionary
 var inertial := false
 var underarm_drape := false
+var hanging_sleeve := false
 var inverse_mass := PackedFloat32Array()
 var bag_stretch := 1.
 var drape_weights: PackedFloat32Array
@@ -70,6 +71,8 @@ func make_bag():
 
 func sewn(index: int, width: int, panel: int) -> bool:
 	var column := index%panel
+	if hanging_sleeve and width==W:
+		return column==0
 	return column<width and (not inertial or column==0 or column==width-1)
 
 func limit(a:int,b:int,length:float,ratio:float) -> void:
@@ -573,6 +576,12 @@ func step(m,tube,skin: Skin,dt:float) -> void:
 		for c in W:
 			var q := rest[side*COUNT+c]
 			pins[side*W+c]=(fore*q).lerp(drape*q,drape_weights[side*COUNT+c])
+		if hanging_sleeve:
+			# The inside of the hanging pocket is sewn to the underarm
+			# cloth. Use its last solved sample in the current frame.
+			var seam := side*PANEL+C+4
+			var anchor := (frames[23 if side==0 else 4]*bag_rest[seam]) if reset else move*net[seam]
+			pins[side*W]=anchor+belt.basis*(rest[side*COUNT]-bag_rest[seam])
 	solve(tube,dt,belt,move,reset,hands)
 
 # The pins carry the sewn edge. No arm transform is applied to free rows.
@@ -665,6 +674,17 @@ func solve(tube,dt:float,belt:Transform3D,move:Transform3D,reset:bool,hands:Arra
 				else:
 					pos[i]+=d*.5
 					pos[j]-=d*.5
+			if hanging_sleeve:
+				# Slack at the wrist-side mouth lets the weight hang from
+				# the seam. The visible cuff still wraps the arm.
+				for side in 2:
+					var rim := (side+1)*W-1
+					var edge := side*COUNT+W-1
+					var support_point := previous_pins[rim].lerp(pins[rim],float(iteration+1)/sub)
+					var distance := pos[edge]-support_point
+					var correction := distance.limit_length(.075)-distance
+					pos[edge]+=correction
+					last[edge]+=correction*.82
 			for i in rest.size():
 				if sewn(i,W,COUNT): continue
 				var side := i/COUNT

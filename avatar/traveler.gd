@@ -12,6 +12,7 @@ var near_mesh: Array[Mesh] = []
 var far_mesh: Array[Mesh] = []
 const Profiles = preload("res://avatar/cloth/profile.gd")
 var cloth_profile: Profiles
+var hanging_sleeve := false
 const Tube = preload("res://avatar/tube.gd")
 var tube: Tube
 const Kosode = preload("res://avatar/kosode.gd")
@@ -68,6 +69,7 @@ func _ready() -> void:
 	var full := full_cloth()
 	if full or "--kosode" in OS.get_cmdline_user_args():
 		coat=Kosode.new()
+		coat.hanging_sleeve=hanging_sleeve
 		add_child(coat)
 		coat.init(full,meshes[0].skin.get_bind_count(),cloth_profile)
 	if not coat and "--tube" not in OS.get_cmdline_user_args():
