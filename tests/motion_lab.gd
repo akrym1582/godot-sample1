@@ -147,8 +147,12 @@ func run() -> void:
 		and "Sleeve inertia study" in lab.profile_caption.text,"sleeve study is selectable without changing the active clip")
 	click(lab.model_button)
 	await frames(6)
-	check(lab.stage.actor.cloth_profile.inertial_sleeve and lab.selected.id=="UALWalk"
+	check(lab.stage.actor.cloth_profile.inertial_sleeve and not lab.stage.actor.coat.underarm_drape and lab.selected.id=="UALWalk"
 		and "Inertial" in lab.game.text,"inertial comparison has its own game entry")
+	click(lab.model_button)
+	await frames(6)
+	check(lab.stage.actor.registration.id=="traveler-drape-study" and lab.stage.actor.coat.underarm_drape
+		and lab.selected.id=="UALWalk" and "Drape" in lab.game.text,"drape comparison loads the underarm transfer and preserves the clip")
 	click(lab.model_button)
 	await frames(6)
 	check(lab.stage.actor.registration.id=="traveler" and lab.stage.actor.cloth_profile.id=="traveler-default",
@@ -241,6 +245,19 @@ func run() -> void:
 	await scene_changed
 	await frames(14)
 	island = current_scene
-	check(island.model.cloth_profile.inertial_sleeve and island.model.rig.get_bone_count()==91,
+	check(island.model.cloth_profile.inertial_sleeve and not island.model.coat.underarm_drape and island.model.rig.get_bone_count()==91,
 		"launching Game test with Inertial uses the inertial solver on the island")
+	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
+	await scene_changed
+	lab = current_scene.lab
+	await wait_layout()
+	for i in 4:
+		click(lab.model_button)
+		await frames(5)
+	click(lab.game)
+	await scene_changed
+	await frames(14)
+	island = current_scene
+	check(island.model.registration.id=="traveler-drape-study" and island.model.coat.underarm_drape
+		and island.model.rig.get_bone_count()==91,"launching Drape enters the island with the new transfer")
 	quit(int(failed))

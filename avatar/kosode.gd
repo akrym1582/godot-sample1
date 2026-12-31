@@ -24,6 +24,7 @@ const Profiles = preload("res://avatar/cloth/profile.gd")
 var pocket: Dictionary
 var bag: Dictionary
 var inertial := false
+var underarm_drape := false
 var inverse_mass := PackedFloat32Array()
 var bag_stretch := 1.
 var drape_weights: PackedFloat32Array
@@ -228,6 +229,27 @@ func hang(dt:float,down:Vector3,reset:bool,move:Transform3D,draft:float,frame_li
 				var q:=net[i].lerp(net[i+C],blend)
 				var release := lerpf(bag_release[i],bag_release[i+C],blend)
 				q+=along_arm*.085*v*smoothstep(.22,.86,u)*open
+				var fold_blend := 0.
+				var drape_pitch := 0.
+				var drape_drop := Vector3.ZERO
+				var cross_axis := frames[0].basis.x
+				if underarm_drape:
+					# Expose the free sheet between the sewn edges. Fade the
+					# extra transfer where the sheet runs close to arm or flank.
+					var waist := inv*q
+					var flank := .167*(1.-smoothstep(.075,.24,absf(waist.z)))
+					var upper_gap := q.distance_to(Geometry3D.get_closest_point_to_segment(q,shoulder,elbow))
+					var lower_gap := q.distance_to(Geometry3D.get_closest_point_to_segment(q,elbow,cuff))
+					fold_blend=smoothstep(.06,.26,u)*(1.-smoothstep(.59,.94,u))*smoothstep(.12,.78,v)
+					fold_blend*=1.-smoothstep(.23,.40,span)
+					fold_blend*=smoothstep(.008,.065,sign_x*waist.x-flank)*smoothstep(.942,1.103,point.y)
+					fold_blend*=smoothstep(arm_radius-.002,arm_radius+.034,minf(upper_gap,lower_gap))
+					var hanging := q-net[first+c]
+					var fitted_down := (fitted.basis*Vector3.DOWN).slide(cross_axis)
+					var drape_down := hanging.slide(cross_axis)
+					if not drape_down.is_zero_approx() and not fitted_down.is_zero_approx():
+						drape_pitch=clampf(fitted_down.signed_angle_to(drape_down,cross_axis),-.38,.38)*fold_blend
+					drape_drop=down*(clampf(hanging.dot(down)*.15,0.,.025)*fold_blend)
 				var delta:=(q-fitted*(point+inward*(.10*v-.031))).limit_length(.387)
 				for channel in 3:
 					var index:=side*3+channel
@@ -241,7 +263,12 @@ func hang(dt:float,down:Vector3,reset:bool,move:Transform3D,draft:float,frame_li
 					var offset:=anchor.basis*local*open
 					if inertial:
 						var sagittal := (q-fitted*(point+inward*(.10*v-.031))).dot(anchor.basis.z)
-						offset+=anchor.basis.z*(clampf(sagittal,-.085,.085)-local.z*open)
+						var carry := clampf(sagittal,-.085,.085)
+						if fold_blend>0.:
+							# A soft bound preserves motion within the fold even
+							# when the old fixed offset would have saturated.
+							carry=lerpf(carry,.135*tanh(sagittal/.14),fold_blend)
+						offset+=anchor.basis.z*(carry-local.z*open)
 					else:
 						offset+=anchor.basis.z*lag_z*release
 					var ease:=shell.load_ratio[side]*v*smoothstep(.0,.27,u)*(1.-smoothstep(.46,.82,u))
@@ -254,6 +281,9 @@ func hang(dt:float,down:Vector3,reset:bool,move:Transform3D,draft:float,frame_li
 					var ref:=point+inward*(.10*v-.031)
 					var center:=anchor*ref
 					anchor.basis=anchor.basis*Basis(Vector3.RIGHT,pleat*slack*2.1)
+					if fold_blend>0.:
+						anchor.basis=Basis(cross_axis,drape_pitch)*anchor.basis
+						offset+=drape_drop
 					anchor.origin=center+offset+anchor.basis.z*ridge*slack*1.25-anchor.basis*ref
 					frames[GUSSET+(index*3+band)*C+c]=anchor
 	dt_last=h

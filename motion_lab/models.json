@@ -154,6 +154,21 @@
         "cloth": true,
         "game_test": true
       }
+    },
+    {
+      "id": "traveler-drape-study",
+      "label": "Traveler \u00b7 Drape",
+      "rig": "traveler_bind_v1",
+      "near": "res://avatar/humanoid/Traveler.scn",
+      "far": "res://avatar/humanoid/TravelFar.scn",
+      "cloth_profile": "res://avatar/cloth/traveler-inertial-study.json",
+      "collision_binding": "traveler_cloth_v1",
+      "capabilities": {
+        "motion_lab": true,
+        "cloth": true,
+        "game_test": true
+      },
+      "underarm_drape": true
     }
   ],
   "lod_layout": {

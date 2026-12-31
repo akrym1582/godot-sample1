@@ -301,8 +301,12 @@ func update_model_labels() -> void:
 	model_button.text = stage.actor.registration.label
 	model_button.disabled = models.size()<2
 	profile_caption.text = "Cloth: "+stage.actor.cloth_profile.label
+	if stage.actor.coat.underarm_drape:
+		profile_caption.text += " · Drape"
 	if game.text!="Back to game":
 		game.text = "Game test · Inertial" if stage.actor.cloth_profile.inertial_sleeve else "Game test"
+		if stage.actor.coat.underarm_drape:
+			game.text = "Game test · Drape"
 
 func next_model() -> void:
 	var next_index := (model_index+1)%models.size()
@@ -424,6 +428,7 @@ func probe() -> void:
 		"clip":current,"time":stage.clock,"playing":stage.playing,"loop":stage.looping,"angle":stage.angle,
 		"near":stage.actor.close,"bones":stage.actor.rig.get_bone_count(),"game":point(game),
 		"model":stage.actor.registration.id,"profile":stage.actor.cloth_profile.id,"model_button":point(model_button),
+		"underarm_drape":stage.actor.coat.underarm_drape,
 		"next":point(next),"play":point(play),"loop_button":point(loop),"lod":point(lod),
 		"browse":point(browse),"browser_open":browser.visible,"browse_play":point(browse_open),
 		"browse_close":point(browse_close),"browse_source":point(origin_picker),"browse_count":matches.item_count,

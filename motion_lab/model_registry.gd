@@ -53,6 +53,9 @@ static func error_for(data: Variant) -> String:
 			return id+": unsupported capabilities"
 		if model.get("rig")!="traveler_bind_v1" or model.get("collision_binding")!="traveler_cloth_v1":
 			return id+": unsupported rig or collision mapping"
+		var drape: Variant = model.get("underarm_drape",false)
+		if not drape is bool or (drape and model.get("cloth_profile")!="res://avatar/cloth/traveler-inertial-study.json"):
+			return id+": underarm drape requires the inertial cloth profile"
 		for key in ["near","far","cloth_profile"]:
 			var path: Variant = model.get(key)
 			var prefix := "res://avatar/cloth/" if key=="cloth_profile" else "res://avatar/humanoid/"
