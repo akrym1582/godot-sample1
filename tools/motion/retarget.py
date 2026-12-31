@@ -105,18 +105,31 @@ def resolve(rig, entries, target, fingers, forward):
 
 
 def dependencies(path):
-    if path.suffix.lower() != ".gltf":
+    suffix = path.suffix.lower()
+    if suffix == ".glb":
+        with path.open("rb") as stream:
+            header = stream.read(20)
+            if len(header) != 20:
+                fail("Truncated GLB header.")
+            magic, version, total, length, chunk = struct.unpack("<4sIII4s",header)
+            if (magic, version, chunk) != (b"glTF",2,b"JSON") or total != path.stat().st_size or length > total-20:
+                fail("Invalid GLB JSON chunk.")
+            document = json.loads(stream.read(length))
+    elif suffix == ".gltf":
+        document = json.loads(path.read_text(encoding="utf-8"))
+    else:
         return {}
-    document = json.loads(path.read_text(encoding="utf-8"))
     result = {}
     for entry in document.get("buffers", []) + document.get("images", []):
         uri = entry.get("uri", "")
         if not uri or uri.startswith("data:"):
             continue
         parsed = urlsplit(uri)
-        local = (path.parent / unquote(parsed.path)).resolve()
-        if parsed.scheme or parsed.netloc or not local.is_relative_to(path.parent):
-            fail("glTF sidecars must be local files under the source folder.")
+        relative = Path(unquote(parsed.path))
+        local = (path.parent / relative).resolve()
+        if (parsed.scheme or parsed.netloc or parsed.query or parsed.fragment
+                or relative.is_absolute() or not local.is_relative_to(path.parent)):
+            fail("GLB/glTF sidecars must be relative local files under the source folder.")
         result[uri] = digest(local)
     return result
 
@@ -432,6 +445,9 @@ def main():
     for act in list(bpy.data.actions):
         if act != output:
             bpy.data.actions.remove(act)
+    # Dropping source objects does not immediately remove their datablocks.
+    # Remove unused source meshes, materials and images before saving .blend.
+    bpy.data.orphans_purge(do_local_ids=True, do_linked_ids=False, do_recursive=True)
     scene = bpy.context.scene
     scene.render.fps, scene.render.fps_base = args.fps,1.
     scene.frame_start, scene.frame_end = 0,report["frames"]-1
