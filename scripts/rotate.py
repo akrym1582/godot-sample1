@@ -332,20 +332,29 @@ def exercise_lab(s,size):
                              lambda v:v["clip"]=="UALWalk" and v["angle"]==1 and not v["near"])
     capture("motion-lab-landscape",landscape)
     turn(size)
-    return settled_lab_rotation(size,s["frame"],lambda v:v["clip"]=="UALWalk")
+    s = settled_lab_rotation(size,s["frame"],lambda v:v["clip"]=="UALWalk")
+    capture("motion-lab-return-portrait",size)
+    return s
 
 
 def settled_lab_rotation(size, previous_frame, test):
     # Godot can report the new viewport before Android presents it.
-    # Wait for the display and input window before reading a fresh frame.
+    # One focus sample can arrive before Android applies the new input bounds.
+    # Require stable rotation and focus, then use a fresh frame for the tap.
     rotation = 0 if size == portrait else 1
     deadline = time.monotonic()+20
+    settled_since = None
     while time.monotonic()<deadline:
         win = shell("dumpsys","window","displays")
         if (re.search(r"mCurrentFocus=.*"+re.escape(pkg)+"/",win)
                 and f"mRotation={rotation} mDeferredRotationPauseCount=0" in win
                 and "no ScreenRotationAnimation" in win):
-            return lab_frame(size,previous_frame,test)
+            if settled_since is None:
+                settled_since = time.monotonic()
+            elif time.monotonic()-settled_since>=.5:
+                return lab_frame(size,previous_frame,test)
+        else:
+            settled_since = None
         time.sleep(.25)
     raise RuntimeError(f"Motion Lab display and input did not settle at {size}")
 
