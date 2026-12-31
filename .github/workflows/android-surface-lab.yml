@@ -1,0 +1,33 @@
+name: Android surface experiment
+on:
+  push:
+    branches: [codex/android-resume42]
+    paths:
+      - .github/workflows/android-surface-lab.yml
+      - scripts/android-surface-lab/**
+permissions:
+  contents: read
+concurrency:
+  group: android-surface-experiment
+  cancel-in-progress: false
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: APK=true bash scripts/install-ci.sh
+      - name: Build two disposable x86 test templates
+        run: |
+          bash scripts/android-surface-lab/build-template.sh trace
+          bash scripts/android-surface-lab/build-template.sh recover
+      - name: Import reviewed game and generate notices
+        run: |
+          mkdir -p build
+          touch build/.gdignore
+          godot --headless --import
+          godot --headless --script res://tests/write_notices.gd
+      - name: Compare the same Android lifecycle tests in A B B A order
+        run: bash scripts/android-surface-lab/compare.sh
