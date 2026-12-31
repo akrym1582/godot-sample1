@@ -54,23 +54,66 @@ def material_paths(profile):
     return edge_lengths, paths
 
 
-def summarize(trace, edges, paths):
+def continuous_paths(asset):
+    panels = json.loads(asset.read_text())["panels"]
+    offset = 0
+    all_edges, all_paths = {}, []
+    for panel in panels:
+        rest = panel["rest"]
+        triangles = iter(panel["triangles"])
+        edges = set()
+        for a, b, c in zip(triangles, triangles, triangles):
+            edges.update(tuple(sorted(pair)) for pair in ((a, b), (b, c), (c, a)))
+        neighbors = [[] for _ in rest]
+        for a, b in edges:
+            length = math.dist(rest[a], rest[b])
+            edge = (a + offset, b + offset)
+            all_edges[edge] = length
+            neighbors[a].append((b, edge, length))
+            neighbors[b].append((a, edge, length))
+        queue = [(0.0, node, ()) for node, pin in enumerate(panel["pin_sites"]) if pin >= 0]
+        heapq.heapify(queue)
+        visited = set()
+        bottom = sorted(point[1] for point in rest)[int(len(rest) * 0.22)]
+        while queue:
+            length, vertex, path = heapq.heappop(queue)
+            if vertex in visited:
+                continue
+            visited.add(vertex)
+            if rest[vertex][1] < bottom:
+                all_paths.append((length, path))
+            for neighbor, edge, increment in neighbors[vertex]:
+                if neighbor not in visited:
+                    heapq.heappush(queue, (length + increment, neighbor, path + (edge,)))
+        offset += len(rest)
+    return all_edges, all_paths
+
+
+def summarize(trace, rounded, surface):
     with trace.open() as file:
         settings = json.loads(next(file))
         frames = [json.loads(line) for line in file]
     print(f"{trace.name}  {len(frames)} frames  {settings}")
+    continuous = settings.get("continuous", False)
+    if continuous and surface is None:
+        raise ValueError("a continuous trace requires the matching surface asset")
+    edges, paths = surface if continuous else rounded
     for phase, start, end in PHASES:
         selected = [frame for frame in frames if start <= frame[0] < end]
         edge_ratios, path_ratios, cuff_gaps = [], [], []
         for frame in selected:
-            points = frame[4]
+            points = frame[6 if continuous else 4]
             distances = {edge: math.dist(points[edge[0]], points[edge[1]]) for edge in edges}
             edge_ratios.extend(distances[edge] / rest_length for edge, rest_length in edges.items())
             path_ratios.extend(sum(distances[edge] for edge in path) / length for length, path in paths)
             cuff_gaps.extend(frame[5])
+        if continuous:
+            timings = [frame[7] for frame in selected]
+            extra = f"surface CPU p95 {percentile95(timings):.0f} µs"
+        else:
+            extra = f"cuff gap max {1000 * max(cuff_gaps):.1f} mm"
         print(f"  {phase} ({len(selected)}): grid p95 / max {percentile95(edge_ratios):.3f} / "
-              f"{max(edge_ratios):.3f}; path p95 {percentile95(path_ratios):.3f}; "
-              f"cuff gap max {1000 * max(cuff_gaps):.1f} mm")
+              f"{max(edge_ratios):.3f}; path p95 {percentile95(path_ratios):.3f}; {extra}")
         for region in (0, 2):
             rows = [row for frame in selected for row in frame[3][1][region]]
             worst = max(rows, key=lambda row: row[3])
@@ -85,10 +128,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("profile", type=Path)
     parser.add_argument("traces", nargs="+", type=Path)
+    parser.add_argument("--surface", type=Path, default=Path("avatar/cloth/traveler-continuous-study.json"))
     args = parser.parse_args()
-    edges, paths = material_paths(args.profile)
+    rounded = material_paths(args.profile)
+    surface = continuous_paths(args.surface) if args.surface.is_file() else None
     for trace in args.traces:
-        summarize(trace, edges, paths)
+        summarize(trace, rounded, surface)
 
 
 if __name__ == "__main__":

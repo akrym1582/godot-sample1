@@ -113,6 +113,41 @@ func pocket_positions(coat: Coat) -> Array:
 		values.append([p.x,p.y,p.z])
 	return values
 
+func lining_pairs(coat: Coat, near: bool) -> Array:
+	var samples := []
+	if not coat.continuous: return samples
+	var data: Array = coat.mesh.mesh.surface_get_arrays(0)
+	var points: PackedVector3Array = data[Mesh.ARRAY_VERTEX]
+	var joints: PackedInt32Array = data[Mesh.ARRAY_BONES]
+	var weights: PackedFloat32Array = data[Mesh.ARRAY_WEIGHTS]
+	var bindings: Array = coat.continuous.binding["near" if near else "far"]
+	var valid := true
+	for i in 96:
+		var row: Array = bindings[i*bindings.size()/96]
+		var a := int(row[0])
+		var b := int(row[1])
+		var a_joints := joints.slice(a*8,a*8+8)
+		var a_weights := weights.slice(a*8,a*8+8)
+		valid = valid and a_joints==joints.slice(b*8,b*8+8) and a_weights==weights.slice(b*8,b*8+8)
+		samples.append([[points[a],a_joints,a_weights],[points[b],a_joints,a_weights]])
+	check(valid,"the shell and lining share the same surface weights")
+	return samples
+
+func measure_thickness(coat: Coat, pairs: Array) -> Array:
+	var lengths := []
+	for pair in pairs:
+		lengths.append([pair[0][0].distance_to(pair[1][0]),pull(pair[0],coat).distance_to(pull(pair[1],coat))])
+	return lengths
+
+func surface_positions(coat: Coat) -> Array:
+	var points := []
+	if coat.continuous:
+		var local := coat.frames[0].affine_inverse()
+		for p: Vector3 in coat.continuous.pos:
+			var point := local*p
+			points.append([point.x,point.y,point.z])
+	return points
+
 func cuff_gaps(coat: Coat) -> Array:
 	var gaps := []
 	for side in 2:
@@ -124,7 +159,7 @@ func cuff_gaps(coat: Coat) -> Array:
 func run() -> void:
 	var argv := OS.get_cmdline_user_args()
 	if argv.size()<4:
-		push_error("Usage: -- <30|60|90> <near|far> <registration index> <trace.jsonl> [--sleeve-material-study|--sleeve-seam-study]")
+		push_error("Usage: -- <30|60|90> <near|far> <registration index> <trace.jsonl> [--sleeve-material-study|--sleeve-seam-study|--continuous-sleeve-study]")
 		quit(1)
 		return
 	var hz := int(argv[0])
@@ -143,18 +178,30 @@ func run() -> void:
 	var selected := pick(coat)
 	var wants_study := argv.has("--sleeve-material-study") or argv.has("--sleeve-seam-study")
 	check(coat.material_study==wants_study,"selected sleeve study is active on the island")
+	var continuous := argv.has("--continuous-sleeve-study")
+	check((coat.continuous!=null)==continuous,"continuous material surface follows the selected debug mode")
+	if continuous:
+		check(coat.continuous.rest.size()==250,"uses the authored local proxy")
+		for i in coat.continuous.pin_sites.size():
+			if coat.continuous.pin_sites[i]>=0:
+				check(not coat.continuous.source_joints[i].is_empty(),"found native weights for the sewn point")
 	check(not selected[0].is_empty() and not selected[2].is_empty(),"sampled the sleeve panel and its fitted transition")
+	if failed:
+		quit(1)
+		return
+	var pairs := lining_pairs(coat,near)
 	var output := FileAccess.open(argv[3],FileAccess.WRITE)
 	if not output:
 		push_error("Cannot write the sleeve fabric trace")
 		quit(1)
 		return
 	output.store_line(JSON.stringify({"counts":[selected[0].size(),selected[1].size(),selected[2].size()],"hz":hz,"near":near,
-		"regions":["lower_panel","underarm","fitted_transition"],"material_study":coat.material_study,"seam_study":coat.seam_study,
+		"regions":["lower_panel","underarm","fitted_transition"],"material_study":coat.material_study,"seam_study":coat.seam_study,"continuous":continuous,
 		"excluded_fold":"-1 means a constituent triangle is degenerate or below 4 percent of its rest area"}))
 	var center: Vector2 = hud.center()
 	var maximum_stretch := 0.
 	var top_speed := 0.
+	var continuous_peak := 0.
 	if not hud.automatic:
 		var mode: Vector2 = hud.mode_button().get_center()
 		touch(mode,true,4)
@@ -178,10 +225,17 @@ func run() -> void:
 				var b := int(edge.y)
 				if absi(a%Coat.W-b%Coat.W)+absi(a/Coat.W-b/Coat.W)==1:
 					maximum_stretch=maxf(maximum_stretch,coat.pos[a].distance_to(coat.pos[b])/edge.z)
+		if continuous:
+			for links in coat.continuous.steps_by_side:
+				for link: Vector3 in links:
+					var length := coat.continuous.pos[int(link.x)].distance_to(coat.continuous.pos[int(link.y)])
+					continuous_peak=maxf(continuous_peak,length/link.z)
 		if tick%maxi(1,hz/30)==0:
 			output.store_line(JSON.stringify([t,game.player.velocity.length(),game.model.motion.state,
-				readout(coat,selected),pocket_positions(coat),cuff_gaps(coat)]))
+				readout(coat,selected),pocket_positions(coat),cuff_gaps(coat),surface_positions(coat),coat.continuous.step_usec if continuous else 0,measure_thickness(coat,pairs)]))
 	check(top_speed>10.,"trace reached the 11 m/s dash (peak %.2f m/s)"%top_speed)
+	if continuous:
+		check(is_finite(continuous_peak) and continuous_peak<3.0,"continuous constraints retain finite cloth (peak %.2f)"%continuous_peak)
 	if coat.shaped_sleeve:
 		var limit := 1.36 if coat.material_study else 3.
 		check(maximum_stretch<limit,"pocket grid remains bounded through sprint, reversal and jump (peak %.2f)"%maximum_stretch)

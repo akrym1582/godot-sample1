@@ -17,6 +17,8 @@ var links := PackedVector4Array()
 var woven_sleeve := false
 var shaped_sleeve := false
 var material_study := false
+const SleeveSurface = preload("res://avatar/sleeve_surface.gd")
+var continuous: SleeveSurface
 var seam_study := false
 var strain_edges := PackedVector3Array()
 var patch_bind_inverse: Array[Basis] = []
@@ -393,6 +395,13 @@ func init(full := false, skin_binds := FIT, profile: Profiles = null) -> void:
 	if woven_sleeve:
 		stitched_lip_start=size
 		size+=2
+	if shaped_sleeve and OS.is_debug_build() and OS.get_cmdline_user_args().has("--continuous-sleeve-study"):
+		var study = JSON.parse_string(FileAccess.get_file_as_string(SleeveSurface.Source))
+		if study is Dictionary and study.get("version")==1:
+			continuous=SleeveSurface.new(study,size)
+			size+=continuous.rest.size()
+		else:
+			push_error("Continuous sleeve study is missing its versioned surface asset")
 	for i in size:
 		add_bone("Cloth%d"%i)
 	frames.resize(size)
@@ -498,6 +507,8 @@ func split(part: MeshInstance3D) -> ArrayMesh:
 		cols.append(Color(.745,.716,.659) if flags[i]==Wrap.P.LINING else color[i])
 		if garment: cols[-1].a=1. if flags[i]==1 and absf(p[i].x)>.166 else 0.
 		norm.append(normal[i])
+		if continuous and p.size()==58832:
+			continuous.remember_native_skin(verts.size()-1,j.slice(8*i,8*i+8),w.slice(8*i,8*i+8))
 		var uv := coordinate(p[i]) if flags[i]==1 else Vector4.ZERO
 		if shaped_sleeve and flags[i]==1:
 			var shaped := rounded_hem(p[i],uv.z)
@@ -579,6 +590,8 @@ func split(part: MeshInstance3D) -> ArrayMesh:
 	if woven_sleeve:
 		for vertex in verts.size():
 			bind_stitched_lip(verts[vertex],bones,weights,vertex*8)
+	if continuous:
+		continuous.bind_mesh(p.size()==58832,bones,weights)
 	for t in tri:
 		if flags[t]: idx.append(remap[t])
 		else: keep.append(t)
@@ -809,6 +822,15 @@ func step(m,tube,skin: Skin,dt:float) -> void:
 				# Compare a common fitted frame for the two upper corners.
 				# The hanging rows still use world-space Verlet integration.
 				pins[side*W]=fore*rest[side*COUNT]
+	if continuous:
+		var shoulders: Array[Vector3] = []
+		var bind_shoulders: Array[Vector3] = []
+		for side in ["L","R"]:
+			shoulders.append(m.pose_space.get_bone_global_pose(m.ids["Arm"+side]).origin)
+			bind_shoulders.append(m.rest["Arm"+side])
+		continuous.tick(frames,belt,cuff_ring.sleeve,shoulders,hands,bind_shoulders,dt,move,
+			prev.basis.inverse()*Vector3.DOWN,reset,tube.draft if tube.extra_airflow else 0.,
+			func(point: Vector3,side: int) -> float: return skirt_clearance(tube.pos,point,side))
 	solve(tube,dt,belt,move,reset,hands)
 
 # The pins carry the sewn edge. No arm transform is applied to free rows.
