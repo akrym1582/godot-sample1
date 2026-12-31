@@ -213,7 +213,8 @@ func left_facing(frames:Array[Transform3D]):
 	var sample:Vector3=(frames[55]*q)*.32+(frames[24]*q)*.22+(frames[41]*q)*.19+(frames[START+7]*q)*.08+(frames[90]*q)*.11+(frames[START+8]*q)*.08
 	var gap:=sample-hand*Vector3(.294,.874,.153)
 	var n:=-hand.basis.z
-	var shift:=clampf(.033-gap.dot(n),0.,.030)*(1.-smoothstep(.022,.060,gap.slide(n).length()))
+	# Allow for the outer edge of the little finger during the arm swing.
+	var shift:=clampf(.039-gap.dot(n),0.,.030)*(1.-smoothstep(.022,.060,gap.slide(n).length()))
 	frames[55].origin+=n*shift/.32
 	var fore:=sleeve[0]
 	var axis:Vector3=fore*Vector3(.260,1.02,.13)
