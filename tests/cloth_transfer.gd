@@ -44,7 +44,11 @@ func run() -> void:
 		touch(mode,true,4)
 		touch(mode,false,4)
 	check(s.sweep_arm==args.has("--swept-arm"),"predicted arm contact mode")
+	check(s.local_arm==args.has("--arm-local"),"local arm prediction mode")
 	var coverage
+	var run_window := args.has("--run-coverage")
+	var first_run := roundi(138.*hz/60.)
+	var last_turn := roundi(238.*hz/60.)
 	if args.has("--coverage"):
 		coverage=preload("res://tests/arm_coverage.gd").new(game.model,near)
 		check(not coverage.faces.is_empty() and not coverage.vertices.is_empty(),"arm coverage sample")
@@ -63,7 +67,8 @@ func run() -> void:
 		if args.has("--trace-309") and hz==90:
 			s.audit=trace.bind(s) if tick==309 else Callable()
 		await physics_frame
-		if coverage and hz==60 and (tick in [0,77,156,255,316,323,419] or (tick>=218 and tick<=238)):
+		var regular_sample := hz==60 and (tick in [0,77,156,255,316,323,419] or (tick>=218 and tick<=238))
+		if coverage and (regular_sample or (run_window and tick>=first_run and tick<=last_turn)):
 			dump(path+".arm"+str(tick),coverage.sample(game.model))
 		var now:=Time.get_ticks_usec()
 		times.append_array(PackedFloat32Array([tick,s.step_usec,now-previous,tube.draft]))

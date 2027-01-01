@@ -23,6 +23,8 @@ const SoftProbe = preload("res://avatar/sleeve_soft_probe.gd")
 var probe: SoftProbe
 var coupled := false
 var sweep_arm := false
+var local_arm := false
+var previous_wrist:=[Vector3.ZERO,Vector3.ZERO]
 var previous_carrier := Vector3.ZERO
 var relative_surface := PackedVector3Array()
 var audit: Callable
@@ -108,6 +110,7 @@ func _init(data: Dictionary, first_bind: int, opening_study := false) -> void:
 			probe=SoftProbe.new()
 		coupled=not probe and "--coupled-sleeve" in OS.get_cmdline_user_args()
 		sweep_arm=coupled and "--swept-arm" in OS.get_cmdline_user_args()
+		local_arm=sweep_arm and "--arm-local" in OS.get_cmdline_user_args()
 		if sweep_arm: relative_surface.resize(rest.size())
 		plane_offset.resize(rest.size())
 		motion.resize(rest.size())
@@ -272,6 +275,19 @@ func tick(frames: Array[Transform3D], belt: Transform3D, cuff: Array[Transform3D
 	# this risk at 60 Hz so switching display rates does not switch
 	# the impact model. Vertical draft stays in the ordinary solver.
 	var impact := 0.
+	var swing:=[0.,0.]
+	if local_arm:
+		# Compare the wrist in a common translating frame. This sets
+		# contact risk, never a position or velocity for the free hem.
+		# Half to one forearm radius at the 60 Hz reference cadence.
+		for si in 2:
+			var here:Vector3=cuff[si]*Cuff.WRIST[si]
+			if not reset:
+				var change:float=here.distance_to(move.basis*previous_wrist[si])/(60.*rate)
+				swing[si]=smoothstep(.0235,.047,change)
+				if change>.047:
+					substep_rate=maxf(substep_rate,120.)
+			previous_wrist[si]=here
 	if sweep_arm:
 		var speed := -move.origin/rate if not reset else Vector3.ZERO
 		if not reset:
@@ -396,14 +412,14 @@ func tick(frames: Array[Transform3D], belt: Transform3D, cuff: Array[Transform3D
 						var relative := delta+carrier
 						if not airflow and draft>0.: relative-=down*maxf(0.,carrier.dot(down))
 						delta+=Rates.pressure(relative,normal)
-					if impact>0. and arm_weight[i]>.01:
+					if (impact>0. or swing[side]>0.) and arm_weight[i]>.01:
 						var plane:=arm_plane[i]-relative_surface[i]*(passes-substep)
 						var n:=arm_normal[i]
 						var before:float=(pos[i]-plane).dot(n)
 						var slip:=delta-relative_surface[i]
 						var approach:float=-slip.dot(n)
 						if approach>maxf(before,0.):
-							var reaction:float=(approach-maxf(before,0.))*arm_weight[i]*impact
+							var reaction:float=(approach-maxf(before,0.))*arm_weight[i]*maxf(impact,swing[side])
 							var lateral:=slip.slide(n)
 							delta+=n*reaction-lateral.limit_length(.38*reaction)
 					previous[i]=pos[i]-carrier
