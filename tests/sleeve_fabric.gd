@@ -160,6 +160,37 @@ func cuff_gaps(coat: Coat) -> Array:
 		gaps.append(coat.pos[offset].distance_to(target))
 	return gaps
 
+func check_intrinsic(study) -> void:
+	var points: PackedVector3Array = study.material_points
+	var areas: PackedFloat32Array = study.material_area
+	var triangles: PackedInt32Array = study.triangles
+	var valid := points.size()==250 and areas.size()*3==triangles.size()
+	if valid:
+		for i in areas.size():
+			var a := points[triangles[3*i]]
+			var b := points[triangles[3*i+1]]
+			var c := points[triangles[3*i+2]]
+			valid=valid and areas[i]>0. and absf((b-a).cross(c-a).length()*.5-areas[i])<1e-7
+		for links in study.steps_by_side:
+			for edge: Vector3 in links:
+				valid=valid and absf(points[int(edge.x)].distance_to(points[int(edge.y)])-edge.z)<1e-6
+		for crown in study.opening_nodes:
+			for i in crown:
+				for j in crown:
+					var spacing: float = study.material_rim[i].distance_to(study.material_rim[j])
+					valid=valid and absf(points[i].distance_to(points[j])-spacing)<1e-6
+	check(valid,"spread areas, structural lengths and supported cuff spacing match")
+
+# Same far draw pair as the cut comparison, including both incident faces.
+# Its actual units are independent of the solver's chosen rest lengths.
+func report_cuff(coat: Coat, e: Array, tick: int) -> void:
+	var a := pull(e[0],coat)
+	var b := pull(e[1],coat)
+	var c := pull(e[2],coat)
+	var d := pull(e[3],coat)
+	print("CUFF_MM_MM2 ",tick," ",1000.*a.distance_to(b)," ",
+		(b-a).cross(c-a).length()*500000.," ",(b-a).cross(d-a).length()*500000.)
+
 func run() -> void:
 	var argv := OS.get_cmdline_user_args()
 	if argv.size()<4:
@@ -189,6 +220,8 @@ func run() -> void:
 		if argv.has("--sleeve-cut-study"):
 			var study = coat.continuous
 			check(study.cut_study,"loaded the spread cut")
+			check(study.intrinsic==argv.has("--intrinsic-study"),"correct sleeve material mode")
+			if study.intrinsic: check_intrinsic(study)
 			for side in 2:
 				var nodes: PackedInt32Array = study.opening_nodes[side]
 				check(nodes.size()==[6,5][side],"upper opening support count for side %d" % side)
@@ -250,6 +283,8 @@ func run() -> void:
 				for link: Vector3 in links:
 					var length := coat.continuous.pos[int(link.x)].distance_to(coat.continuous.pos[int(link.y)])
 					continuous_peak=maxf(continuous_peak,length/link.z)
+		if hz==60 and not near and argv.has("--sleeve-cut-study") and tick in [0,14,77,156,228,233,254,255,256,316,380,419]:
+			report_cuff(coat,selected[2][181],tick)
 		if tick%maxi(1,hz/30)==0:
 			output.store_line(JSON.stringify([t,game.player.velocity.length(),game.model.motion.state,
 				readout(coat,selected),pocket_positions(coat),cuff_gaps(coat),surface_positions(coat),coat.continuous.step_usec if continuous else 0,measure_thickness(coat,pairs)]))
