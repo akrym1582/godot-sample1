@@ -2,6 +2,7 @@ extends "res://tests/motion_lab.gd"
 
 func enabled(coat) -> bool:
 	if coat.continuous==null or not coat.continuous.cut_study: return false
+	if coat.continuous.strain_rates!=OS.get_cmdline_user_args().has("--strain-rates"): return false
 	return coat.continuous.local_folds==OS.get_cmdline_user_args().has("--local-folds")
 
 func run() -> void:
