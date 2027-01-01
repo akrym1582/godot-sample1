@@ -29,5 +29,5 @@ cat >panel/empty.tscn <<'EOF'
 [node name="ReplayHost" type="Node"]
 EOF
 sed -i '/^run\/main_scene=/c\run/main_scene="res://panel/empty.tscn"\nrun/main_loop_type="PanelReplay"' project.godot
-sed -i 's/exclude_filter="tests\/\*,/exclude_filter="/;s/package\/signed=false/package\/signed=false\ncommand_line\/extra_args="--fixed-fps 60 -- near user:\/\/panel 60 --both-lods"/;s/org.islandlife.motiontrial.ci"/org.islandlife.panelverify.x86"/' export_presets.cfg
+sed -i 's/,tests\/\*,/,/;s/package\/signed=false/package\/signed=false\ncommand_line\/extra_args="--fixed-fps 60 -- near user:\/\/panel 60 --both-lods"/;s/org.islandlife.motiontrial.ci"/org.islandlife.panelverify.x86"/' export_presets.cfg
 bash tools/cloth/native/export-bag.sh x86_64 "$stage-x86_64.apk" trial-replay
