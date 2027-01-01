@@ -86,6 +86,10 @@ var target := PackedVector3Array()
 var active_range: Array[Vector2i] = []
 var sweep_faces := false
 var packaged_bag := false
+var upper_fit := 0.
+var upper_fit_planes := 0.
+var upper_fit_shaft_only := false
+var rest_upper_relief := PackedFloat32Array()
 var rim_loops: Array[PackedInt32Array] = []
 var fitted_bind := PackedVector3Array()
 var rebound_pairs := 0
@@ -97,6 +101,14 @@ var step_usec := 0
 
 func _init(data: Dictionary, first_bind: int, opening_study := false, native_bag := false) -> void:
 	packaged_bag = native_bag
+	var flags := OS.get_cmdline_user_args()
+	if not packaged_bag:
+		upper_fit_shaft_only = flags.has("--fit-upper-shaft")
+		if upper_fit_shaft_only or flags.has("--fit-upper-arm"):
+			upper_fit = 1.
+		elif flags.has("--fit-upper-moderate"):
+			upper_fit = .55
+		upper_fit_planes = 1. if flags.has("--fit-upper-plane") else upper_fit
 	start = first_bind
 	opening_boundary = opening_study
 	binding = {"near": data.near, "far": data.far}
@@ -312,7 +324,7 @@ func tick(frames: Array[Transform3D], belt: Transform3D, cuff: Array[Transform3D
 				return
 			for k in active_range.size():
 				var kernel=ClassDB.instantiate("SleevePanel")
-				var ok:bool=kernel.configure({"sweep":sweep_faces,"rim":rim_loops[k],"part":active_range[k],"span":face_ranges[k],"side":k,
+				var ok:bool=kernel.configure({"sweep":sweep_faces,"upper_fit_amount":upper_fit,"keep_elbow_volume":upper_fit_shaft_only,"rim":rim_loops[k],"part":active_range[k],"span":face_ranges[k],"side":k,
 					"reconcile":not packaged_bag and OS.get_cmdline_user_args().has("--reconcile-history"),
 					"spread":material_points,"worn":rest,"softness":1.5 if jolt_folds else 0.,
 					"mass":inverse_mass,"reach":reach,"weight":arm_weight,"folded":folded_by_side[k],
@@ -407,7 +419,10 @@ func tick(frames: Array[Transform3D], belt: Transform3D, cuff: Array[Transform3D
 				var driver := arm if upper_contact[i] else cuff[side]
 				var center := driver*rest_contact_center[i]
 				arm_normal[i]=driver.basis*rest_contact_normal[i]
-				arm_plane[i]=center+arm_normal[i]*(.071 if upper_contact[i] else .057)
+				var skin_plane := .071 if upper_contact[i] else .057
+				if upper_fit_planes>0. and upper_contact[i]:
+					skin_plane -= .023*rest_upper_relief[i]*upper_fit_planes
+				arm_plane[i]=center+arm_normal[i]*skin_plane
 				if sweep_arm:
 					# Relative location of the previous arm surface after the
 					# same frame change as this panel. No carry of free cloth.
@@ -740,6 +755,7 @@ func fit_opening(nodes: PackedInt32Array, axis: Vector3) -> void:
 
 func set_rest_contacts(shoulders: Array[Vector3]) -> void:
 	upper_contact.resize(rest.size())
+	rest_upper_relief.resize(rest.size())
 	for side in active_range.size():
 		var elbow: Vector3 = Cuff.ELBOW[side]
 		var wrist: Vector3 = Cuff.WRIST[side]
@@ -748,6 +764,11 @@ func set_rest_contacts(shoulders: Array[Vector3]) -> void:
 			var lower := Geometry3D.get_closest_point_to_segment(rest[i],elbow,wrist)
 			upper_contact[i]=int(upper.distance_squared_to(rest[i])<lower.distance_squared_to(rest[i]))
 			rest_contact_center[i]=upper if upper_contact[i] else lower
+			var axis := elbow-shoulders[side]
+			var section := (upper-shoulders[side]).dot(axis)/maxf(axis.length_squared(),1.e-9)
+			rest_upper_relief[i]=smoothstep(.12,.46,section)
+			if upper_fit_shaft_only:
+				rest_upper_relief[i]*=1.-smoothstep(.71,.96,section)
 			var radial := rest[i]-rest_contact_center[i]
 			arm_weight[i]=1.-smoothstep(.092,.163,radial.length())
 			rest_contact_normal[i]=radial.normalized()

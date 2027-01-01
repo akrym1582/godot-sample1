@@ -135,6 +135,19 @@ class SleevePanel : public RefCounted {
     static constexpr int PalmCount=7;
     V limb_start[PalmCount];
     bool sweep=false;
+    float upper_fit_amount=0.f;
+    bool keep_elbow_volume=false;
+    // Millimetre-scale fitting clearance is reduced around the shaft,
+    // with the original envelope retained beside the shoulder joint.
+    float upper_relief(float t) const {
+        float u=std::clamp((t-.12f)/.34f,0.f,1.f);
+        float v=keep_elbow_volume ? std::clamp((.96f-t)/.25f,0.f,1.f) : 1.f;
+        return u*u*(3.f-2.f*u)*v*v*(3.f-2.f*v);
+    }
+    static float segment_parameter(V p,V a,V b) {
+        V axis=b-a;
+        return (p-a).dot(axis)/std::max(axis.length_squared(),1.e-9f);
+    }
     void candidates(const V *x,const V *limb) {
         active.clear();
         for(int part=1;part<PalmCount-1;part++) {
@@ -238,7 +251,9 @@ class SleevePanel : public RefCounted {
         for(int i=first;i<end;i++) if(mass[i]) {
             V p=x[i];
             if(weight[i]>0) p+=normals[i]*std::max(0.f,(planes[i]-p).dot(normals[i]))*weight[i]*.80f;
-            p=outside(p,limb[0],limb[1],.060f);
+            float upper_radius=.060f;
+            if(upper_fit_amount>0.f) upper_radius-=upper_fit_amount*.018f*upper_relief(segment_parameter(p,limb[0],limb[1]));
+            p=outside(p,limb[0],limb[1],upper_radius);
             p=outside(p,limb[1],limb[2],.047f);
             p=outside(p,limb[2],limb[3],.044f);
             V l=inv.xform(p);
@@ -267,7 +282,7 @@ class SleevePanel : public RefCounted {
     }
     // Shortest vector between finite segments in Jolt's local space.
     // Degenerate chords have no contact mass along the chord.
-    void edge_hit(Link e,V *x,V *old,V start,V stop,float radius) {
+    void edge_hit(Link e,V *x,V *old,V start,V stop,float radius,bool upper=false) {
         int a=e.a,b=e.b;
         V lo=x[a].min(x[b])-V(radius,radius,radius), hi=x[a].max(x[b])+V(radius,radius,radius);
         for(int i=0;i<3;i++) if(std::min(start[i],stop[i])>hi[i] || std::max(start[i],stop[i])<lo[i]) return;
@@ -281,6 +296,7 @@ class SleevePanel : public RefCounted {
             s=std::clamp(s,0.f,1.f);
             t=std::clamp((ab*s-ad)/aa,0.f,1.f);
         }
+        if(upper && upper_fit_amount>0.f) radius-=upper_fit_amount*.020f*upper_relief(s);
         JPH::Vec3 d=w+u*t-v*s;
         float length=d.Length();
         if(length>=radius || length<.0001f) return;
@@ -300,12 +316,14 @@ class SleevePanel : public RefCounted {
             V a=axis_point(x[i],limb[0],limb[1]),b=axis_point(x[i],limb[1],limb[2]);
             bool upper_arm=x[i].distance_squared_to(a)<x[i].distance_squared_to(b);
             V radial=x[i]-(upper_arm?a:b);
-            float amount=std::clamp((upper_arm?.074f:.059f)-radial.dot(normals[i]),0.f,.021f);
+            float support=upper_arm?.074f:.059f;
+            if(upper_arm && upper_fit_amount>0.f) support-=upper_fit_amount*.025f*upper_relief(segment_parameter(x[i],limb[0],limb[1]));
+            float amount=std::clamp(support-radial.dot(normals[i]),0.f,.021f);
             x[i]+=normals[i]*amount;old[i]+=normals[i]*amount;
             if(amount>.001f) contact[i]=normals[i];
         }
         for(auto e:edges) {
-            edge_hit(e,x,old,limb[0],limb[1],.066f);
+            edge_hit(e,x,old,limb[0],limb[1],.066f,true);
             edge_hit(e,x,old,limb[1],limb[2],.052f);
         }
         if(!side) for(int i=first;i<end;i++) if(contact[i]!=V()) {
@@ -445,6 +463,10 @@ public:
         if(configured) return false;
         configured=true;
         sweep=data.get("sweep",false);
+        float fit=float(data.get("upper_fit_amount",0.f));
+        if(!std::isfinite(fit) || fit<0.f || fit>1.f) return false;
+        upper_fit_amount=sweep ? fit : 0.f;
+        keep_elbow_volume=bool(data.get("keep_elbow_volume",false));
         Vector2i part=data["part"], span=data["span"];
         side=int(data["side"]); first=part.x; end=part.y;
         Floats im=data["mass"], lengths=data["reach"], arm=data["weight"], fold=data["folded"], areas=data["areas"], rad=data["radii"];

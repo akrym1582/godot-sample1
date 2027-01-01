@@ -10,7 +10,7 @@ var skin:Array
 var cloth:Array
 var arm_names:=[&"LeftUpperArm",&"LeftLowerArm",&"RightUpperArm",&"RightLowerArm"]
 
-func _init(model, near: bool, contact_faces := false) -> void:
+func _init(model, near: bool, contact_faces := false, full_draw := false) -> void:
 	var piece:MeshInstance3D=model.meshes[2]
 	skin=piece.mesh.surface_get_arrays(0)
 	cloth=model.coat.mesh.mesh.surface_get_arrays(0)
@@ -39,10 +39,15 @@ func _init(model, near: bool, contact_faces := false) -> void:
 	var remap:=PackedInt32Array()
 	remap.resize(cloth[0].size())
 	remap.fill(-1)
-	for pair in model.coat.continuous.binding["near" if near else "far"]:
-		for side in 2:
-			remap[pair[side]]=garment.size()
-			garment.append(pair[side])
+	if full_draw:
+		for i in cloth[0].size():
+			remap[i]=i
+			garment.append(i)
+	else:
+		for pair in model.coat.continuous.binding["near" if near else "far"]:
+			for side in 2:
+				remap[pair[side]]=garment.size()
+				garment.append(pair[side])
 	for i in range(0,cloth[12].size(),3):
 		var a:=remap[cloth[12][i]]
 		var b:=remap[cloth[12][i+1]]
