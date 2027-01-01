@@ -6,6 +6,7 @@ func enabled(coat) -> bool:
 	var args:=OS.get_cmdline_user_args()
 	var s=coat.continuous
 	if s.coupled!=args.has("--coupled-sleeve"): return false
+	if s.sweep_arm!=args.has("--swept-arm"): return false
 	if (s.probe!=null)!=(args.has("--native-sleeve") or args.has("--stock-soft")): return false
 	if s.probe and s.probe.native!=args.has("--native-sleeve"): return false
 	return s.local_folds==args.has("--local-folds")

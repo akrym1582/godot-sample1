@@ -130,3 +130,38 @@ skirt network. A direct SoftBody3D conversion would need triangulation,
 rest pleat support, independent bending and the existing descent response.
 The mesh probe measures a 15 mm rest hem band in belt coordinates. Compare
 each LOD with itself because their decimated hem samples differ.
+
+## Arm coverage during hard braking
+
+With the same base flags, use both --coupled-sleeve and --swept-arm.
+This study uses the original arm contact band and previous surface locations
+in the current coordinate frame. Relative normal approach consumes the free
+gap first. Only the remaining inward step can generate tangential friction.
+No skin is culled, no additional pin is introduced and the free hem receives
+no such contact. The detector uses horizontal carrier acceleration evaluated
+as a change in displacement at a reference 60 Hz. Blend from 10 to 24 mm
+(about one fifth to one half of the forearm radius). Subdivide at 120 Hz
+during the risk interval. These are design thresholds, not measured textile
+properties. This is a predictive tangent plane, not continuous triangle CCD.
+Pure local arm movements without carrier acceleration can still penetrate.
+
+```bash
+for lod in near far; do
+  for variant in paired impact; do
+    mode=(--coupled-sleeve)
+    if [ "$variant" = impact ]; then mode+=(--swept-arm); fi
+    prefix="/tmp/arm-$variant-$lod"
+    godot --headless --fixed-fps 60 --script tests/cloth_transfer.gd -- "$lod" "$prefix" 60 "${study[@]}" "${mode[@]}" --coverage
+    blender -b --factory-startup --disable-autoexec --python-exit-code 1 -P tools/cloth/arm_coverage.py -- "$prefix"
+  done
+done
+```
+
+This samples all 21 reversal ticks (218–238) plus seven other poses. Cast
+from real skinned vertices with more than 70% weight on one upper/lower arm
+along the posed normal against the two-sided, transferred sleeve for 200 mm.
+A miss may be an intentional opening or an exposed surface. A hit does not
+test backface culling or guarantee camera occlusion. Evaluate by segment
+and within each LOD, then check the actual rendered sequence. The two skin
+LODs have different samples. Coverage traces include expensive readback,
+so do not benchmark whole tick time with --coverage.

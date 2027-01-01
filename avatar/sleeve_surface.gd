@@ -22,6 +22,9 @@ var strain_rates := false
 const SoftProbe = preload("res://avatar/sleeve_soft_probe.gd")
 var probe: SoftProbe
 var coupled := false
+var sweep_arm := false
+var previous_carrier := Vector3.ZERO
+var relative_surface := PackedVector3Array()
 var audit: Callable
 var plane_offset := PackedFloat32Array()
 var motion := PackedVector3Array()
@@ -104,6 +107,8 @@ func _init(data: Dictionary, first_bind: int, opening_study := false) -> void:
 		if "--stock-soft" in OS.get_cmdline_user_args() or "--native-sleeve" in OS.get_cmdline_user_args():
 			probe=SoftProbe.new()
 		coupled=not probe and "--coupled-sleeve" in OS.get_cmdline_user_args()
+		sweep_arm=coupled and "--swept-arm" in OS.get_cmdline_user_args()
+		if sweep_arm: relative_surface.resize(rest.size())
 		plane_offset.resize(rest.size())
 		motion.resize(rest.size())
 		start_pose.resize(rest.size())
@@ -262,6 +267,18 @@ func tick(frames: Array[Transform3D], belt: Transform3D, cuff: Array[Transform3D
 	billow=lerpf(billow,smoothstep(.6,5.5,wind),1.-exp(-rate*9.))
 	# Both airflow settings use the same subdivision for the same pose and descent.
 	var substep_rate := 90. if draft>1.5 or move.basis.z.dot(Vector3.BACK)<.97 else 60.
+	# During hard braking, inertia can move a free face through a
+	# sizeable fraction of the forearm radius in one tick. Estimate
+	# this risk at 60 Hz so switching display rates does not switch
+	# the impact model. Vertical draft stays in the ordinary solver.
+	var impact := 0.
+	if sweep_arm:
+		var speed := -move.origin/rate if not reset else Vector3.ZERO
+		if not reset:
+			var acceleration := (speed-move.basis*previous_carrier).slide(down)/rate
+			impact=smoothstep(.010,.024,acceleration.length()/3600.)
+			if impact>0.: substep_rate=maxf(substep_rate,120.)
+		previous_carrier=speed
 	var passes := clampi(ceili(rate*substep_rate-.001),1,5)
 	var h := clampf(rate/passes,.001,.017)
 	var h2 := h*h
@@ -299,6 +316,12 @@ func tick(frames: Array[Transform3D], belt: Transform3D, cuff: Array[Transform3D
 				var center := driver*rest_contact_center[i]
 				arm_normal[i]=driver.basis*rest_contact_normal[i]
 				arm_plane[i]=center+arm_normal[i]*(.071 if upper_contact[i] else .057)
+				if sweep_arm:
+					# Relative location of the previous arm surface after the
+					# same frame change as this panel. No carry of free cloth.
+					var old:=move*last_support[i]+travel
+					relative_surface[i]=(arm_plane[i]-old)/passes if not reset else Vector3.ZERO
+					last_support[i]=arm_plane[i]
 			if arm_weight[i]>0. or pin_sites[i]>=0:
 				arm_target[i]=Vector3.ZERO
 				for k in source_joints[i].size():
@@ -371,6 +394,16 @@ func tick(frames: Array[Transform3D], belt: Transform3D, cuff: Array[Transform3D
 						var relative := delta+carrier
 						if not airflow and draft>0.: relative-=down*maxf(0.,carrier.dot(down))
 						delta+=Rates.pressure(relative,normal)
+					if impact>0. and arm_weight[i]>.01:
+						var plane:=arm_plane[i]-relative_surface[i]*(passes-substep)
+						var n:=arm_normal[i]
+						var before:float=(pos[i]-plane).dot(n)
+						var slip:=delta-relative_surface[i]
+						var approach:float=-slip.dot(n)
+						if approach>maxf(before,0.):
+							var reaction:float=(approach-maxf(before,0.))*arm_weight[i]*impact
+							var lateral:=slip.slide(n)
+							delta+=n*reaction-lateral.limit_length(.38*reaction)
 					previous[i]=pos[i]-carrier
 					pos[i]+=delta+force
 					continue
