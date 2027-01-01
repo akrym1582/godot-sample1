@@ -46,6 +46,11 @@ with zipfile.ZipFile(apk) as z, open(apk, "rb") as f:
         import json
         catalog = json.loads(z.read("assets/motion_lab/catalog.json"))
         require(len(catalog["clips"]) == 72, "motion catalog")
+        require(z.read("assets/GodotNotices.txt") == pathlib.Path("GodotNotices.txt").read_bytes(),
+                "notice content mismatch")
+        require(bool(z.read("assets/notices.gdc")), "missing notice UI")
+        require(not any(re.search(r"wardrobe|catalog[.]tres|[.](bvh|fbx)$", name, re.I)
+                        for name in z.namelist()), "unexpected donor or comparison assets")
         config = json.loads(z.read("assets/motion_lab/models.json"))
         require(config["default"] == "traveler-pocket-d" and len(config["models"]) == 1 and
                 config["models"][0]["native_bag"], "single D model")
@@ -62,7 +67,9 @@ with zipfile.ZipFile(apk) as z, open(apk, "rb") as f:
         for name in ("Traveler", "TravelFar"):
             require(f"assets/avatar/{name}.glb.import" in z.namelist(), "legacy bind reference")
             require(f"assets/avatar/humanoid/{name}.scn" not in z.namelist(), "obsolete display copy")
-        require(not any(x.startswith("assets/art/") or "traveler-continuous-study" in x for x in z.namelist()), "comparison assets present")
+        require(not any(x.startswith("assets/art/") or "traveler-continuous-study" in x
+                        or x == "assets/motion_lab/research-models.json" for x in z.namelist()),
+                "comparison assets present")
         command_line = z.read("assets/_cl_") if "assets/_cl_" in z.namelist() else b""
         require(b"--native-panel" not in command_line and b"--bag-trial" not in command_line, "solver needs flags")
         if sys.argv[-1] == "trial":

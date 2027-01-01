@@ -2,20 +2,27 @@ extends RefCounted
 
 const Profiles := preload("res://avatar/cloth/profile.gd")
 const MANIFEST := "res://motion_lab/models.json"
+const RESEARCH_MANIFEST := "res://motion_lab/research-models.json"
+const SETUP := "Tailored D assets are missing. Run: bash scripts/prepare-d.sh"
 const PARTS := ["Silk","Locks","Skin","Blink"]
 
 static var registry := {}
 
+static func research_enabled() -> bool:
+	return (OS.is_debug_build() and FileAccess.file_exists(RESEARCH_MANIFEST)
+		and "--cloth-research" in OS.get_cmdline_user_args())
+
 static func read() -> Dictionary:
 	if not registry.is_empty():
 		return registry
-	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(MANIFEST))
+	var path := RESEARCH_MANIFEST if research_enabled() else MANIFEST
+	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
 	var problem := error_for(data)
 	if not problem.is_empty():
 		push_error("Motion Lab model registry: "+problem)
 		return {}
-	# Only a staged D build opts in. Preserve every existing registration.
-	if OS.is_debug_build() and "--bag-trial" in OS.get_cmdline_user_args() and data.default!="traveler-pocket-d":
+	# The old opt-in trial is available only in the research launcher.
+	if research_enabled() and "--bag-trial" in OS.get_cmdline_user_args():
 		var trial: Dictionary = {}
 		for entry: Dictionary in data.models:
 			if entry.id=="traveler-woven-shaped":
@@ -31,6 +38,10 @@ static func read() -> Dictionary:
 		if not error_for(data).is_empty():
 			push_error("Invalid D registration")
 			return {}
+	if not research_enabled() and (data.default!="traveler-pocket-d" or data.models.size()!=1
+			or not data.models[0].get("native_bag",false)):
+		push_error("Standard IslandLife requires the single Tailored D model.")
+		return {}
 	for entry: Dictionary in data.models:
 		if not entry.get("native_bag", false):
 			continue
@@ -38,7 +49,12 @@ static func read() -> Dictionary:
 			push_error("Invalid packaged sleeve registration")
 			return {}
 		if not ClassDB.class_exists("SleevePanel") or Engine.physics_ticks_per_second!=60:
-			push_error("Packaged sleeve needs the native panel and 60 Hz physics")
+			push_error(SETUP if not ClassDB.class_exists("SleevePanel") else "Tailored D requires 60 Hz physics.")
+			return {}
+		if (not FileAccess.file_exists("res://panel/bag.json")
+				or not ResourceLoader.exists(entry.near,"PackedScene")
+				or not ResourceLoader.exists(entry.far,"PackedScene")):
+			push_error(SETUP)
 			return {}
 	registry = data
 	return registry

@@ -408,23 +408,20 @@ dihedral replay has its own matrix entry.
 
 ## Owner trial and source assets
 
-The private 0.34 export contains one registration. In a clean staging copy,
-run stage-bag.py with the directory built by build-panel.sh for both Android
-ABIs and Linux. Copy art/cloth/{pocket,pocket-oriented,spread-cut}.json into
-the copy before staging, or start with the full checkout. The exporter
-assembles the verified D transfer data, strips the other sleeve entries and
-checks the signed APK. See check-bag.sh for the unsigned-to-signed workflow
-with a disposable CI key. An owner build uses its existing local signing
-key and verifies the certificate before sharing the ARM64 package.
+The normal checkout and private 0.34 export use the same one-entry
+registry and Tailored D data. From the checkout, run
+`bash scripts/prepare-d.sh` and then `godot`. For Android, run
+`bash scripts/prepare-d.sh android` and `scripts/check.sh apk` with your
+authorized local signing configuration. An existing ABI build directory
+can be supplied as the second argument to the preparation script.
+`check-bag.sh` runs this packaged layout with disposable CI signing.
 
-The Blender sources and source generators stay in the checkout. The
-tanmono-fit branch contains the separate 2D fitting checkpoint. Before
-promoting a new Blender master, regenerate both LODs and cloth data from it.
-Check hierarchy and rest signatures with model_registry.gd, mapped weights
-and LOD bindings, Blink and motion playback, seam/transfer correspondence and
-recovery. The current stock art master has 51 joints. The game canonical
-rig has 91. The next authoring pass must replace the master together with
-its conversion and export path. Native solver code is built independently.
+The separate `motion_lab/research-models.json` is available with
+`--cloth-research` and stays outside the standard package. The
+`codex/tanmono-fit` branch holds the flat pattern comparison; the normal
+app uses the checked-in [91-joint master](../../../docs/traveler-master.md).
+Changes to coat topology require a validated near/far transfer. The
+extension is compiled independently from the master.
 
 The #69 comparison confirmed 550 native sleeve steps per side in both LODs
 on API 35. D and Woven each passed three ordinary HOME cycles. Rapid HOME

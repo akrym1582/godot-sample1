@@ -10,6 +10,12 @@ case "$abi" in
     x86_64) preset='Android CI';;
     *) exit 2;;
 esac
+for file in panel/master.json panel/bag.json panel/bodies/Traveler.scn panel/bodies/TravelFar.scn "panel/$abi/libpanel.so"; do
+    if [[ ! -s "$file" ]]; then
+        echo 'Tailored D assets are missing. Run: bash scripts/prepare-d.sh android' >&2
+        exit 1
+    fi
+done
 tools="$ANDROID_HOME/build-tools/36.1.0"
 tmp=$(mktemp -d)
 run() {

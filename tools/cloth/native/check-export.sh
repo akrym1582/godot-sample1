@@ -15,6 +15,7 @@ if [[ ${PANEL_VARIANT:-classic} == bag ]]; then
     cp art/cloth/{pocket,pocket-oriented}.json "$stage/art/cloth/"
 fi
 cd "$stage"
+sed -i '/^\[preset\.2\]$/,$d' export_presets.cfg
 # Fresh local key for installation verification only. Never use a release key.
 export PANEL_PASS
 PANEL_PASS=$(openssl rand -hex 20)
@@ -36,9 +37,9 @@ linux.debug.x86_64 = "res://panel/linux/libpanel.so"
 android.debug.arm64 = "res://panel/arm64-v8a/libpanel.so"
 android.debug.x86_64 = "res://panel/x86_64/libpanel.so"
 EOF
-sed -i 's/include_filter="/include_filter="panel\/THIRD_PARTY.txt,art\/cloth\/*.json,/;s/org.islandlife.prototype"/org.islandlife.panelverify.arm"/;s/org.islandlife.ci"/org.islandlife.panelverify.x86"/;s/package\/name="IslandLife"/package\/name="Panel verification"/' export_presets.cfg
+sed -i 's/include_filter="/include_filter="panel\/THIRD_PARTY.txt,art\/cloth\/*.json,motion_lab\/research-models.json,/;s/org.islandlife.motiontrial.ci"/org.islandlife.panelverify.x86"/;s/org.islandlife.motiontrial"/org.islandlife.panelverify.arm"/;s/package\/name="IslandLife Motion Trial"/package\/name="Panel verification"/;s/,motion_lab\/research-models.json,/,/;s/,avatar\/humanoid\/Traveler.scn,avatar\/humanoid\/TravelFar.scn,/,/;s/,avatar\/cloth\/traveler-[^,]*\.json//g;s/exclude_filter="art\/\*,/exclude_filter="/' export_presets.cfg
 # Android runs the same opt-in touch replay. Production filters/presets stay intact.
-sed -i 's/exclude_filter="tests\/\*,/exclude_filter="/;s/package\/signed=true/package\/signed=false\ncommand_line\/extra_args="--fixed-fps 60 -- near user:\/\/panel 60 --continuous-sleeve-study --sleeve-cut-study --intrinsic-study --local-folds --strain-rates --coupled-sleeve --swept-arm --arm-local --native-panel --fit-supports --sync-contact --jolt-folds"/' export_presets.cfg
+sed -i 's/,tests\/\*,/,/;s/package\/signed=false/package\/signed=false\ncommand_line\/extra_args="--fixed-fps 60 -- near user:\/\/panel 60 --cloth-research --continuous-sleeve-study --sleeve-cut-study --intrinsic-study --local-folds --strain-rates --coupled-sleeve --swept-arm --arm-local --native-panel --fit-supports --sync-contact --jolt-folds"/' export_presets.cfg
 cp project.godot "$stage.project"
 if [[ ${PANEL_VARIANT:-classic} == bag ]]; then
     sed -i 's/--jolt-folds"/--jolt-folds --pocket-sleeves --surface-fit --rim-contact --face-sweep --bag-trial --both-lods"/' export_presets.cfg

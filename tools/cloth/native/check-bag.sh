@@ -7,7 +7,9 @@ git ls-files -z -- . ':!art' | tar --null -T - -cf - | tar -xf - -C "$stage"
 bash tools/cloth/native/check-master-export.sh "$master"
 python3 tools/cloth/native/stage-bag.py "$stage" "$native" "$master"
 cd "$stage"
-godot --headless --import
+# Other presets remain available in the checkout. Only the standard two
+# participate in the disposable D replay project below.
+sed -i '/^\[preset\.2\]$/,$d' export_presets.cfg
 godot --headless --fixed-fps 60 --script tests/tailored_bag_ui.gd
 export BAG_KEYSTORE="$stage.p12"
 export BAG_KEYPASS

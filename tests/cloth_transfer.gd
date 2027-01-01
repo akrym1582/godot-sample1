@@ -20,7 +20,7 @@ func run() -> void:
 		args[0]="far"
 		args[1]+="-far"
 		await replay(args)
-	if FileAccess.file_exists("res://panel/bag.json") or args.has("--native-panel"): print("PANEL_REPLAY_FAIL" if failed else "PANEL_REPLAY_PASS")
+	if not Registry.research_enabled() or args.has("--native-panel"): print("PANEL_REPLAY_FAIL" if failed else "PANEL_REPLAY_PASS")
 	quit(int(failed))
 
 func replay(args: PackedStringArray) -> void:
@@ -28,7 +28,7 @@ func replay(args: PackedStringArray) -> void:
 	var path := args[1]
 	var hz := int(args[2])
 	Engine.physics_ticks_per_second=hz
-	var packaged := FileAccess.file_exists("res://panel/bag.json")
+	var packaged := not Registry.research_enabled()
 	var trial:=packaged or args.has("--bag-trial")
 	var game=start_game(Registry.default_model() if trial else Registry.read().models[8],near)
 	await frames(hz/3)

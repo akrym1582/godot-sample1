@@ -1,11 +1,9 @@
-name: Native sleeve verification
+name: Native sleeve research
 on:
   pull_request:
     paths:
-      - 'tools/cloth/native/**'
-      - 'art/Traveler-Game-Master.blend'
-      - 'art/game-master/**'
-      - 'tools/single_humanoid/**'
+      - 'motion_lab/research-models.json'
+      - 'tools/cloth/**'
       - '.github/workflows/native-panel.yml'
 permissions:
   contents: read
@@ -13,12 +11,6 @@ jobs:
   panel:
     if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        panel: [classic, trial]
-    env:
-      PANEL_VARIANT: ${{ matrix.panel }}
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v6
@@ -38,10 +30,5 @@ jobs:
           done
       - name: Check disposable signed packages and replay on API 35
         run: |
-          if [[ "$PANEL_VARIANT" == trial ]]; then
-            bash tools/cloth/native/check-bag.sh "$RUNNER_TEMP/native"
-            bash tools/cloth/native/avd-panel.sh "$RUNNER_TEMP"/bag.????????-x86_64.apk
-          else
-            bash tools/cloth/native/check-export.sh "$RUNNER_TEMP/native"
-            bash tools/cloth/native/avd-panel.sh "$RUNNER_TEMP"/native/verify.????????-x86_64.apk
-          fi
+          bash tools/cloth/native/check-export.sh "$RUNNER_TEMP/native"
+          bash tools/cloth/native/avd-panel.sh "$RUNNER_TEMP"/native/verify.????????-x86_64.apk

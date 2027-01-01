@@ -25,6 +25,7 @@ mono_crash.*.json
 # *.pck
 
 build/
+/panel/
 *.apk
 *.keystore
 *.jks
