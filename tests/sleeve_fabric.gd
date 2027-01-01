@@ -240,7 +240,15 @@ func run() -> void:
 			check(study.intrinsic==argv.has("--intrinsic-study"),"correct sleeve material mode")
 			if study.intrinsic: check_intrinsic(study)
 			check(study.local_folds==argv.has("--local-folds"),"selected the requested physical resolution")
-			if study.local_folds:
+			if study.local_folds and (argv.has("--ring-sleeves") or argv.has("--pocket-sleeves")):
+				check(study.triangles.size()==(600 if argv.has("--pocket-sleeves") else 612)*3,"two continuous ring panels")
+				for side in 2:
+					var span: Vector2i = study.active_range[side]
+					var fixed := 0
+					for i in range(span.x,span.y):
+						if study.inverse_mass[i]==0.0: fixed+=1
+					check(span.y-span.x==165 and fixed==15-2*side,"ring supports and free nodes")
+			elif study.local_folds:
 				var valid: bool = study.triangles.size()==585*3
 				for span: Vector2i in study.active_range:
 					valid=valid and span.y-span.x==165

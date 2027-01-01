@@ -34,7 +34,19 @@ func run() -> void:
 		bindings.append(int(entry[0]))
 		bindings.append(int(entry[1]))
 	check(tube.rest.size()==216 and tube.edges.size()==1128,"single ring network")
-	check(s.triangles.size()==1755 and s.rest.size()==330,"paired panels")
+	var pocket := args.has("--pocket-sleeves")
+	if args.has("--ring-sleeves") or pocket:
+		check(s.triangles.size()==(1800 if pocket else 1836) and s.rest.size()==330,"two ring pocket sleeves")
+		for side in 2:
+			var span: Vector2i=s.active_range[side]
+			var pinned:=0
+			var cuff_count:=0
+			for i in range(span.x,span.y):
+				if s.pin_sites[i]>=0: pinned+=1
+				cuff_count+=s.cuff_sites[i]
+			check(pinned==9-side and cuff_count==(12 if pocket else 7) and s.opening_nodes[side].size()==6-side,"sewn root and open wrist")
+	else:
+		check(s.triangles.size()==1755 and s.rest.size()==330,"paired panels")
 	dump(path+".mesh",[tube.rest,tube.edges,skirt[0],skirt[10],skirt[11],skirt[12],s.rest,
 		s.material_points,s.triangles,s.inverse_mass,s.pin_sites,bindings,blouse[0],blouse[10],
 		blouse[11],blouse[12],PackedInt32Array([s.start])])
