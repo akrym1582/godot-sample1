@@ -109,3 +109,22 @@ study flags and --fit-upper-shaft. Run the same command again with
 --fit-skirt-clearance. Use --skirt-photos with a display for fixed
 rear/side captures. Read each prefix in Blender with
 tools/cloth/sleeve_skirt_contacts.py.
+
+In the far standing sample the same allowance changed 186 to 56 sleeve
+faces. A full allowance throughout fast movement reintroduced forearm
+intersections in two reversal samples. The walking-speed version
+--fit-skirt-clearance-slow keeps the same standing result and smoothly
+fades the addition between 1.5 and 3.2 m/s of ground-plane travel.
+This variant passed the 60 Hz 550-step near/far native replays and
+settled after three runs. No forearm intersections were found in
+either LOD across the 19 samples. Hand triangle counts are 413 near and
+130 far. The stop sample still has 155 sleeve/hakama outer faces
+intersecting at near LOD. The game draw confirms the large blue patch
+near the sleeve bottom is reduced, with smaller intersections remaining.
+
+The 60 Hz descent test passed in both jump modes with a settled wind
+difference of 2.63/3.33 mm. The hakama's double-jump wind change matched D,
+17.40 mm rise and 8.02 mm spread. Sleeve flare differs from D. The
+double-jump case's largest single-side wind lift dropped from 176.18 to
+34.70 mm. The single-jump case's largest went from 21.78 to 95.19 mm.
+The current study should be reviewed in motion before adoption.

@@ -90,6 +90,7 @@ var upper_fit := 0.
 var upper_fit_planes := 0.
 var upper_fit_shaft_only := false
 var skirt_contact_fit := false
+var skirt_contact_slow := false
 var rest_upper_relief := PackedFloat32Array()
 var rim_loops: Array[PackedInt32Array] = []
 var fitted_bind := PackedVector3Array()
@@ -104,7 +105,8 @@ func _init(data: Dictionary, first_bind: int, opening_study := false, native_bag
 	packaged_bag = native_bag
 	var flags := OS.get_cmdline_user_args()
 	if not packaged_bag:
-		skirt_contact_fit = flags.has("--fit-skirt-clearance")
+		skirt_contact_slow = flags.has("--fit-skirt-clearance-slow")
+		skirt_contact_fit = skirt_contact_slow or flags.has("--fit-skirt-clearance")
 		upper_fit_shaft_only = flags.has("--fit-upper-shaft")
 		if upper_fit_shaft_only or flags.has("--fit-upper-arm"):
 			upper_fit = 1.
@@ -378,6 +380,9 @@ func tick(frames: Array[Transform3D], belt: Transform3D, cuff: Array[Transform3D
 	# substep of a turn. Histories still encode inertial displacements.
 	var travel := -move.origin if strain_rates and not reset else Vector3.ZERO
 	var carrier := travel/passes
+	var skirt_gain := 1. if skirt_contact_fit else 0.
+	if skirt_contact_slow:
+		skirt_gain *= 1.-smoothstep(1.5,3.2,travel.slide(down).length()/rate)
 	var stretch_loss := 1.-exp(-19.*h)
 	var bend_loss := 1.-exp(-34.*h)
 	var hang := lerpf(.69,.26,billow)
@@ -565,12 +570,12 @@ func tick(frames: Array[Transform3D], belt: Transform3D, cuff: Array[Transform3D
 					pos[i]+=v.limit_length(15.*h)*damping+force
 			for i in range(part.x,part.y):
 				var probe := sample_inv*pos[i]
-				var top := 1.035 if skirt_contact_fit else 1.005
+				var top := lerpf(1.005,1.035,skirt_gain)
 				var width: float = skirt.call(probe,side) if probe.y>.66 and probe.y<top and absf(probe.z)<.31 else 0.
-				if skirt_contact_fit:
+				if skirt_gain>0.:
 					# Preserve the pleat allowance on the actual skirt side.
 					# Fade out over the waistband to avoid lifting the pocket.
-					width *= lerpf(1./.91,1.,smoothstep(1.006,1.035,probe.y))
+					width *= 1.+(1./.91-1.)*skirt_gain*(1.-smoothstep(1.006,1.035,probe.y))
 				skirt_width[i]=width
 			if native_enabled:
 				var limb_end:=PackedVector3Array([shoulder,elbow,wrist,hand])
