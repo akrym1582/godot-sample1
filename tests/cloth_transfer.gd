@@ -76,7 +76,7 @@ func run() -> void:
 	if s.native_enabled:
 		for panel in s.panels:
 			start_counts.append(panel.solved_steps())
-			check(panel.backend()==("panel-jph-dihedral-v1" if args.has("--jolt-folds") else "panel-material-v1"),"native solver identity")
+			check(panel.backend()==("panel-jph-rim-v1" if pocket and args.has("--rim-contact") and args.has("--jolt-folds") else "panel-jph-dihedral-v1" if args.has("--jolt-folds") else "panel-material-v1"),"native solver identity")
 			check(panel.supports(PackedVector3Array()).is_empty(),"reject invalid panel length")
 	var previous:=Time.get_ticks_usec()
 	var times:=PackedFloat32Array()
@@ -116,6 +116,18 @@ func run() -> void:
 		for links in s.steps_by_side:
 			for link in links:
 				peak=maxf(peak,s.pos[int(link.x)].distance_to(s.pos[int(link.y)])/link.z)
+	if args.has("--surface-fit"):
+		check(pocket and s.rebound_pairs==5 and s.transfer_steps>=hz*7,"fitted both sleeve surfaces every step")
+		for panel in s.panels:
+			check(panel.transfer(s.pos,PackedVector3Array()).is_empty(),"reject invalid transfer input")
+			var shift := Vector3(.3,-.9,.11)
+			var rot := Basis(Vector3(3,4,1).normalized(),1.7)
+			var rigid := PackedVector3Array()
+			for point in s.fitted_bind: rigid.append(rot*point+shift)
+			var cols: PackedVector3Array = panel.transfer(rigid,s.fitted_bind)
+			var error := 0.
+			for j in cols.size(): error=maxf(error,cols[j].distance_to(rot[j%3]))
+			check(cols.size()==495 and error<.001,"fitted rotation reproduces rigid motion")
 	dump(path+".time",[times])
 	var stopped:bool=game.player.is_on_floor() and game.player.velocity.length()<.05
 	print("PANEL_MOTION peak ",fast.length()," reversed ",reversed," launches ",launches," air ",air_jump," landed_stopped ",stopped)

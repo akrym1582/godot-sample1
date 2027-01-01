@@ -84,6 +84,10 @@ var basis_pair := PackedVector2Array()
 var area_by_node := PackedFloat32Array()
 var target := PackedVector3Array()
 var active_range: Array[Vector2i] = []
+var rim_loops: Array[PackedInt32Array] = []
+var fitted_bind := PackedVector3Array()
+var rebound_pairs := 0
+var transfer_steps := 0
 var binding: Dictionary
 var start: int
 var last_step := 0.0
@@ -126,6 +130,15 @@ func _init(data: Dictionary, first_bind: int, opening_study := false) -> void:
 		sync_contact=native_enabled and "--sync-contact" in OS.get_cmdline_user_args()
 		fit_supports=native_enabled and "--fit-supports" in OS.get_cmdline_user_args()
 		jolt_folds=native_enabled and "--jolt-folds" in OS.get_cmdline_user_args()
+		if native_enabled and "--pocket-sleeves" in OS.get_cmdline_user_args() and "--surface-fit" in OS.get_cmdline_user_args():
+			for i in rest.size(): fitted_bind.append(rest[i]+cut_offset[i])
+			var edits = JSON.parse_string(FileAccess.get_file_as_string("res://art/cloth/pocket-oriented.json"))
+			# The front and lining share weights. Keep the original pair IDs.
+			for edit in edits:
+				var row: Array = binding.far[int(edit[0])]
+				assert(row[0]==edit[1] and row[1]==edit[2])
+				binding.far[int(edit[0])]=row.slice(0,2)+binding.near[int(edit[3])].slice(2)
+				rebound_pairs+=1
 		if sync_contact: prior_axes.resize(rest.size())
 		if sweep_arm: relative_surface.resize(rest.size())
 		plane_offset.resize(rest.size())
@@ -166,6 +179,12 @@ func add_panel(panel: Dictionary) -> void:
 		var measure: Array = metric.reach[idx]
 		anchors.append(offset+int(measure[0]))
 		reach.append(float(measure[1])*1.03+.005)
+	var cuff_loop := PackedInt32Array()
+	if OS.get_cmdline_user_args().has("--pocket-sleeves") and OS.get_cmdline_user_args().has("--rim-contact"):
+		for entry in panel.rings[-1]:
+			var node := offset+int(entry)
+			if cuff_sites[node] and not cuff_loop.has(node): cuff_loop.append(node)
+	rim_loops.append(cuff_loop)
 	active_range.append(Vector2i(offset,rest.size()))
 	if intrinsic:
 		material_rim.resize(rest.size())
@@ -289,7 +308,7 @@ func tick(frames: Array[Transform3D], belt: Transform3D, cuff: Array[Transform3D
 				return
 			for k in active_range.size():
 				var kernel=ClassDB.instantiate("SleevePanel")
-				var ok:bool=kernel.configure({"part":active_range[k],"span":face_ranges[k],"side":k,
+				var ok:bool=kernel.configure({"rim":rim_loops[k],"part":active_range[k],"span":face_ranges[k],"side":k,
 					"reconcile":OS.get_cmdline_user_args().has("--reconcile-history"),
 					"spread":material_points,"worn":rest,"softness":1.5 if jolt_folds else 0.,
 					"mass":inverse_mass,"reach":reach,"weight":arm_weight,"folded":folded_by_side[k],
@@ -607,8 +626,17 @@ func tick(frames: Array[Transform3D], belt: Transform3D, cuff: Array[Transform3D
 	if probe: probe.transfer(world,pos,target,reset,velocity,rate)
 	last_step=h
 	normals(pos,smooth_normals)
+	var columns := PackedVector3Array()
+	if not fitted_bind.is_empty():
+		for kernel in panels: columns.append_array(kernel.transfer(pos,fitted_bind))
+		assert(columns.size()==3*rest.size())
+		transfer_steps+=1
 	for i in rest.size():
-		var patch := smooth_basis(pos,smooth_normals,i)*rest_smooth[i]
+		var patch: Basis
+		if not columns.is_empty() and columns[3*i].length_squared()>.5:
+			patch=Basis(columns[3*i],columns[3*i+1],columns[3*i+2])
+		else:
+			patch=smooth_basis(pos,smooth_normals,i)*rest_smooth[i]
 		var turn := patch if patch.determinant()>.5 else belt.basis
 		frames[start+i]=Transform3D(turn,pos[i]-turn*(rest[i]+cut_offset[i] if cut_study else rest[i]))
 	step_usec=Time.get_ticks_usec()-began

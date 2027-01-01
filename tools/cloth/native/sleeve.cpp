@@ -1,5 +1,7 @@
 // Isolated verification extension. No access to Godot's internal Jolt world or types.
 #include <Jolt/Jolt.h>
+#include <Jolt/Math/Matrix.h>
+#include <Jolt/Math/EigenValueSymmetric.h>
 #include <Jolt/Geometry/ClosestPoint.h>
 #include <algorithm>
 #include <vector>
