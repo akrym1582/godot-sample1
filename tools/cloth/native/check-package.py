@@ -1,0 +1,62 @@
+"""Audit an Android validation export. Run ONLY on a trusted local build."""
+import hashlib
+import pathlib
+import re
+import struct
+import subprocess
+import sys
+import zipfile
+
+apk, abi, source = sys.argv[1:]
+machine = {"arm64-v8a": 183, "x86_64": 62}[abi]
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def audit(elf, path):
+    require(elf[:6] == b"\x7fELF\x02\x01" and struct.unpack_from("<H", elf, 18)[0] == machine, path)
+    start = struct.unpack_from("<Q", elf, 32)[0]
+    size, count = struct.unpack_from("<HH", elf, 54)
+    loads = []
+    for i in range(count):
+        kind, flags, offset, address, _, _, _, align = struct.unpack_from("<II6Q", elf, start + i * size)
+        if kind == 1:
+            require(align >= 16384 and (address - offset) % 16384 == 0 and flags & 3 != 3, path)
+            loads.append(align)
+    require(loads, path)
+    print(path, loads, hashlib.sha256(elf).hexdigest())
+
+
+with zipfile.ZipFile(apk) as z, open(apk, "rb") as f:
+    libs = [p for p in z.namelist() if p.startswith("lib/") and p.endswith(".so")]
+    require({p.split("/")[1] for p in libs} == {abi}, libs)
+    plugin = f"lib/{abi}/libpanel.so"
+    require(libs.count(plugin) == 1 and len(libs) == len(set(libs)), libs)
+    require("assets/panel/THIRD_PARTY.txt" in z.namelist(), "notices missing")
+    require(b"sleeve_init" in z.read("assets/panel/sleeve.gdextension"), "descriptor missing")
+    require(b"panel/sleeve.gdextension" in z.read("assets/.godot/extension_list.cfg"), "not registered")
+    for name in ("intrinsic", "spread-cut", "local-folds"):
+        resource = f"art/cloth/{name}.json"
+        require(z.read(f"assets/{resource}") == pathlib.Path(resource).read_bytes(), resource)
+    require(not any(entry.endswith(".blend") for entry in z.namelist()), "unexpected Blender source")
+    require(b"PanelReplay" in z.read("assets/project.binary") and
+            b"PanelReplay" in z.read("assets/.godot/global_script_class_cache.cfg"), "replay boot missing")
+    require(b"--native-panel" in z.read("assets/_cl_") and
+            b"--jolt-folds" in z.read("assets/_cl_"), "missing replay arguments")
+    for path in libs:
+        item = z.getinfo(path)
+        if item.compress_type == zipfile.ZIP_STORED:
+            f.seek(item.header_offset + 26)
+            require((item.header_offset + 30 + sum(struct.unpack("<HH", f.read(4)))) % 16384 == 0, path)
+        else:
+            print("compressed, requires extraction", path)
+        audit(z.read(path), path)
+    require(z.read(plugin) == pathlib.Path(source).read_bytes(), "wrong extension payload")
+    deps = subprocess.check_output(["readelf", "-d", source], text=True)
+    require(set(re.findall(r"NEEDED.*?\[(.*?)\]", deps)) <=
+            {"liblog.so", "libandroid.so", "libdl.so", "libm.so", "libc.so"}, deps)
+    symbols = subprocess.check_output(["nm", "-D", "--defined-only", source], text=True)
+    require([line.split()[-1] for line in symbols.splitlines()] == ["sleeve_init"], symbols)

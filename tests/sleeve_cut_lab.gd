@@ -5,6 +5,11 @@ func enabled(coat) -> bool:
 	if coat.continuous.strain_rates!=OS.get_cmdline_user_args().has("--strain-rates"): return false
 	var args:=OS.get_cmdline_user_args()
 	var s=coat.continuous
+	if s.native_enabled!=args.has("--native-panel"): return false
+	if s.native_enabled:
+		if s.panels.size()!=2: return false
+		for panel in s.panels:
+			if panel.solved_steps()<=0 or panel.backend()!=("panel-jph-dihedral-v1" if args.has("--jolt-folds") else "panel-material-v1"): return false
 	if s.coupled!=args.has("--coupled-sleeve"): return false
 	if s.sweep_arm!=args.has("--swept-arm"): return false
 	if (s.probe!=null)!=(args.has("--native-sleeve") or args.has("--stock-soft")): return false

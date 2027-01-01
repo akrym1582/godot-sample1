@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# Only for an ephemeral CI runner with its own empty Android home.
+set -euo pipefail
+: "${RUNNER_TEMP:?}"
+: "${ANDROID_HOME:?}"
+[[ ${GITHUB_ACTIONS:-} == true && -f ${1:?x86_64 verification APK} ]]
+export PATH="$ANDROID_HOME/platform-tools:$PATH"
+sudo chown "$USER" /dev/kvm
+image='system-images;android-35;default;x86_64'
+bin="$ANDROID_HOME/cmdline-tools/latest/bin"
+"$bin/sdkmanager" emulator "$image"
+export ANDROID_AVD_HOME="$RUNNER_TEMP/panel-avd"
+mkdir -p "$ANDROID_AVD_HOME"
+echo no | "$bin/avdmanager" create avd -n panel -p "$ANDROID_AVD_HOME/panel.avd" -k "$image" --device pixel_6
+config="$ANDROID_AVD_HOME/panel.avd/config.ini"
+sed -i -E '/^hw\.lcd\.(width|height|density)[[:space:]]*=/d' "$config"
+printf '\nhw.lcd.width=540\nhw.lcd.height=960\nhw.lcd.density=180\n' >> "$config"
+"$ANDROID_HOME/emulator/emulator" -avd panel -no-window -no-audio -no-snapshot -no-boot-anim -gpu swangle -accel on -memory 3072 -cores 2 > "$RUNNER_TEMP/panel-boot.log" 2>&1 &
+pid=$!
+trap 'kill "$pid" || true' EXIT
+for i in {1..100}; do
+    kill -0 "$pid"
+    if [[ $(adb shell getprop sys.boot_completed | tr -d '\r') == 1 ]]; then break; fi
+    sleep 2
+done
+test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1
+# Match the normal portrait boot. Do not launch into a configuration
+# change during startup or relaunch if the process dies.
+adb shell settings put system accelerometer_rotation 0
+adb shell settings put system user_rotation 0
+adb shell settings put secure immersive_mode_confirmations confirmed
+adb shell input keyevent 82
+adb shell wm dismiss-keyguard
+adb install "$1"
+adb shell am wait-for-broadcast-idle
+for i in {1..30}; do
+    if adb shell dumpsys window | grep -i 'mCurrentFocus=.*launcher3'; then break;fi
+    sleep 1
+done
+adb shell dumpsys window | grep -i 'mCurrentFocus=.*launcher3'
+adb shell wm size
+adb shell wm density
+adb logcat -c
+# Capture from launch, including the one-shot backend marker, even if
+# SwiftShader or another component turns over the ring buffer.
+log="$RUNNER_TEMP/panel.log"
+adb logcat >"$log" &
+reader=$!
+trap 'kill "$reader" "$pid" || true' EXIT
+adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n org.islandlife.panelverify.x86/com.godot.game.GodotAppLauncher
+for i in {1..120};do
+    sleep 2
+    kill -0 "$reader"
+    if grep -q 'PANEL_REPLAY_' "$log";then break;fi
+    if grep -qE 'Motion Lab frame|Fatal signal|FATAL EXCEPTION|SCRIPT ERROR|Force quitting Godot instance' "$log";then break;fi
+done
+grep -Ei 'godot|crash|PANEL_REPLAY_|NATIVE panel-|FATAL EXCEPTION' "$log" | grep -vE 'IslandLife frame|Motion Lab frame' | tail -100
+grep -E 'PANEL_MOTION|PANEL_BOOT|PANEL_REPLAY_|NATIVE panel-' "$log"
+grep -q 'PANEL_MOTION peak .* reversed true launches 2 air true landed_stopped true' "$log"
+for side in 0 1;do grep -q "NATIVE panel-jph-dihedral-v1 side $side steps" "$log"; done
+grep -q 'PANEL_BOOT Android' "$log"
+grep -q 'PANEL_REPLAY_PASS' "$log"
+if grep -Eq 'SCRIPT ERROR|PANEL_REPLAY_FAIL|Fatal signal|FATAL EXCEPTION|E godot *: ERROR:' "$log";then exit 1;fi

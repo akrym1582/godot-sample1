@@ -1,5 +1,8 @@
-// Isolated Linux experiment. No access to Godot's internal Jolt world or types.
+// Isolated verification extension. No access to Godot's internal Jolt world or types.
 #include <Jolt/Jolt.h>
+#include <Jolt/Geometry/ClosestPoint.h>
+#include <algorithm>
+#include <vector>
 #include <Jolt/RegisterTypes.h>
 #include <Jolt/Core/Factory.h>
 #include <Jolt/Physics/PhysicsSystem.h>
@@ -158,12 +161,15 @@ public:
     }
 };
 
+#include "panel.hpp"
+
 void init(ModuleInitializationLevel level) {
     if (level!=MODULE_INITIALIZATION_LEVEL_SCENE) return;
     JPH::RegisterDefaultAllocator();
     JPH::Factory::sInstance=new JPH::Factory();
     JPH::RegisterTypes();
     GDREGISTER_CLASS(SleeveJolt);
+    GDREGISTER_CLASS(SleevePanel);
 }
 void stop(ModuleInitializationLevel level) {
     if (level!=MODULE_INITIALIZATION_LEVEL_SCENE) return;
