@@ -23,7 +23,7 @@ class SleevePanel : public RefCounted {
     V blade[11], normals[N], planes[N], contact[N];
     float radii[11]{};
     PackedVector2Array arm_taper;
-    Floats crown_contact;
+    Floats crown_contact, crown_flex;
     float free_fold=1.f;
 
     float arm_radius(int segment,float t) const {
@@ -393,6 +393,11 @@ class SleevePanel : public RefCounted {
             float angle=JPH::Sign(ny.Cross(nx).Dot(axis))*JPH::ACosApproximate(nx.Dot(ny)/std::sqrt(xx*yy));
             float error=std::remainder(angle-h.mInitialAngle,6.283185307f);
             if(free_fold<1.f && std::all_of(id,id+4,[&](int j) { return free_point(j); })) error*=free_fold;
+            if(!crown_flex.is_empty()) {
+                float room=0.f;
+                for(int j:id) room+=crown_flex[j]*.25f;
+                error*=1.f-room*.75f;
+            }
             float len=std::sqrt(ll);
             JPH::Vec3 g[4];
             g[2]=nx*(len/xx);g[3]=ny*(len/yy);
@@ -484,6 +489,9 @@ public:
         crown_contact = data.get("crown_contact", Floats());
         if(!crown_contact.is_empty() && crown_contact.size()!=N) return false;
         for(float v:crown_contact) if(!(v>=0.f && v<=1.f)) return false;
+        crown_flex = data.get("crown_flex", Floats());
+        if(!crown_flex.is_empty() && crown_flex.size()!=N) return false;
+        for(float v:crown_flex) if(!(v>=0.f && v<=1.f)) return false;
         free_fold = data.get("free_fold", 1.f);
         if((!arm_taper.is_empty() && arm_taper.size()!=2) || !(free_fold>0.f && free_fold<=1.f)) return false;
         for(int i=0;i<arm_taper.size();i++) {
@@ -579,6 +587,8 @@ public:
             if(!(k%2)) {
                 for(auto e:bends) {
                     float gain=free_fold<1.f && free_point(e.a) && free_point(e.b)?free_fold:1.f;
+                    if(!crown_flex.is_empty() && x[e.a].distance_squared_to(x[e.b])<e.rest*e.rest)
+                        gain*=1.f-.95f*std::max(crown_flex[e.a],crown_flex[e.b]);
                     project(x,old,e,.24f*gain);
                 }
                 for(auto e:gaps) if(x[e.a].distance_squared_to(x[e.b])<e.rest*e.rest) project(x,old,e,.64f);

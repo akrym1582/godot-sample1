@@ -60,3 +60,85 @@ the ARM skin patch and combined version showed substantially more hand
 contact. None of these alternatives is a replacement for the standard
 configuration. Android, performance under matched load, and penetration
 depth against the scabbard have not been measured in this study.
+
+## Local upper-arm tests
+
+The upper sleeve has a separate contact guide from the cuff and pouch.
+In Tailored D the upper contact plane imposes a minimum of about 71 mm
+from the local arm axis, and the last arm contact pass uses a 74 mm
+radius. The bare standing upper arm's sampled p95 radius was about
+32–33 mm. That contact guide explains much of the first-step flare.
+It does not explain all of the settled width.
+
+These optional flags localize tests to the upper sleeve. They can be
+enabled independently, with Tailored D still the default.
+
+- `--fitted-upper-sleeve` blends the stock guide toward a tapered
+  52–43 mm upper-arm capsule in the outer upper band. It applies the
+  same blend in the native point, edge and moving-face contacts.
+- `--upper-sleeve-predrape` also tests a revised worn 3D fold in that
+  band. It uses the new worn pose for the local bend guide. The 2D cut,
+  material edge lengths, stitch paths and area targets are retained.
+- `--upper-sleeve-flex` tests less resistance to closing the shoulder
+  and elbow fold without removing material length, shear, area or
+  reach constraints. Only mobile points outside the cuff are in scope.
+
+With the same pose and near render mesh, the cross-section widths were
+measured on the rendered vertices within 16 mm of each listed height.
+Widths span both sleeves, in millimeters.
+
+| Upper sleeve test | First solve at 1.29 m | Settled at 1.29 m | Settled at 1.20 m | Settled at 1.02 m |
+| --- | ---: | ---: | ---: | ---: |
+| Skinning alone | 454 | 454 | 529 | 747 |
+| Tailored D | 502 | 524 | 644 | 812 |
+| Local contact | 458 | 513 | 638 | 812 |
+| Predrape only | 502 | 522 | 642 | 812 |
+| Contact and predrape | 457 | 512 | 634 | 813 |
+| Contact and flex | 463 | 490 | 607 | 794 |
+
+After two seconds, local contact alone improved the upper width by
+11 mm and essentially preserved the lowest sampled width. Combining
+it with fold flexibility widened the differences, but also narrowed
+the lower pouch by 18 mm. Moving the worn shape alone changed the
+settled upper widths by only 2–3 mm, so pre-draping with the same cut
+and constraint network cannot account for the flare at equilibrium.
+
+Run the fixed 60 Hz island comparison and the independent natural
+descent check after `bash scripts/prepare-d.sh`:
+
+```sh
+godot --headless --fixed-fps 60 --script tests/cloth_transfer.gd -- \
+  near build/sleeve-crown 60 --both-lods --face-audit --fitted-upper-sleeve
+godot --headless --fixed-fps 60 --script tests/descent_cloth.gd -- \
+  --fitted-upper-sleeve
+```
+
+The two checks measure different forms of recovery. With local contact
+alone, the descent test passed. The sleeve hem residual was 3.8 mm for
+the single jump and 6.5 mm for the double jump, versus 10.4 and 5.0 mm
+for D. The hakama's measured downward-airflow response was identical.
+In the restart-and-stop stress sequence, however, the local-contact
+sleeve mesh had 60–78 mm RMS and one side hung about 29 mm higher than
+its own first stationary reference. Treat those figures as a shape
+difference after repeated motion, separate from the descent-hem test.
+
+In 19 near rendered reversal/jump samples, actual intersecting forearm
+triangle counts were 8 for D and 0 for each combined or contact-only
+variant. Hand counts were 171 for D, 234 for contact alone, 315 for
+contact plus predrape and 222 for contact plus flex. These sums count
+triangle occurrences across sampled frames. An open cuff can normally
+touch the hand, and these samples give neither penetration depth nor
+continuous contact coverage. In nine matched near frames, intersections
+with rendered hakama triangles totaled 1,991 for D, 2,024 for contact
+plus predrape and 1,763 for contact plus flex. Neither forearm nor
+hakama intersections were sampled on an Android handset.
+
+Contact plus predrape failed the near double-jump descent/recovery
+gate (14.7 mm residual and 95.9 mm peak additional sleeve rise).
+Contact plus flex ran the native backend on both LODs through a full
+11 m/s reversal and two jump impulses, but raised the far single-jump
+sleeve by as much as 85.7 mm compared with 13.3 mm for D. Its maximum
+material edge ratio rose from 1.510 to 1.557. The comparison keeps the
+stock runtime and all three flags for research. The best stable local
+change is small enough in the settled view that it is not a replacement
+for improved distribution of length and folds across the upper panel.

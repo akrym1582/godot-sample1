@@ -35,6 +35,8 @@ var loose_fold := false
 var rest_arm_radius := PackedFloat32Array()
 var upper_fit := false
 var upper_drape := false
+var upper_flex := false
+var crown_flex := PackedFloat32Array()
 var crown_contact := PackedFloat32Array()
 var worn := PackedVector3Array()
 var sync_contact := false
@@ -113,6 +115,7 @@ func _init(data: Dictionary, first_bind: int, opening_study := false, native_bag
 	loose_fold = packaged_bag and args.has("--relaxed-sleeve-fold")
 	upper_fit = packaged_bag and args.has("--fitted-upper-sleeve")
 	upper_drape = packaged_bag and args.has("--upper-sleeve-predrape")
+	upper_flex = packaged_bag and args.has("--upper-sleeve-flex")
 	start = first_bind
 	opening_boundary = opening_study
 	binding = {"near": data.near, "far": data.far}
@@ -341,6 +344,7 @@ func tick(frames: Array[Transform3D], belt: Transform3D, cuff: Array[Transform3D
 					"arm_taper":PackedVector2Array(ARM_TAPER) if arm_fit else PackedVector2Array(),
 					"free_fold":.35 if loose_fold else 1.,
 					"crown_contact":crown_contact if upper_fit else PackedFloat32Array(),
+					"crown_flex":crown_flex if upper_flex else PackedFloat32Array(),
 					"reconcile":not packaged_bag and OS.get_cmdline_user_args().has("--reconcile-history"),
 					"spread":material_points,"worn":worn if upper_drape else rest,"softness":1.5 if jolt_folds else 0.,
 					"mass":inverse_mass,"reach":reach,"weight":arm_weight,"folded":folded,
@@ -776,6 +780,7 @@ func set_rest_contacts(shoulders: Array[Vector3]) -> void:
 	upper_contact.resize(rest.size())
 	rest_arm_radius.resize(rest.size())
 	crown_contact.resize(rest.size())
+	crown_flex.resize(rest.size())
 	if upper_drape: worn=rest.duplicate()
 	for side in active_range.size():
 		var elbow: Vector3 = Cuff.ELBOW[side]
@@ -788,6 +793,10 @@ func set_rest_contacts(shoulders: Array[Vector3]) -> void:
 			var radial := rest[i]-rest_contact_center[i]
 			arm_weight[i]=1.-smoothstep(.092,.163,radial.length())
 			rest_contact_normal[i]=radial.normalized()
+			if upper_flex and pin_sites[i]<0 and cuff_sites[i]==0 and inverse_mass[i]>0.:
+				var height := rest[i].y
+				crown_flex[i]=smoothstep(1.07,1.15,height)*(1.-smoothstep(1.30,1.41,height))
+				crown_flex[i]*=1.-smoothstep(.12,.19,radial.length())
 			if arm_fit or upper_fit or upper_drape:
 				var near_end := shoulders[side] if upper_contact[i] else elbow
 				var far_end := elbow if upper_contact[i] else wrist
