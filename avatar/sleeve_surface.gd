@@ -1,6 +1,7 @@
 extends RefCounted
 ## A single simulated material surface per sleeve. The rendered shell and
 ## its turned lining load the same interpolation weights for each pair.
+const Rates = preload("res://avatar/sleeve_rates.gd")
 const Source = "res://avatar/cloth/traveler-continuous-study.json"
 const Cuff = preload("res://avatar/cuff.gd")
 const Saya = preload("res://avatar/aoi.gd")
@@ -17,6 +18,10 @@ var cuff_sites := PackedByteArray()
 var opening_boundary: bool
 var cut_study := false
 var local_folds := false
+var strain_rates := false
+var motion := PackedVector3Array()
+var start_pose := PackedVector3Array()
+var hinges_by_side: Array = []
 var intrinsic := false
 var material_points := PackedVector3Array()
 var material_area := PackedFloat32Array()
@@ -89,6 +94,10 @@ func _init(data: Dictionary, first_bind: int, opening_study := false) -> void:
 	last_support.resize(rest.size())
 	pos.resize(rest.size())
 	previous.resize(rest.size())
+	strain_rates=local_folds and "--strain-rates" in OS.get_cmdline_user_args()
+	if strain_rates:
+		motion.resize(rest.size())
+		start_pose.resize(rest.size())
 
 func material_length(a: int, b: int) -> float:
 	if not cut_study: return rest[a].distance_to(rest[b])
@@ -144,6 +153,7 @@ func add_panel(panel: Dictionary) -> void:
 	var panel_edges := PackedVector3Array()
 	var folded := PackedFloat32Array()
 	var panel_bends := PackedVector3Array()
+	var hinges: Array[Vector4i] = []
 	for i in range(0,panel.triangles.size(),3):
 		var a := offset+int(panel.triangles[i])
 		var b := offset+int(panel.triangles[i+1])
@@ -160,6 +170,7 @@ func add_panel(panel: Dictionary) -> void:
 			var edge := Vector2i(mini(k,u),maxi(k,u))
 			if sharing.has(edge):
 				var other: int = sharing[edge]
+				if local_folds: hinges.append(Vector4i(k,u,v,other))
 				var bend_length := material_length(v,other)
 				if local_folds:
 					bend_length=metric.hinges[panel_bends.size()]
@@ -180,6 +191,7 @@ func add_panel(panel: Dictionary) -> void:
 		caps[i].z=caps[i].z*1.022+.00055
 	extension_limits.append(caps)
 	bends_by_side.append(panel_bends)
+	hinges_by_side.append(hinges)
 	var gaps := PackedVector3Array()
 	for edge in panel.get("separation",[]):
 		var a := int(edge[0])+offset
@@ -237,6 +249,12 @@ func tick(frames: Array[Transform3D], belt: Transform3D, cuff: Array[Transform3D
 	var h := clampf(rate/passes,.001,.017)
 	var h2 := h*h
 	var damping := exp(-5.7*h)
+	# Solve all substeps in the translating frame, including the first
+	# substep of a turn. Histories still encode inertial displacements.
+	var travel := -move.origin if strain_rates and not reset else Vector3.ZERO
+	var carrier := travel/passes
+	var stretch_loss := 1.-exp(-19.*h)
+	var bend_loss := 1.-exp(-34.*h)
 	var hang := lerpf(.69,.26,billow)
 	for side in active_range.size():
 		var part := active_range[side]
@@ -249,6 +267,8 @@ func tick(frames: Array[Transform3D], belt: Transform3D, cuff: Array[Transform3D
 		var hand := hands[side].origin-hands[side].basis.y*.118
 		var outward := belt.basis.x*(1. if side==0 else -1.)
 		var force := (down*(9.81-wind*wind*.23)+outward*wind*.43)*h2
+		if strain_rates:
+			force=down*9.81*h2
 		var shoulder := shoulders[side]
 		var arm_bounds := capsule_bounds(shoulder,elbow,.060)
 		var forearm_bounds := capsule_bounds(elbow,wrist,.047)
@@ -285,7 +305,11 @@ func tick(frames: Array[Transform3D], belt: Transform3D, cuff: Array[Transform3D
 			else:
 				pos[i]=move*pos[i]
 				previous[i]=move*previous[i]
-			if cut_study and crown_band[i]>0. and arm_weight[i]>0.:
+			if strain_rates:
+				pos[i]+=travel
+				previous[i]+=travel
+				start_pose[i]=pos[i]
+			if cut_study and not strain_rates and crown_band[i]>0. and arm_weight[i]>0.:
 				# Advect the material over the arm only. The lower bag and
 				# the underside of the rim have no such transport.
 				if not reset and inverse_mass[i]>0.:
@@ -298,10 +322,36 @@ func tick(frames: Array[Transform3D], belt: Transform3D, cuff: Array[Transform3D
 				for node in opening_nodes[side]:
 					target[node]=cuff[side]*material_rim[node]
 			fit_opening(opening_nodes[side],(wrist-elbow).normalized())
+		if strain_rates:
+			for i in range(part.x,part.y):
+				if inverse_mass[i]==0.:
+					motion[i]=(target[i]-start_pose[i])/passes if not reset else Vector3.ZERO
+					pos[i]=start_pose[i] if not reset else target[i]
+					previous[i]=pos[i]
 		for substep in passes:
 			var step_before := last_step if substep==0 else h
 			var step_ratio := h/maxf(h*.5,step_before)
+			if strain_rates:
+				for i in range(part.x,part.y):
+					if inverse_mass[i]>0.:
+						motion[i]=((pos[i]-previous[i])*step_ratio-carrier).limit_length(15.*h)
+				Rates.relax(pos,motion,inverse_mass,side_edges,stretch_loss)
+				Rates.flex(pos,motion,inverse_mass,hinges_by_side[side],bend_loss)
 			for i in range(part.x,part.y):
+				if strain_rates:
+					if inverse_mass[i]==0.:
+						pos[i]=target[i]-motion[i]*(passes-substep-1)
+						continue
+					var delta := motion[i]
+					if not reset:
+						var normal := (move.basis*smooth_normals[i]).normalized()
+						# The descent A/B switch only removes the downward root speed.
+						var relative := delta+carrier
+						if not airflow and draft>0.: relative-=down*maxf(0.,carrier.dot(down))
+						delta+=Rates.pressure(relative,normal)
+					previous[i]=pos[i]-carrier
+					pos[i]+=delta+force
+					continue
 				if inverse_mass[i]==0.:
 					pos[i]=target[i]
 					continue

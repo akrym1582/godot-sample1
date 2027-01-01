@@ -283,6 +283,8 @@ func run() -> void:
 	if hz==60 and continuous and argv.has("--paired-trace"):
 		raw=FileAccess.open(argv[3]+".pairs",FileAccess.WRITE)
 		check(raw!=null,"can store the native sleeve trace")
+	if argv.has("--strain-rates"):
+		check(continuous and coat.continuous.strain_rates,"selected strain-rate damping on the island")
 	var continuous_peak := 0.
 	if not hud.automatic:
 		var mode: Vector2 = hud.mode_button().get_center()
