@@ -130,3 +130,77 @@ skirt network. A direct SoftBody3D conversion would need triangulation,
 rest pleat support, independent bending and the existing descent response.
 The mesh probe measures a 15 mm rest hem band in belt coordinates. Compare
 each LOD with itself because their decimated hem samples differ.
+
+## Arm coverage during hard braking
+
+With the same base flags, use both --coupled-sleeve and --swept-arm.
+This study uses the original arm contact band and previous surface locations
+in the current coordinate frame. Relative normal approach consumes the free
+gap first. Only the remaining inward step can generate tangential friction.
+No skin is culled, no additional pin is introduced and the free hem receives
+no such contact. The detector uses horizontal carrier acceleration evaluated
+as a change in displacement at a reference 60 Hz. Blend from 16 to 24 mm
+(about one third to one half of the forearm radius). Subdivide at 120 Hz
+during the risk interval. These are design thresholds, not measured textile
+properties. This is a predictive tangent plane, not continuous triangle CCD.
+Pure local arm movements without carrier acceleration can still penetrate.
+
+```bash
+for lod in near far; do
+  for variant in paired impact; do
+    mode=(--coupled-sleeve)
+    if [ "$variant" = impact ]; then mode+=(--swept-arm); fi
+    prefix="/tmp/arm-$variant-$lod"
+    godot --headless --fixed-fps 60 --script tests/cloth_transfer.gd -- "$lod" "$prefix" 60 "${study[@]}" "${mode[@]}" --coverage
+    blender -b --factory-startup --disable-autoexec --python-exit-code 1 -P tools/cloth/arm_coverage.py -- "$prefix"
+  done
+done
+```
+
+This samples all 21 reversal ticks (218–238) plus seven other poses. Cast
+from real skinned vertices with more than 70% weight on one upper/lower arm
+along the posed normal against the two-sided, transferred sleeve for 200 mm.
+A miss may be an intentional opening or an exposed surface. A hit does not
+test backface culling or guarantee camera occlusion. Evaluate by segment
+and within each LOD, then check the actual rendered sequence. The two skin
+LODs have different samples. Coverage traces include expensive readback,
+so do not benchmark whole tick time with --coverage.
+
+### Guard result and limits
+
+In the two-sided normal-ray audit at 60 Hz, ticks 218–238, misses fall
+from 9701 to 5884 of 44079 near samples and from 438 to 278 of 1785 far
+samples. At 232 near, the forearm subtotal falls from 789 to 40, upper
+arms from 571 to 226. The large arm breakthrough disappears in both
+side views at 229–233. The hand still catches folds. This is experimental.
+At 255 the 40.75 mm edge still reaches 50.54 mm (50.36 before). The
+near sample mean of per-pose p95 for edges above 5 mm only changes from
+1.379 to 1.364. Triangle counts under 4% area fall from 762 to 646 but
+the broader low-area count rises from 26347 to 26487. The 30/60/90 Hz
+peak ratios remain about 2.23/2.30/2.44. Do not promote this profile.
+
+### One-leg isolation on the unchanged tube
+
+    godot --headless --fixed-fps 60 --script tests/hakama_lift.gd -- /tmp/lift.csv
+
+For diagnostic images use a graphical Godot session without --headless,
+adding --pictures after the CSV path. This loads the default Lab model
+and holds its pelvis, gear, other leg and initial sleeve pose fixed. After
+one second of warm-up the selected thigh flexes to 55 degrees and returns
+with opposite knee rotation. This is a synthetic stress pose, not an
+authored clip. The live, frozen-plane, selected-thigh-disabled and
+rear-sector-disabled cases use independent tubes. Active counts are
+unique sites moved more than one micrometre by the selected projection
+during that tick. Sector labels use rest normal z above .45 or below
+-.45. Coordinates are in the belt frame with the rest hip origin added.
+
+From tick 0 to 72 the front/rear hem moves forward 144.39/26.17 mm
+(left) and 161.84/23.56 mm (right). Seven front hem sites are directly
+projected at hold and zero rear hem sites, although two rear hem sites
+are active on the left at neutral. At hold one left rear site above the
+hem is active. Dropping all rear projections for that thigh changes
+absolute rear hem z by less than .01 mm at 72. The frozen-plane and
+disabled controls have no appreciable lift response. Rear motion persists
+through the coupled ring. It is not direct leg skinning. The large front
+lift and visible thigh at this extreme angle merit separate review of the
+contact planes and available skirt length before increasing mesh density.

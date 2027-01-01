@@ -43,6 +43,12 @@ func run() -> void:
 		var mode: Vector2=hud.mode_button().get_center()
 		touch(mode,true,4)
 		touch(mode,false,4)
+	check(s.sweep_arm==args.has("--swept-arm"),"predicted arm contact mode")
+	var coverage
+	if args.has("--coverage"):
+		coverage=preload("res://tests/arm_coverage.gd").new(game.model,near)
+		check(not coverage.faces.is_empty() and not coverage.vertices.is_empty(),"arm coverage sample")
+		dump(path+".arm",[coverage.vertices,coverage.segments,coverage.faces])
 	var previous:=Time.get_ticks_usec()
 	var times:=PackedFloat32Array()
 	var peak:=0.
@@ -57,6 +63,8 @@ func run() -> void:
 		if args.has("--trace-309") and hz==90:
 			s.audit=trace.bind(s) if tick==309 else Callable()
 		await physics_frame
+		if coverage and hz==60 and (tick in [0,77,156,255,316,323,419] or (tick>=218 and tick<=238)):
+			dump(path+".arm"+str(tick),coverage.sample(game.model))
 		var now:=Time.get_ticks_usec()
 		times.append_array(PackedFloat32Array([tick,s.step_usec,now-previous,tube.draft]))
 		previous=now
