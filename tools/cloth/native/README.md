@@ -204,3 +204,33 @@ disabled controls have no appreciable lift response. Rear motion persists
 through the coupled ring. It is not direct leg skinning. The large front
 lift and visible thigh at this extreme angle merit separate review of the
 contact planes and available skirt length before increasing mesh density.
+
+### Repeated forearm breakthrough during sustained running
+
+The braking detector misses a second failure. In the rear view during
+constant running, left forearm normal misses rise from 14 to 196 in
+one step (166–167, near). The arm can pass through the vent or a folded
+panel while the character origin is not accelerating. Compare a second
+debug flag, --arm-local, on top of --coupled-sleeve --swept-arm. This
+tracks wrist travel relative to the translating character in common
+axes. Predict contact over half to one forearm radius per reference tick.
+Above one radius, subdivide the step as in hard braking. The normal impulse
+still requires closing speed greater than the available gap. There is no
+wrist carry or new pin. This can increase solver cost substantially.
+
+For each of 30, 60 and 90 set hz, using separate prefixes for both modes
+and LODs. Capture extra samples only for diagnosis, not timing.
+
+```bash
+hz=60
+p=/tmp/arm-run-near
+godot --headless --fixed-fps "$hz" --script tests/cloth_transfer.gd -- near "$p" "$hz" "${study[@]}" --coupled-sleeve --swept-arm --arm-local --coverage --run-coverage
+blender -b --factory-startup --disable-autoexec --python-exit-code 1 -P tools/cloth/arm_coverage.py -- --run-hz="$hz" "$p"
+```
+
+The run sample is 138–217 at 60 Hz, then 218–238 around the turn. Peak
+combined forearm misses in the initial near run fall from 365 to 67 of
+1142. This is a coverage proxy, not proof of no visible skin. A simple
+per-vertex closing-speed gate alone reduced that peak only to 244 and
+worsened the 228–238 window from 53 to 150. Keep all variants out of
+the default player. Stretched segments and runtime cost remain blockers.
