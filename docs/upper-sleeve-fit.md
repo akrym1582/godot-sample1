@@ -82,3 +82,30 @@ native adjustments tested here are independent of this flat-cut source.
 The editable source master still uses the authored 51-joint rig. The
 91-bone master conversion and round-trip to near/far and D cloth data
 remain open. No APK was built for this fitting branch.
+
+## Sleeve and hakama contact follow-up
+
+A second 60 Hz replay captured both actual weighted render meshes and
+their physical proxies through idle, walking, turning, two jumps and
+settling. The blue marks beside the sleeve in the rear view coincide
+with actual sleeve/hakama face intersections. At standing tick 149
+the original D showed 641 intersecting sleeve outer triangles, and the
+shaft fit showed 639. The contact was present before narrowing the arm.
+In this pose 67 physical sleeve faces also cross the displayed hakama.
+These are unordered counts of distinct sleeve faces, with display
+densities differing between the LODs.
+
+The new optional --fit-skirt-clearance keeps the cloth-side allowance
+already returned by the live hakama rings. D had scaled that return
+by .91. The allowance now fades over the waistband region. The garment
+solver, leg weights, face and bone data are unchanged. In the same near
+replay the standing count changed from 639 to 200, the physical sleeve
+against the displayed hakama count from 67 to 22. The stop at tick 419
+changed from 288 to 141. The 19-sample forearm audit is a separate test.
+Geometric counts alone cannot decide if the remaining lines are visible.
+
+Run tests/sleeve_skirt_contacts.gd with PREFIX near (or far), the D
+study flags and --fit-upper-shaft. Run the same command again with
+--fit-skirt-clearance. Use --skirt-photos with a display for fixed
+rear/side captures. Read each prefix in Blender with
+tools/cloth/sleeve_skirt_contacts.py.
