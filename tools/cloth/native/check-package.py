@@ -61,6 +61,7 @@ with zipfile.ZipFile(apk) as z, open(apk, "rb") as f:
             require(hashlib.sha256(z.read("assets/panel/bodies/"+name)).hexdigest() == expected, name)
         for name in ("Traveler", "TravelFar"):
             require(f"assets/avatar/{name}.glb.import" in z.namelist(), "legacy bind reference")
+            require(f"assets/avatar/humanoid/{name}.scn" not in z.namelist(), "obsolete display copy")
         require(not any(x.startswith("assets/art/") or "traveler-continuous-study" in x for x in z.namelist()), "comparison assets present")
         command_line = z.read("assets/_cl_") if "assets/_cl_" in z.namelist() else b""
         require(b"--native-panel" not in command_line and b"--bag-trial" not in command_line, "solver needs flags")

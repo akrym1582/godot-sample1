@@ -85,7 +85,11 @@ android.debug.x86_64 = "res://panel/x86_64/libpanel.so"
 config = project / "export_presets.cfg"
 original = config.read_text().split("[preset.2]", 1)[0]
 original = original.replace('include_filter="', 'include_filter="panel/bag.json,panel/master.json,panel/THIRD_PARTY.txt,')
-original = original.replace('exclude_filter="', 'exclude_filter="art/*,tools/cloth/*,panel/linux/*,')
+unused = ("art/*", "tools/cloth/*", "panel/linux/*",
+          "avatar/humanoid/Traveler.scn", "avatar/humanoid/TravelFar.scn",
+          "tools/single_humanoid/master_runtime.gd", "tools/single_humanoid/tailored_view.gd",
+          "tools/single_humanoid/portrait.gd", "tools/single_humanoid/reel.gd")
+original = original.replace('exclude_filter="', 'exclude_filter="' + ",".join(unused) + ",")
 original = original.replace('org.islandlife.prototype"', 'org.islandlife.motiontrial"')
 original = original.replace('org.islandlife.ci"', 'org.islandlife.motiontrial.ci"')
 original = original.replace('package/name="IslandLife"', 'package/name="IslandLife Motion Trial"')
