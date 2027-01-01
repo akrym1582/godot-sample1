@@ -26,6 +26,13 @@ var sweep_arm := false
 var local_arm := false
 var panels := []
 var native_enabled := false
+# Metres, shoulder-to-elbow and elbow-to-wrist. The conservative taper
+# covers the standing Traveler skin sections plus clearance. The palm
+# sweep and waist, skirt and scabbard contacts use the accepted geometry.
+const ARM_TAPER := [Vector2(.052,.043),Vector2(.042,.033)]
+var arm_fit := false
+var loose_fold := false
+var rest_arm_radius := PackedFloat32Array()
 var sync_contact := false
 var prior_limbs := [PackedVector3Array(), PackedVector3Array()]
 var prior_axes := PackedVector3Array()
@@ -97,6 +104,9 @@ var step_usec := 0
 
 func _init(data: Dictionary, first_bind: int, opening_study := false, native_bag := false) -> void:
 	packaged_bag = native_bag
+	var args := OS.get_cmdline_user_args()
+	arm_fit = packaged_bag and args.has("--fitted-sleeve-arm")
+	loose_fold = packaged_bag and args.has("--relaxed-sleeve-fold")
 	start = first_bind
 	opening_boundary = opening_study
 	binding = {"near": data.near, "far": data.far}
@@ -313,6 +323,8 @@ func tick(frames: Array[Transform3D], belt: Transform3D, cuff: Array[Transform3D
 			for k in active_range.size():
 				var kernel=ClassDB.instantiate("SleevePanel")
 				var ok:bool=kernel.configure({"sweep":sweep_faces,"rim":rim_loops[k],"part":active_range[k],"span":face_ranges[k],"side":k,
+					"arm_taper":PackedVector2Array(ARM_TAPER) if arm_fit else PackedVector2Array(),
+					"free_fold":.35 if loose_fold else 1.,
 					"reconcile":not packaged_bag and OS.get_cmdline_user_args().has("--reconcile-history"),
 					"spread":material_points,"worn":rest,"softness":1.5 if jolt_folds else 0.,
 					"mass":inverse_mass,"reach":reach,"weight":arm_weight,"folded":folded_by_side[k],
@@ -407,7 +419,9 @@ func tick(frames: Array[Transform3D], belt: Transform3D, cuff: Array[Transform3D
 				var driver := arm if upper_contact[i] else cuff[side]
 				var center := driver*rest_contact_center[i]
 				arm_normal[i]=driver.basis*rest_contact_normal[i]
-				arm_plane[i]=center+arm_normal[i]*(.071 if upper_contact[i] else .057)
+				var clearance := .071 if upper_contact[i] else .057
+				if arm_fit: clearance=rest_arm_radius[i]+.008
+				arm_plane[i]=center+arm_normal[i]*clearance
 				if sweep_arm:
 					# Relative location of the previous arm surface after the
 					# same frame change as this panel. No carry of free cloth.
@@ -740,6 +754,7 @@ func fit_opening(nodes: PackedInt32Array, axis: Vector3) -> void:
 
 func set_rest_contacts(shoulders: Array[Vector3]) -> void:
 	upper_contact.resize(rest.size())
+	rest_arm_radius.resize(rest.size())
 	for side in active_range.size():
 		var elbow: Vector3 = Cuff.ELBOW[side]
 		var wrist: Vector3 = Cuff.WRIST[side]
@@ -751,6 +766,13 @@ func set_rest_contacts(shoulders: Array[Vector3]) -> void:
 			var radial := rest[i]-rest_contact_center[i]
 			arm_weight[i]=1.-smoothstep(.092,.163,radial.length())
 			rest_contact_normal[i]=radial.normalized()
+			if arm_fit:
+				var near_end := shoulders[side] if upper_contact[i] else elbow
+				var far_end := elbow if upper_contact[i] else wrist
+				var axis: Vector3 = far_end-near_end
+				var along := clampf((rest_contact_center[i]-near_end).dot(axis)/axis.length_squared(),0.,1.)
+				var taper: Vector2 = ARM_TAPER[0 if upper_contact[i] else 1]
+				rest_arm_radius[i]=lerpf(taper.x,taper.y,along)
 
 func limit_extension(links: PackedVector3Array) -> void:
 	for sweep in 6:

@@ -22,6 +22,24 @@ class SleevePanel : public RefCounted {
     float retention=0;
     V blade[11], normals[N], planes[N], contact[N];
     float radii[11]{};
+    PackedVector2Array arm_taper;
+    float free_fold=1.f;
+
+    float arm_radius(int segment,float t) const {
+        Vector2 ends=arm_taper[segment];
+        return ends.x+(ends.y-ends.x)*t;
+    }
+    bool free_point(int i) const {
+        return mass[i] && weight[i]<.18f && std::find(rim.begin(),rim.end(),i)==rim.end();
+    }
+    V arm_outside(V p,V a,V b,int segment) const {
+        if(arm_taper.is_empty()) return outside(p,a,b,segment==0?.060f:.047f);
+        V axis=b-a;
+        float t=std::clamp((p-a).dot(axis)/std::max(1.e-9f,axis.length_squared()),0.f,1.f);
+        V d=p-a-axis*t;
+        float n=d.length(), r=arm_radius(segment,t);
+        return n>=r || n<1.e-5f?p:p+d*((r-n)/n);
+    }
     bool valid(int i) const { return i>=first && i<end; }
     bool links(const Points &src, std::vector<Link> &out, const Floats &lower={}) {
         for(int i=0;i<src.size();i++) {
@@ -150,7 +168,7 @@ class SleevePanel : public RefCounted {
             for(int j=0;j<=divisions;j++) {
                 float t=float(j)/divisions;
                 V now=a.lerp(b,t), before=limb_start[base].lerp(limb_start[part+1],t);
-                float radius=part==1?.052f-.010f*t:part==2?.042f-.014f*t:.026f-.010f*t;
+                float radius=part==1?(arm_taper.is_empty()?.052f-.010f*t:arm_radius(1,t)+.005f):part==2?.042f-.014f*t:.026f-.010f*t;
                 line[j]={before,now,before.lerp(now,.5f),radius};
             }
             for(auto f:faces) {
@@ -238,8 +256,8 @@ class SleevePanel : public RefCounted {
         for(int i=first;i<end;i++) if(mass[i]) {
             V p=x[i];
             if(weight[i]>0) p+=normals[i]*std::max(0.f,(planes[i]-p).dot(normals[i]))*weight[i]*.80f;
-            p=outside(p,limb[0],limb[1],.060f);
-            p=outside(p,limb[1],limb[2],.047f);
+            p=arm_outside(p,limb[0],limb[1],0);
+            p=arm_outside(p,limb[1],limb[2],1);
             p=outside(p,limb[2],limb[3],.044f);
             V l=inv.xform(p);
             if(l.y>.58f && l.y<1.42f) {
@@ -267,7 +285,8 @@ class SleevePanel : public RefCounted {
     }
     // Shortest vector between finite segments in Jolt's local space.
     // Degenerate chords have no contact mass along the chord.
-    void edge_hit(Link e,V *x,V *old,V start,V stop,float radius) {
+    void edge_hit(Link e,V *x,V *old,V start,V stop,float radius,int segment) {
+        if(!arm_taper.is_empty()) radius=std::max(arm_taper[segment].x,arm_taper[segment].y)+.004f;
         int a=e.a,b=e.b;
         V lo=x[a].min(x[b])-V(radius,radius,radius), hi=x[a].max(x[b])+V(radius,radius,radius);
         for(int i=0;i<3;i++) if(std::min(start[i],stop[i])>hi[i] || std::max(start[i],stop[i])<lo[i]) return;
@@ -281,6 +300,7 @@ class SleevePanel : public RefCounted {
             s=std::clamp(s,0.f,1.f);
             t=std::clamp((ab*s-ad)/aa,0.f,1.f);
         }
+        if(!arm_taper.is_empty()) radius=arm_radius(segment,s)+.004f;
         JPH::Vec3 d=w+u*t-v*s;
         float length=d.Length();
         if(length>=radius || length<.0001f) return;
@@ -300,13 +320,20 @@ class SleevePanel : public RefCounted {
             V a=axis_point(x[i],limb[0],limb[1]),b=axis_point(x[i],limb[1],limb[2]);
             bool upper_arm=x[i].distance_squared_to(a)<x[i].distance_squared_to(b);
             V radial=x[i]-(upper_arm?a:b);
-            float amount=std::clamp((upper_arm?.074f:.059f)-radial.dot(normals[i]),0.f,.021f);
+            float limit=upper_arm?.074f:.059f;
+            if(!arm_taper.is_empty()) {
+                int segment=upper_arm?0:1;
+                V axis=limb[segment+1]-limb[segment];
+                float t=std::clamp((x[i]-limb[segment]).dot(axis)/std::max(1.e-9f,axis.length_squared()),0.f,1.f);
+                limit=arm_radius(segment,t)+.008f;
+            }
+            float amount=std::clamp(limit-radial.dot(normals[i]),0.f,.021f);
             x[i]+=normals[i]*amount;old[i]+=normals[i]*amount;
             if(amount>.001f) contact[i]=normals[i];
         }
         for(auto e:edges) {
-            edge_hit(e,x,old,limb[0],limb[1],.066f);
-            edge_hit(e,x,old,limb[1],limb[2],.052f);
+            edge_hit(e,x,old,limb[0],limb[1],.066f,0);
+            edge_hit(e,x,old,limb[1],limb[2],.052f,1);
         }
         if(!side) for(int i=first;i<end;i++) if(contact[i]!=V()) {
             V guard=belt.basis.xform(saya(inv.xform(x[i])));
@@ -358,6 +385,7 @@ class SleevePanel : public RefCounted {
             if(ll<1e-9f || std::min(xx,yy)<ll*1e-6f) continue;
             float angle=JPH::Sign(ny.Cross(nx).Dot(axis))*JPH::ACosApproximate(nx.Dot(ny)/std::sqrt(xx*yy));
             float error=std::remainder(angle-h.mInitialAngle,6.283185307f);
+            if(free_fold<1.f && std::all_of(id,id+4,[&](int j) { return free_point(j); })) error*=free_fold;
             float len=std::sqrt(ll);
             JPH::Vec3 g[4];
             g[2]=nx*(len/xx);g[3]=ny*(len/yy);
@@ -445,6 +473,13 @@ public:
         if(configured) return false;
         configured=true;
         sweep=data.get("sweep",false);
+        arm_taper = data.get("arm_taper", PackedVector2Array());
+        free_fold = data.get("free_fold", 1.f);
+        if((!arm_taper.is_empty() && arm_taper.size()!=2) || !(free_fold>0.f && free_fold<=1.f)) return false;
+        for(int i=0;i<arm_taper.size();i++) {
+            V envelope(arm_taper[i].x,arm_taper[i].y,0);
+            if(!envelope.is_finite() || envelope.x<.025f || envelope.x>.075f || envelope.y<.025f || envelope.y>.075f) return false;
+        }
         Vector2i part=data["part"], span=data["span"];
         side=int(data["side"]); first=part.x; end=part.y;
         Floats im=data["mass"], lengths=data["reach"], arm=data["weight"], fold=data["folded"], areas=data["areas"], rad=data["radii"];
@@ -532,7 +567,10 @@ public:
         for(int k=0;k<8;k++) {
             for(size_t j=0;j<edges.size();j++) project(x,old,edges[k%2?edges.size()-1-j:j],1);
             if(!(k%2)) {
-                for(auto e:bends) project(x,old,e,.24f);
+                for(auto e:bends) {
+                    float gain=free_fold<1.f && free_point(e.a) && free_point(e.b)?free_fold:1.f;
+                    project(x,old,e,.24f*gain);
+                }
                 for(auto e:gaps) if(x[e.a].distance_squared_to(x[e.b])<e.rest*e.rest) project(x,old,e,.64f);
             }
             if(topology && k==3) folds(x,old);
