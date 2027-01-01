@@ -2,14 +2,12 @@
 set -euo pipefail
 export PATH="$ANDROID_HOME/platform-tools:$PATH"
 adb version
-apk="$PWD/build/CI.apk"
-pkg=org.islandlife.ci
-if [[ ${RIG_PREVIEW_REVISION:-} ]]; then
-  pkg=org.islandlife.rigpreview.ci
-  bash scripts/rig_preview.sh avd "$apk"
-else
-  godot --headless --export-debug "Android CI" "$apk"
+if [[ ! ${RIG_PREVIEW_REVISION:-} ]]; then
+  PANEL_VARIANT=trial exec bash tools/cloth/native/avd-panel.sh "${1:?Path to the disposable x86_64 D replay APK}"
 fi
+apk="$PWD/build/CI.apk"
+pkg=org.islandlife.rigpreview.ci
+bash scripts/rig_preview.sh avd "$apk"
 "$ANDROID_HOME/build-tools/36.1.0/apksigner" verify "$apk"
 test "$(unzip -Z1 "$apk" | awk -F/ '/^lib\/.*\.so$/{print $2}' | sort -u)" = x86_64
 sudo chown "$USER" /dev/kvm

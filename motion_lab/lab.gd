@@ -299,9 +299,11 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 func update_model_labels() -> void:
 	model_button.text = stage.actor.registration.label
-	model_button.disabled = models.size()<2
+	model_button.visible = models.size()>1
 	profile_caption.text = "Cloth: "+stage.actor.cloth_profile.label
-	if stage.actor.coat.free_sleeve:
+	if stage.actor.native_bag:
+		profile_caption.text = "Cloth: Woven · Bag sleeve D"
+	elif stage.actor.coat.free_sleeve:
 		if not stage.actor.cloth_profile.woven_sleeve:
 			profile_caption.text += " · Free sleeve"
 	elif stage.actor.coat.hanging_sleeve:
@@ -318,6 +320,10 @@ func update_model_labels() -> void:
 			game.text = "Game test · Free sleeve"
 		if stage.actor.cloth_profile.woven_sleeve or not stage.actor.registration.capabilities.game_test:
 			game.text = "Game test · Woven"
+		if stage.actor.coat.shaped_sleeve:
+			game.text = "Game test · Rounded"
+		if stage.actor.native_bag:
+			game.text = "Game test · Bag D"
 
 func next_model() -> void:
 	var next_index := (model_index+1)%models.size()
@@ -438,7 +444,7 @@ func probe() -> void:
 	print("Motion Lab frame ",JSON.stringify({"frame":frame,"size":[get_window().size.x,get_window().size.y],
 		"clip":current,"time":stage.clock,"playing":stage.playing,"loop":stage.looping,"angle":stage.angle,
 		"near":stage.actor.close,"bones":stage.actor.rig.get_bone_count(),"game":point(game),
-		"model":stage.actor.registration.id,"profile":stage.actor.cloth_profile.id,"model_button":point(model_button),
+		"panel":stage.actor.panel_status(),"model":stage.actor.registration.id,"profile":stage.actor.cloth_profile.id,"model_button":point(model_button),
 		"underarm_drape":stage.actor.coat.underarm_drape,
 		"hanging_sleeve":stage.actor.coat.hanging_sleeve,
 		"free_sleeve":stage.actor.coat.free_sleeve,

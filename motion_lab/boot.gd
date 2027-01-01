@@ -1,11 +1,15 @@
 extends Control
 
 const LAB := preload("res://motion_lab/lab.gd")
+const Registry := preload("res://motion_lab/model_registry.gd")
 var lab: LAB
 
 func _ready() -> void:
 	if OS.has_feature("rig_preview"):
 		enter_game.call_deferred()
+		return
+	if Registry.read().is_empty():
+		get_tree().quit(1)
 		return
 	lab = LAB.new()
 	add_child(lab)

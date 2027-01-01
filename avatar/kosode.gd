@@ -15,6 +15,14 @@ var pos := PackedVector3Array()
 var last := PackedVector3Array()
 var links := PackedVector4Array()
 var woven_sleeve := false
+var shaped_sleeve := false
+var material_study := false
+const SleeveSurface = preload("res://avatar/sleeve_surface.gd")
+var continuous: SleeveSurface
+var seam_study := false
+var strain_edges := PackedVector3Array()
+var patch_bind_inverse: Array[Basis] = []
+var span_bind_inverse: Array[Basis] = []
 var cloth_cells: Array[Vector4i]
 var rest_areas := PackedFloat32Array()
 var sewn_reach := PackedFloat32Array()
@@ -317,6 +325,7 @@ func hang(dt:float,down:Vector3,reset:bool,move:Transform3D,draft:float,frame_li
 	dt_last=h
 
 var extra_bind_start := 0
+var native_bag := false
 var stitched_lip_start := 0
 var body_bind_count := FIT
 
@@ -324,6 +333,11 @@ func init(full := false, skin_binds := FIT, profile: Profiles = null) -> void:
 	var source: Profiles = profile if profile else Profiles.standard()
 	inertial = full and source.inertial_sleeve
 	woven_sleeve = full and free_sleeve and source.woven_sleeve
+	shaped_sleeve = woven_sleeve and source.shaped_sleeve
+	if shaped_sleeve and OS.is_debug_build():
+		var args := OS.get_cmdline_user_args()
+		seam_study = args.has("--sleeve-seam-study")
+		material_study = seam_study or args.has("--sleeve-material-study")
 	var region: Dictionary = source.regions.sleeve_pockets
 	rest = region.rest
 	if inertial:
@@ -382,11 +396,62 @@ func init(full := false, skin_binds := FIT, profile: Profiles = null) -> void:
 	if woven_sleeve:
 		stitched_lip_start=size
 		size+=2
+	var allow_study := native_bag or not OS.get_cmdline_user_args().has("--bag-trial")
+	if native_bag and FileAccess.file_exists("res://panel/bag.json"):
+		var data = JSON.parse_string(FileAccess.get_file_as_string("res://panel/bag.json"))
+		if data is Dictionary and data.get("version")==1:
+			continuous=SleeveSurface.new(data,size,true,true)
+			size+=continuous.rest.size()
+	elif allow_study and shaped_sleeve and OS.is_debug_build() and OS.get_cmdline_user_args().has("--continuous-sleeve-study"):
+		var study = JSON.parse_string(FileAccess.get_file_as_string(SleeveSurface.Source))
+		if study is Dictionary and study.get("version")==1:
+			if OS.get_cmdline_user_args().has("--sleeve-cut-study"):
+				var path := "res://art/cloth/spread-cut.json"
+				var cut = JSON.parse_string(FileAccess.get_file_as_string(path)) if FileAccess.file_exists(path) else null
+				if cut is Array and cut.size()==2:
+					if OS.get_cmdline_user_args().has("--intrinsic-study"):
+						var metric = JSON.parse_string(FileAccess.get_file_as_string("res://art/cloth/intrinsic.json"))
+						if metric is Array and metric.size()==2:
+							for side in 2:
+								cut[side].metric=metric[side]
+						else:
+							push_error("Missing spread metric for debug cut")
+					for side in 2:
+						study.panels[side].cut=cut[side]
+				else:
+					push_error("Missing Blender cut study. Use the project checkout for this debug option.")
+			if OS.get_cmdline_user_args().has("--local-folds") and study.panels[0].has("cut") and study.panels[0].cut.has("metric"):
+				var pocket := OS.get_cmdline_user_args().has("--pocket-sleeves")
+				var rings := pocket or OS.get_cmdline_user_args().has("--ring-sleeves")
+				var file := "rings.json" if rings else "local-folds.json"
+				if pocket: file="pocket.json"
+				var local = JSON.parse_string(FileAccess.get_file_as_string("res://art/cloth/"+file))
+				if local is Dictionary and local.get("version")==1:
+					for side in 2:
+						var panel: Dictionary = local.panels[side]
+						if not rings: panel.cut.crown=study.panels[side].cut.crown
+					for lod in ["near","far"]:
+						local.panels[0].cut[lod]=study.panels[0].cut[lod]
+					study=local
+				else:
+					push_error("Missing local fold comparison")
+			continuous=SleeveSurface.new(study,size,OS.get_cmdline_user_args().has("--sleeve-opening-study") or study.panels[0].has("cut"))
+			size+=continuous.rest.size()
+		else:
+			push_error("Continuous sleeve study is missing its versioned surface asset")
 	for i in size:
 		add_bone("Cloth%d"%i)
 	frames.resize(size)
 	for edge: Vector3 in region.links:
-		link(int(edge.x),int(edge.y),edge.z)
+		var a := int(edge.x)
+		var b := int(edge.y)
+		link(a,b,edge.z)
+		if shaped_sleeve:
+			register_material_span(a,b)
+	if shaped_sleeve:
+		for i in rest.size():
+			patch_bind_inverse.append(patch_basis(rest,i,1).transposed())
+			span_bind_inverse.append(patch_basis(rest,i,2).transposed())
 	add_child(mesh)
 	mesh.skeleton=NodePath("..")
 	mesh.skin=create_skin_from_rest_transforms()
@@ -479,7 +544,14 @@ func split(part: MeshInstance3D) -> ArrayMesh:
 		cols.append(Color(.745,.716,.659) if flags[i]==Wrap.P.LINING else color[i])
 		if garment: cols[-1].a=1. if flags[i]==1 and absf(p[i].x)>.166 else 0.
 		norm.append(normal[i])
+		if continuous and p.size()==58832:
+			continuous.remember_native_skin(verts.size()-1,j.slice(8*i,8*i+8),w.slice(8*i,8*i+8))
 		var uv := coordinate(p[i]) if flags[i]==1 else Vector4.ZERO
+		if shaped_sleeve and flags[i]==1:
+			var shaped := rounded_hem(p[i],uv.z)
+			if not shaped.is_equal_approx(p[i]):
+				verts[-1]=shaped
+				norm[-1]=hem_normal(p[i],shaped,normal[i])
 		if garment and flags[i]==1:
 			var bag:=underarm(p[i])
 			var loose:=bag.z
@@ -528,6 +600,13 @@ func split(part: MeshInstance3D) -> ArrayMesh:
 		var n := (Wrap.FIRST if panel else FIT)+int(uv.w)+row*width+col
 		var x := uv.x-col
 		var y := uv.y-row
+		if seam_study and not panel:
+			# Keep the assigned fitted/cloth fraction on both sides of the
+			# seam instead of letting the eight-weight cap change that ratio.
+			var nodes := PackedInt32Array([n,n+1,n+stride,n+stride+1])
+			var bary := PackedFloat32Array([(1.-x)*(1.-y),x*(1.-y),(1.-x)*y,x*y])
+			append_seam_study_weights(j.slice(k,k+8),w.slice(k,k+8),nodes,bary,uv.z,bones,weights)
+			continue
 		# Blend all eight existing seam influences, including the local
 		# crease controls, then retain the eight largest contributions.
 		var source := j.slice(k,k+8)
@@ -548,6 +627,8 @@ func split(part: MeshInstance3D) -> ArrayMesh:
 	if woven_sleeve:
 		for vertex in verts.size():
 			bind_stitched_lip(verts[vertex],bones,weights,vertex*8)
+	if continuous:
+		continuous.bind_mesh(p.size()==58832,bones,weights,verts)
 	for t in tri:
 		if flags[t]: idx.append(remap[t])
 		else: keep.append(t)
@@ -574,6 +655,24 @@ func split(part: MeshInstance3D) -> ArrayMesh:
 		silk.surface_set_material(0,fabric)
 	skins.append(silk)
 	return model
+
+func append_seam_study_weights(fitted_ids: PackedInt32Array, fitted_weights: PackedFloat32Array,
+		nodes: PackedInt32Array, bary: PackedFloat32Array, share: float, bones: PackedInt32Array,
+		weights: PackedFloat32Array) -> void:
+	var total := 0.
+	for slot in 4:
+		var largest := 0
+		for candidate in range(1,fitted_weights.size()):
+			if fitted_weights[candidate]>fitted_weights[largest]: largest=candidate
+		bones.append(fitted_ids[largest])
+		weights.append(fitted_weights[largest])
+		total+=fitted_weights[largest]
+		fitted_weights[largest]=-1.
+	for slot in range(weights.size()-4,weights.size()):
+		weights[slot]*=(1.-share)/total
+	bones.append_array(nodes)
+	for coefficient in bary:
+		weights.append(coefficient*share)
 
 # Keep wrist contact on the sewn tip. Only vertices around that seam
 # receive the corrected lip transform. The loose facing still uses the
@@ -756,6 +855,24 @@ func step(m,tube,skin: Skin,dt:float) -> void:
 			# bind coordinates leave a rearward spacer at this joint.
 			offset.z=0.
 			pins[side*W]=anchor+belt.basis*offset
+			if seam_study:
+				# Compare a common fitted frame for the two upper corners.
+				# The hanging rows still use world-space Verlet integration.
+				pins[side*W]=fore*rest[side*COUNT]
+	if continuous:
+		var shoulders: Array[Vector3] = []
+		var bind_shoulders: Array[Vector3] = []
+		var palm_tips := PackedVector3Array()
+		for side in ["L","R"]:
+			shoulders.append(m.pose_space.get_bone_global_pose(m.ids["Arm"+side]).origin)
+			bind_shoulders.append(m.rest["Arm"+side])
+			if continuous.sweep_faces:
+				# Only contact geometry. Never use these as cloth targets.
+				for finger in ["Middle","Index","Little","Thumb"]:
+					palm_tips.append(m.pose_space.get_bone_global_pose(m.ids[finger+".02."+side]).origin)
+		continuous.tick(frames,belt,cuff_ring.sleeve,shoulders,hands,bind_shoulders,dt,move,
+			prev.basis.inverse()*Vector3.DOWN,reset,tube.draft,tube.extra_airflow,
+			func(point: Vector3,side: int) -> float: return skirt_clearance(tube.pos,point,side),self,world,palm_tips)
 	solve(tube,dt,belt,move,reset,hands)
 
 # The pins carry the sewn edge. No arm transform is applied to free rows.
@@ -862,6 +979,11 @@ func solve(tube,dt:float,belt:Transform3D,move:Transform3D,reset:bool,hands:Arra
 					var support_point := previous_pins[rim].lerp(pins[rim],float(iteration+1)/sub)
 					var distance := pos[edge]-support_point
 					var correction := distance.limit_length(.075)-distance
+					if shaped_sleeve:
+						# The fitted lip follows the wrist. The loose pocket can
+						# slide away when the wrist is beyond the sewn edge's reach.
+						var excess := support_point.distance_to(pos[side*COUNT])-sewn_reach[edge]
+						correction*=1.-smoothstep(.034,.105,excess)
 					pos[edge]+=correction
 					last[edge]+=correction*.82
 			for i in rest.size():
@@ -873,7 +995,12 @@ func solve(tube,dt:float,belt:Transform3D,move:Transform3D,reset:bool,hands:Arra
 					# across the sheet at sprint speed. This loose maximum is
 					# measured along the resting cloth from its sewn corner.
 					var reach := pos[i]-pos[side*COUNT]
-					var tension := (reach.limit_length(sewn_reach[i]*1.12+.055)-reach)*.74
+					var slack := .044 if shaped_sleeve else .055
+					var reach_ratio := 1.12
+					if material_study:
+						slack=.006
+						reach_ratio=1.025
+					var tension := (reach.limit_length(sewn_reach[i]*reach_ratio+slack)-reach)*.74
 					pos[i]+=tension
 					last[i]+=tension*.92
 				var top := side*COUNT+i%W
@@ -930,7 +1057,8 @@ func solve(tube,dt:float,belt:Transform3D,move:Transform3D,reset:bool,hands:Arra
 					p += Aoi.push(p)
 				var correction := belt*p-pos[i]
 				pos[i]+=correction
-				last[i]+=correction*.8
+				# The body projection resolves overlap without adding an impulse.
+				last[i]+=correction*(1. if shaped_sleeve else .8)
 				# The pocket can slide past either side of the hand in Hanging.
 				if contact:
 					var hand := hands[side]
@@ -946,15 +1074,23 @@ func solve(tube,dt:float,belt:Transform3D,move:Transform3D,reset:bool,hands:Arra
 						var push := maxf(0.,(left_clearance if side==0 else right_clearance)-(pos[i]-hand.origin).dot(n))*(1.-smoothstep(.108,.211,distance))
 						pos[i]+=n*push
 						last[i]+=n*push*.89
+		if shaped_sleeve:
+			limit_material_spans()
 		old_h=h
 	if garment:
 		garment.step(tube,dt,move,reset,frames,wake)
 		shell.step(frames,dt,reset,move,prev.basis.inverse()*Vector3.DOWN)
 		hang(dt,-up,reset,move,draft,frame_lift)
 		if contact: palm(belt)
+		if material_study:
+			# The underarm and palm projections can extend the cloth again.
+			limit_material_spans()
 		cuff_ring.solve(frames,dt,reset,move,prev.basis.inverse()*Vector3.DOWN)
 	for i in rest.size():
-		frames[FIT+i]=Transform3D(belt.basis,pos[i]-belt.basis*rest[i])
+		var basis := belt.basis
+		if shaped_sleeve:
+			basis=lower_panel_basis(i,basis)
+		frames[FIT+i]=Transform3D(basis,pos[i]-basis*rest[i])
 	if woven_sleeve:
 		for side in 2:
 			frames[stitched_lip_start+side]=frames[Cuff.LIP[side]]
@@ -997,3 +1133,84 @@ func palm(belt:Transform3D) -> void:
 	for j in GRID:
 		pos[j]+=push
 		last[j]+=push*.94
+
+
+# Keep the rounded end of both cloth faces continuous with the fitted opening.
+# The same modest rest adjustment applies to both LODs and preserves seam weights.
+func rounded_hem(point: Vector3, mobility: float) -> Vector3:
+	var weight := smoothstep(.72,.98,mobility)*(1.-smoothstep(.59,.82,point.y))
+	var rail := span(point.y,int(point.x<0.))
+	var center := rail.x+rail.y*.50
+	point.z+=(point.z-center)*(.54*weight)
+	point.y+=.012*weight*(1.-smoothstep(.52,.69,point.y))
+	return point
+
+func hem_normal(point: Vector3, shaped: Vector3, normal: Vector3) -> Vector3:
+	const STEP := .001
+	var px := point+Vector3.RIGHT*STEP
+	var py := point+Vector3.UP*STEP
+	var pz := point+Vector3.BACK*STEP
+	var gradient := Basis(
+		(rounded_hem(px,coordinate(px).z)-shaped)/STEP,
+		(rounded_hem(py,coordinate(py).z)-shaped)/STEP,
+		(rounded_hem(pz,coordinate(pz).z)-shaped)/STEP)
+	return (gradient.inverse().transposed()*normal).normalized() if gradient.determinant()>.1 else normal
+
+func register_material_span(a: int, b: int) -> void:
+	var step := W if a%W==b%W else (1 if a/W==b/W else 0)
+	if step==0:
+		# A rectangular cell can also lengthen along either bias.
+		if material_study and absi(a%W-b%W)==1 and absi(a/W-b/W)==1:
+			strain_edges.append(Vector3(a,b,rest[a].distance_to(rest[b])*1.03+.0006))
+		return
+	var length := 0.
+	for i in range(mini(a,b),maxi(a,b),step):
+		length+=rest[i].distance_to(rest[i+step])
+	var limit := length*1.02+.0005 if material_study else length*1.09+.0015
+	strain_edges.append(Vector3(a,b,limit))
+
+func limit_material_spans() -> void:
+	# Constrain extension along the cloth in both directions. A bent span
+	# can shorten freely. Alternate the traversal to carry the tension back.
+	for sweep in (8 if material_study else 2):
+		for index in strain_edges.size():
+			var edge := strain_edges[index if sweep%2==0 else strain_edges.size()-index-1]
+			var a := int(edge.x)
+			var b := int(edge.y)
+			var delta := pos[b]-pos[a]
+			var distance := delta.length()
+			if distance<=edge.z:
+				continue
+			var mobility := inverse_mass[a]+inverse_mass[b]
+			if mobility<=0.:
+				continue
+			var correction := delta*(.95*(1.-edge.z/distance)/mobility)
+			var first := correction*inverse_mass[a]
+			var second := correction*inverse_mass[b]
+			pos[a]+=first
+			pos[b]-=second
+			last[a]+=first*.68
+			last[b]-=second*.68
+
+func patch_basis(points: PackedVector3Array, i: int, radius: int) -> Basis:
+	var row := (i%COUNT)/W
+	var column := i%W
+	var across := points[i+mini(radius,W-1-column)]-points[i-mini(radius,column)]
+	var lift := points[i-W*mini(radius,row)]-points[i+W*mini(radius,H-1-row)]
+	var z := across.normalized()
+	var normal := lift.cross(z)
+	if normal.length_squared()<1e-10:
+		return Basis(Vector3.ZERO,Vector3.ZERO,Vector3.ZERO)
+	var x := normal.normalized()
+	return Basis(x,z.cross(x).normalized(),z)
+
+func lower_panel_basis(i: int, fallback: Basis) -> Basis:
+	# Rotate the offsets on both faces with the cloth itself. The wider
+	# span keeps narrow folds from making neighboring normals jump.
+	var patch := patch_basis(pos,i,1)
+	var span_patch := patch_basis(pos,i,2)
+	var local := patch*patch_bind_inverse[i]
+	var wide := span_patch*span_bind_inverse[i]
+	if wide.determinant()>.5:
+		return wide.orthonormalized().slerp(local.orthonormalized(),.60) if local.determinant()>.5 else wide
+	return local if local.determinant()>.5 else fallback

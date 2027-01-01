@@ -2,18 +2,60 @@ extends RefCounted
 
 const Profiles := preload("res://avatar/cloth/profile.gd")
 const MANIFEST := "res://motion_lab/models.json"
+const RESEARCH_MANIFEST := "res://motion_lab/research-models.json"
+const SETUP := "Tailored D assets are missing. Run: bash scripts/prepare-d.sh"
 const PARTS := ["Silk","Locks","Skin","Blink"]
 
 static var registry := {}
 
+static func research_enabled() -> bool:
+	return (OS.is_debug_build() and FileAccess.file_exists(RESEARCH_MANIFEST)
+		and "--cloth-research" in OS.get_cmdline_user_args())
+
 static func read() -> Dictionary:
 	if not registry.is_empty():
 		return registry
-	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(MANIFEST))
+	var path := RESEARCH_MANIFEST if research_enabled() else MANIFEST
+	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
 	var problem := error_for(data)
 	if not problem.is_empty():
 		push_error("Motion Lab model registry: "+problem)
 		return {}
+	# The old opt-in trial is available only in the research launcher.
+	if research_enabled() and "--bag-trial" in OS.get_cmdline_user_args():
+		var trial: Dictionary = {}
+		for entry: Dictionary in data.models:
+			if entry.id=="traveler-woven-shaped":
+				trial=entry.duplicate(true)
+				break
+		if trial.is_empty() or not ClassDB.class_exists("SleevePanel") or Engine.physics_ticks_per_second!=60:
+			push_error("D trial needs the native panel, 60 Hz physics and the rounded profile")
+			return {}
+		trial.id="traveler-pocket-d"
+		trial.label="Traveler · Bag sleeve D"
+		data.models.append(trial)
+		data.default=trial.id
+		if not error_for(data).is_empty():
+			push_error("Invalid D registration")
+			return {}
+	if not research_enabled() and (data.default!="traveler-pocket-d" or data.models.size()!=1
+			or not data.models[0].get("native_bag",false)):
+		push_error("Standard IslandLife requires the single Tailored D model.")
+		return {}
+	for entry: Dictionary in data.models:
+		if not entry.get("native_bag", false):
+			continue
+		if data.models.size()!=1 or data.default!=entry.id or entry.id!="traveler-pocket-d":
+			push_error("Invalid packaged sleeve registration")
+			return {}
+		if not ClassDB.class_exists("SleevePanel") or Engine.physics_ticks_per_second!=60:
+			push_error(SETUP if not ClassDB.class_exists("SleevePanel") else "Tailored D requires 60 Hz physics.")
+			return {}
+		if (not FileAccess.file_exists("res://panel/bag.json")
+				or not ResourceLoader.exists(entry.near,"PackedScene")
+				or not ResourceLoader.exists(entry.far,"PackedScene")):
+			push_error(SETUP)
+			return {}
 	registry = data
 	return registry
 
@@ -57,7 +99,7 @@ static func error_for(data: Variant) -> String:
 		var drape: Variant = model.get("underarm_drape",false)
 		var hanging: Variant = model.get("hanging_sleeve",false)
 		var cloth_path: Variant = model.get("cloth_profile")
-		var woven: bool = cloth_path==Profiles.WOVEN_PATH
+		var woven: bool = cloth_path in [Profiles.WOVEN_PATH,Profiles.SHAPED_PATH]
 		if not drape is bool or not hanging is bool or ((drape or hanging) and not woven and cloth_path!="res://avatar/cloth/traveler-inertial-study.json"):
 			return id+": sleeve studies require an inertial cloth profile"
 		var free_sleeve: Variant = model.get("free_sleeve",false)
@@ -67,6 +109,11 @@ static func error_for(data: Variant) -> String:
 			return id+": woven cloth requires the full free sleeve constraints"
 		for key in ["near","far","cloth_profile"]:
 			var path: Variant = model.get(key)
+			if model.get("native_bag", false) and key!="cloth_profile":
+				var body := "Traveler.scn" if key=="near" else "TravelFar.scn"
+				if id!="traveler-pocket-d" or path!="res://panel/bodies/"+body:
+					return id+": invalid native Traveler body "+key
+				continue
 			var prefix := "res://avatar/cloth/" if key=="cloth_profile" else "res://avatar/humanoid/"
 			if not path is String or path.get_base_dir()+"/"!=prefix or path.get_extension()!=("json" if key=="cloth_profile" else "scn"):
 				return id+": invalid packaged resource "+key

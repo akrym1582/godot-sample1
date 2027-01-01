@@ -1,5 +1,7 @@
 extends "res://tests/rig.gd"
 
+const ContinuousSleeve = preload("res://avatar/sleeve_surface.gd")
+
 func hems() -> Vector4:
 	var tube = actor.tube
 	var coat = actor.coat
@@ -11,17 +13,46 @@ func hems() -> Vector4:
 		lateral = Vector2(minf(lateral.x,p.x),maxf(lateral.y,p.x))
 		rise += (p-tube.rest[i]).dot(tube.up)
 	var sleeve := Vector2.ZERO
-	for side in 2:
-		for col in coat.W:
-			var pin: int = side*coat.COUNT+col
-			var hem: Vector3 = coat.pos[pin+coat.COUNT-coat.W]-coat.pos[pin]
-			sleeve[side] += hem.dot(top)/coat.W
+	if coat.continuous:
+		var surface: ContinuousSleeve = coat.continuous
+		for side in 2:
+			var panel := surface.active_range[side]
+			var hem := 0.
+			var seam := 0.
+			var hem_count := 0
+			var seam_count := 0
+			for i in range(panel.x,panel.y):
+				if surface.rest[i].y<.68:
+					hem+=surface.pos[i].dot(top)
+					hem_count+=1
+				if surface.pin_sites[i]>=0:
+					seam+=surface.pos[i].dot(top)
+					seam_count+=1
+			sleeve[side]=hem/maxi(1,hem_count)-seam/maxi(1,seam_count)
+	else:
+		for side in 2:
+			for col in coat.W:
+				var pin: int = side*coat.COUNT+col
+				var hem: Vector3 = coat.pos[pin+coat.COUNT-coat.W]-coat.pos[pin]
+				sleeve[side] += hem.dot(top)/coat.W
 	return Vector4(rise/tube.W,lateral.y-lateral.x,sleeve.x,sleeve.y)
 
 func take(enhanced: bool, sprint: bool) -> Array:
-	change_scene_to_file("res://main.tscn")
+	if "--rounded" in OS.get_cmdline_user_args():
+		var scene := preload("res://main.tscn").instantiate()
+		for entry: Dictionary in preload("res://motion_lab/model_registry.gd").read().models:
+			if entry.id=="traveler-woven-shaped":
+				scene.model.registration=entry
+				break
+		change_scene_to_node(scene)
+	else:
+		change_scene_to_file("res://main.tscn")
 	await scene_changed
 	actor = current_scene.model
+	if "--rounded" in OS.get_cmdline_user_args():
+		check(actor.coat.shaped_sleeve,"rounded sleeve uses the registered solver on the island")
+	if "--continuous-sleeve-study" in OS.get_cmdline_user_args():
+		check(actor.coat.continuous!=null,"descent probe measures the continuous material")
 	var game := current_scene
 	var hud = game.controls
 	game.set_process(false)

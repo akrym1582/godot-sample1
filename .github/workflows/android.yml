@@ -8,28 +8,33 @@ concurrency:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v6
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - run: APK=false bash scripts/install-ci.sh
-      - run: scripts/check.sh
+      - run: scripts/check.sh research
   android:
     if: >-
       (github.event_name == 'workflow_dispatch' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)) ||
       (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
     needs: verify
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v6
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - run: APK=true bash scripts/install-ci.sh
-      - name: Verify signed ARM64 package
-        run: scripts/check.sh apk
-      - name: Exercise x86_64 package on API 35
-        run: bash scripts/avd.sh
+      - name: Prepare and run the standard Tailored D checkout
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'ndk;27.3.13750724'
+          XDG_CACHE_HOME="$RUNNER_TEMP" bash scripts/prepare-d.sh android
+          scripts/check.sh ui
+      - name: Verify signed ARM64 and x86_64 packages and replay on API 35
+        run: |
+          bash tools/cloth/native/check-bag.sh "$RUNNER_TEMP/islandlife/native"
+          bash scripts/avd.sh "$RUNNER_TEMP"/bag.????????-x86_64.apk

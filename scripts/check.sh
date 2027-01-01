@@ -5,9 +5,33 @@ touch build/.gdignore
 exec > >(tee build/tests.log) 2>&1
 godot --version | grep '^4\.8\.stable\.official\.6b1d9928d'
 run() {
-  timeout "${ISLAND_TEST_BUDGET:-120}" godot --headless --path . "$@" 2>&1 | tee build/last.log
+  local extra=()
+  if [[ ${1:-} != --import && ${RESEARCH:-} == true ]]; then
+    if [[ " $* " != *" -- "* ]]; then extra+=(--); fi
+    extra+=(--cloth-research)
+  fi
+  timeout "${ISLAND_TEST_BUDGET:-120}" godot --headless --path . "$@" "${extra[@]}" 2>&1 | tee build/last.log
   ! grep -Eq '(SCRIPT ERROR|^ERROR:)' build/last.log || exit 1
 }
+if [[ ${1:-} != research ]]; then
+  if [[ ! -s panel/master.json ]]; then
+    echo 'Tailored D assets are missing. Run: bash scripts/prepare-d.sh' >&2
+    exit 1
+  fi
+  run --import
+  run --quit-after 5
+  run --fixed-fps 60 --script res://tests/tailored_bag_ui.gd
+  if [[ ${1:-} != ui ]]; then
+    ISLAND_TEST_BUDGET=360 run --fixed-fps 60 --script res://tests/cloth_transfer.gd -- near build/native 60 --both-lods
+  fi
+  if [[ ${1:-} == apk ]]; then
+    bash tools/cloth/native/export-bag.sh arm64-v8a "$PWD/build/IslandLife.apk"
+  fi
+  exit
+fi
+
+# Comparative and legacy regressions run exclusively with the research registry.
+RESEARCH=true
 run --import
 run --quit-after 5
 run --script res://tests/write_notices.gd
@@ -40,38 +64,13 @@ ISLAND_TEST_BUDGET=185 run --fixed-fps 60 --script res://tests/routes.gd
 run --fixed-fps 60 --script res://tests/stride.gd -- --wafuku --legacy-rig
 run --fixed-fps 60 --script res://tests/contact_phase.gd
 run --fixed-fps 60 --script res://tests/descent_cloth.gd
+run --fixed-fps 60 --script res://tests/descent_cloth.gd -- --rounded
 run --fixed-fps 60 --script res://tests/cloth_profiles.gd
 run --fixed-fps 60 --script res://tests/sleeve_inertia.gd
+run --fixed-fps 60 --script res://tests/sleeve_fabric.gd -- 60 near 8 build/rounded-fabric.jsonl
+run --fixed-fps 60 --script res://tests/sleeve_fabric.gd -- 60 near 8 build/seam-study.jsonl --sleeve-seam-study
+run --fixed-fps 60 --script res://tests/descent_cloth.gd -- --rounded --sleeve-seam-study
+run --fixed-fps 60 --script res://tests/sleeve_fabric.gd -- 60 near 8 build/continuous-sleeve.jsonl --continuous-sleeve-study
+run --fixed-fps 60 --script res://tests/descent_cloth.gd -- --rounded --continuous-sleeve-study
 run --fixed-fps 60 --script res://tests/action_stride.gd -- --wafuku
 ISLAND_TEST_BUDGET=185 run --fixed-fps 60 --script res://tests/routes.gd -- --stride --wafuku
-if [[ ${1:-} == apk ]]; then
-  apk="$PWD/build/IslandLife.apk"
-  run --export-debug Android "$apk"
-  test -s "$apk"
-  unzip -Z1 "$apk" > build/contents.txt
-  if grep -Eiq 'wardrobe|catalog[.]tres' build/contents.txt; then exit 1; fi
-  for mesh in Traveler TravelFar; do
-    grep -q "^assets/.godot/imported/$mesh[.]glb-.*[.]scn$" build/contents.txt
-  done
-  if grep -Ei '^assets/(art/|avatar/(head|hand|haori)[.]tres)|[.]blend$' build/contents.txt; then exit 1; fi
-  for resource in TravelFar.scn Traveler.scn Female1Walk.res Female1Flight.res Female1Touchdown.res; do
-    grep -Fx "assets/avatar/humanoid/$resource" build/contents.txt
-  done
-  grep -Fx assets/tools/motion/profiles/traveler.json build/contents.txt
-  grep -Fx assets/motion_lab/catalog.json build/contents.txt
-  grep -Fx assets/motion_lab/ExternalMotions.res build/contents.txt
-  grep -Fx assets/motion_lab/models.json build/contents.txt
-  for profile in contract traveler-default traveler-soft-study traveler-sleeve-study traveler-inertial-study traveler-woven-sleeve; do
-    grep -Fx "assets/avatar/cloth/$profile.json" build/contents.txt
-  done
-  if grep -Ei '\.(bvh|fbx)$|ACCADRun|KayKit' build/contents.txt; then exit 1; fi
-  echo "PASS fixed 91-bone hero and licensed motion tracks packaged"
-  unzip -p "$apk" assets/GodotNotices.txt | cmp - GodotNotices.txt
-  unzip -p "$apk" assets/notices.gdc > build/notices.gdc
-  test -s build/notices.gdc
-  echo "PASS packaged notices and UI script"
-  "$ANDROID_HOME/build-tools/36.1.0/apksigner" verify --verbose "$apk"
-  test "$(unzip -Z1 "$apk" | awk -F/ '/^lib\/.*\.so$/{print $2}' | sort -u)" = arm64-v8a
-  git rev-parse HEAD > build/commit.txt
-  (cd build && sha256sum IslandLife.apk | tee SHA256SUMS && sha256sum -c SHA256SUMS)
-fi
