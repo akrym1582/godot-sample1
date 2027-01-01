@@ -50,7 +50,12 @@ do not measure depth or screen visibility.
 
 The fold-only comparison passed near and far native runs and repeated
 stop recovery. It raised the maximum material edge ratio from 1.51 to
-1.56 in the replay. It is useful as an isolated comparison candidate;
+1.56 in the replay. In the separate descent check, the most responsive sleeve rose 7.72 mm
+in the single-jump far-view run, below the existing 8 mm requirement.
+The stock run gave 13.25 mm. Both produced the same 19.67 mm hakama lift
+and 7.46 mm width response. A gentler local 55% bend trial instead
+exceeded the post-landing residual limit (20.34 mm vs 14 mm). The
+35% flag remains useful as an isolated comparison candidate;
 the ARM skin patch and combined version showed substantially more hand
 contact. None of these alternatives is a replacement for the standard
 configuration. Android, performance under matched load, and penetration
