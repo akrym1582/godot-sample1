@@ -217,7 +217,8 @@ func run() -> void:
 			if lab.selected.get("study",false):
 				var origin: Dictionary = lab.catalog.sources[lab.selected.source]
 				var valid: bool = origin.sha256.length()==64 and origin.has("member") and origin.has("source_root")
-				valid = valid and lab.stage.clip.get_track_count()==16
+				var track_count := 46 if origin.get("finger_tracks",false) else 16
+				valid = valid and lab.stage.clip.get_track_count()==track_count
 				valid = valid and absf((lab.selected.samples_60hz-1.)/60.-probe.seconds)<.002
 				if lab.selected.loop: valid = valid and probe.seam_deg<18. and probe.seam_y_mm<25.
 				if not valid: check(false,"invalid metadata, tracks or seam for "+lab.selected.id+": "+str(probe))
