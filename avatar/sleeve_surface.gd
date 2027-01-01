@@ -16,6 +16,12 @@ var source_weights: Array[PackedFloat32Array] = []
 var cuff_sites := PackedByteArray()
 var opening_boundary: bool
 var cut_study := false
+var intrinsic := false
+var material_points := PackedVector3Array()
+var material_area := PackedFloat32Array()
+var material_rim := PackedVector3Array()
+var face_ranges: Array[Vector2i] = []
+var folded_by_side: Array[PackedFloat32Array] = []
 var cut_offset := PackedVector3Array()
 var draw_change: Dictionary
 var crown_band := PackedFloat32Array()
@@ -89,6 +95,11 @@ func material_length(a: int, b: int) -> float:
 
 func add_panel(panel: Dictionary) -> void:
 	cut_study=panel.has("cut")
+	intrinsic=cut_study and panel.cut.has("metric")
+	var metric: Dictionary = panel.cut.metric if intrinsic else (panel.cut if cut_study else panel)
+	if intrinsic:
+		for v in metric.material: material_points.append(Vector3(v[0],v[1],v[2]))
+		material_area.append_array(PackedFloat32Array(metric.area))
 	if cut_study:
 		for v in panel.cut.offset: cut_offset.append(Vector3(v[0],v[1],v[2]))
 		for height in panel.cut.heights: crown_band.append(smoothstep(1.267,1.390,height))
@@ -107,13 +118,18 @@ func add_panel(panel: Dictionary) -> void:
 		area_by_node.append(0.)
 		basis_pair.append(Vector2.ZERO)
 		neighbor_limit.append(PackedVector2Array())
-		var measure: Array = panel.cut.reach[idx] if cut_study else panel.reach[idx]
+		var measure: Array = metric.reach[idx]
 		anchors.append(offset+int(measure[0]))
 		reach.append(float(measure[1])*1.03+.005)
 	active_range.append(Vector2i(offset,rest.size()))
+	if intrinsic:
+		material_rim.resize(rest.size())
+		for sample in metric.supports:
+			material_rim[offset+int(sample[0])]=Vector3(sample[1],sample[2],sample[3])
+		face_ranges.append(Vector2i(triangles.size()/3,material_area.size()))
 	var opening := PackedInt32Array()
 	if opening_boundary:
-		var routes: Array = panel.cut.routes if cut_study else panel.opening
+		var routes: Array = metric.routes if cut_study else panel.opening
 		for rim in routes:
 			var node := offset+int(rim[0])
 			opening.append(node)
@@ -123,6 +139,7 @@ func add_panel(panel: Dictionary) -> void:
 	opening_nodes.append(opening)
 	var sharing := {}
 	var panel_edges := PackedVector3Array()
+	var folded := PackedFloat32Array()
 	var panel_bends := PackedVector3Array()
 	for i in range(0,panel.triangles.size(),3):
 		var a := offset+int(panel.triangles[i])
@@ -143,11 +160,14 @@ func add_panel(panel: Dictionary) -> void:
 				panel_bends.append(Vector3(v,other,material_length(v,other)))
 			else:
 				sharing[edge]=v
-				var length := material_length(k,u)
+				var chord := material_length(k,u)
+				var length := material_points[k].distance_to(material_points[u]) if intrinsic else chord
+				if intrinsic: folded.append(minf(chord,length))
 				panel_edges.append(Vector3(k,u,length))
 				var slack := length*1.065+.001
 				neighbor_limit[k].append(Vector2(u,slack))
 				neighbor_limit[u].append(Vector2(k,slack))
+	folded_by_side.append(folded)
 	steps_by_side.append(panel_edges)
 	var caps := panel_edges.duplicate()
 	for i in caps.size():
@@ -262,6 +282,9 @@ func tick(frames: Array[Transform3D], belt: Transform3D, cuff: Array[Transform3D
 					previous[i]+=carried
 				last_support[i]=arm_target[i]
 		if opening_boundary:
+			if intrinsic:
+				for node in opening_nodes[side]:
+					target[node]=cuff[side]*material_rim[node]
 			fit_opening(opening_nodes[side],(wrist-elbow).normalized())
 		for substep in passes:
 			var step_before := last_step if substep==0 else h
@@ -277,8 +300,11 @@ func tick(frames: Array[Transform3D], belt: Transform3D, cuff: Array[Transform3D
 				var probe := inv*pos[i]
 				skirt_width[i]=skirt.call(probe,side) if probe.y>.66 and probe.y<1.005 and absf(probe.z)<.31 else 0.
 			for sweep in 8:
-				for index in side_edges.size():
-					constrain(side_edges[index if sweep%2==0 else side_edges.size()-index-1],1.)
+				if intrinsic:
+					folded_edges(side_edges,folded_by_side[side],sweep%2==0)
+				else:
+					for index in side_edges.size():
+						constrain(side_edges[index if sweep%2==0 else side_edges.size()-index-1],1.)
 				if sweep%2==0:
 					for link in side_bends:
 						constrain(link,.24)
@@ -315,6 +341,8 @@ func tick(frames: Array[Transform3D], belt: Transform3D, cuff: Array[Transform3D
 					var correction := guard-inward_component(guard,contact_normals[i])
 					pos[i]+=correction
 					previous[i]+=correction
+			if intrinsic:
+				limit_material_area(face_ranges[side])
 			limit_extension(extension_limits[side])
 	last_step=h
 	normals(pos,smooth_normals)
@@ -323,6 +351,45 @@ func tick(frames: Array[Transform3D], belt: Transform3D, cuff: Array[Transform3D
 		var turn := patch if patch.determinant()>.5 else belt.basis
 		frames[start+i]=Transform3D(turn,pos[i]-turn*(rest[i]+cut_offset[i] if cut_study else rest[i]))
 	step_usec=Time.get_ticks_usec()-began
+
+# Folded faces may occupy less area in space, but cannot gain material.
+# Use the gradients of twice the triangle area, respecting fixed seams.
+func limit_material_area(span: Vector2i) -> void:
+	for i in range(span.x,span.y):
+		var a := triangles[i*3]
+		var b := triangles[i*3+1]
+		var c := triangles[i*3+2]
+		var ab := pos[b]-pos[a]
+		var ac := pos[c]-pos[a]
+		var n := ab.cross(ac)
+		var limit := 2.*material_area[i]
+		if n.length_squared()<=limit*limit: continue
+		var area := n.length()
+		n/=area
+		var gb := ac.cross(n)
+		var gc := n.cross(ab)
+		var ga := -gb-gc
+		var denom := ga.length_squared()*inverse_mass[a]+gb.length_squared()*inverse_mass[b]+gc.length_squared()*inverse_mass[c]
+		if denom<1e-9: continue
+		var amount := (area-limit)/denom
+		for j in [a,b,c]:
+			var correction: Vector3 = (ga if j==a else (gb if j==b else gc))*(amount*inverse_mass[j])
+			pos[j]-=correction
+			previous[j]-=correction
+
+# Sub-grid folds store slack. A straight coarse chord can shorten to the
+# dressed chord without forcing the whole pocket open. Only the spread
+# triangle supplies the upper bound. Cross-fold bending remains dressed.
+func folded_edges(edges: PackedVector3Array, folded: PackedFloat32Array, forward: bool) -> void:
+	for j in edges.size():
+		var i := j if forward else edges.size()-1-j
+		var link := edges[i]
+		var d2 := pos[int(link.x)].distance_squared_to(pos[int(link.y)])
+		if d2>link.z*link.z:
+			constrain(link,1.)
+		elif d2<folded[i]*folded[i]:
+			link.z=folded[i]
+			constrain(link,1.)
 
 func fit_opening(nodes: PackedInt32Array, axis: Vector3) -> void:
 	# The cuff retains its authored oblique shape where there is enough

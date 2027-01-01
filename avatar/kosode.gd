@@ -402,6 +402,13 @@ func init(full := false, skin_binds := FIT, profile: Profiles = null) -> void:
 				var path := "res://art/cloth/spread-cut.json"
 				var cut = JSON.parse_string(FileAccess.get_file_as_string(path)) if FileAccess.file_exists(path) else null
 				if cut is Array and cut.size()==2:
+					if OS.get_cmdline_user_args().has("--intrinsic-study"):
+						var metric = JSON.parse_string(FileAccess.get_file_as_string("res://art/cloth/intrinsic.json"))
+						if metric is Array and metric.size()==2:
+							for side in 2:
+								cut[side].metric=metric[side]
+						else:
+							push_error("Missing spread metric for debug cut")
 					for side in 2:
 						study.panels[side].cut=cut[side]
 				else:
