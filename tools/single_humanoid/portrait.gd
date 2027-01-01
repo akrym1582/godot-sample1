@@ -16,12 +16,14 @@ func run() -> void:
 	var baseline := false
 	var packed := false
 	var full_figure := false
+	var face_study := false
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--rig-dir="): folder = arg.trim_prefix("--rig-dir=")
 		if arg.begins_with("--stills="): output = arg.trim_prefix("--stills=")
 		if arg=="--reference": baseline = true
 		if arg=="--packed": packed = true
 		if arg=="--full-figure": full_figure = true
+		if arg=="--face-study": face_study = true
 	var world := stage()
 	var actor := PackedPortraitTraveler.new() if packed else Candidate.new()
 	actor.folder = folder
@@ -53,10 +55,18 @@ func run() -> void:
 		var views := ["portrait","detail","angle"]
 		if full_figure:
 			views.append("full")
+		if face_study:
+			views = ["portrait","three-quarter","profile","full","blink","jaw"]
 		for view in views:
 			var aim := MOUTH + Vector3.UP*(.024 if view=="portrait" else -.005)
 			var offset := FORWARD.rotated(Vector3.UP,.65 if view=="angle" else 0.)
 			var distance := .91 if view=="portrait" else .193
+			if face_study:
+				aim = MOUTH + Vector3.UP*.025
+				distance = .91
+				if view=="three-quarter": offset = FORWARD.rotated(Vector3.UP,.65)
+				if view=="profile": offset = FORWARD.rotated(Vector3.UP,PI*.5)
+				if view=="blink" or view=="jaw": distance = .69
 			if view=="full":
 				aim = Vector3.UP * .89
 				offset = FORWARD.rotated(Vector3.UP, .36)
@@ -65,11 +75,13 @@ func run() -> void:
 			camera.position = aim + offset * distance
 			camera.look_at(aim)
 			var poses := [0.,3.,7.,0.] if not baseline else [0.]
+			if face_study: poses = [7. if view=="jaw" else 0.]
 			for frame in (poses.size() if still else 48):
 				var angle := float(poses[frame]) if still else 7.*pow(sin(PI*frame/47.),2.)
 				if id>=0:
 					actor.rig.set_bone_pose_rotation(id,rest*Quaternion(axis.normalized(),deg_to_rad(angle)))
 				var blink := 0. if still else 1.-smoothstep(0.,3.,absf(frame-35.))
+				if face_study and view=="blink": blink = 1.
 				actor.meshes[3].set_blend_shape_value(0,blink)
 				await process_frame
 				await RenderingServer.frame_post_draw
