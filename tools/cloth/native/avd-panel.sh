@@ -24,9 +24,22 @@ for i in {1..100}; do
     sleep 2
 done
 test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1
+# Match the normal portrait boot. Do not launch into a configuration
+# change during startup or relaunch if the process dies.
+adb shell settings put system accelerometer_rotation 0
+adb shell settings put system user_rotation 0
+adb shell settings put secure immersive_mode_confirmations confirmed
 adb shell input keyevent 82
 adb shell wm dismiss-keyguard
 adb install "$1"
+adb shell am wait-for-broadcast-idle
+for i in {1..30}; do
+    if adb shell dumpsys window | grep -i 'mCurrentFocus=.*launcher3'; then break;fi
+    sleep 1
+done
+adb shell dumpsys window | grep -i 'mCurrentFocus=.*launcher3'
+adb shell wm size
+adb shell wm density
 adb logcat -c
 adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n org.islandlife.panelverify.x86/com.godot.game.GodotAppLauncher
 log="$RUNNER_TEMP/panel.log"
@@ -34,9 +47,9 @@ for i in {1..120};do
     sleep 2
     adb logcat -d >"$log"
     if grep -q 'PANEL_REPLAY_' "$log";then break;fi
-    if grep -qE 'Fatal signal|FATAL EXCEPTION|SCRIPT ERROR' "$log";then break;fi
+    if grep -qE 'Fatal signal|FATAL EXCEPTION|SCRIPT ERROR|Force quitting Godot instance' "$log";then break;fi
 done
 grep -Ei 'godot|crash|PANEL_REPLAY_|NATIVE panel-|FATAL EXCEPTION' "$log" | tail -80
 for side in 0 1;do grep -q "NATIVE panel-jph-dihedral-v1 side $side steps" "$log"; done
 grep -q 'PANEL_REPLAY_PASS' "$log"
-if grep -Eq 'SCRIPT ERROR|PANEL_REPLAY_FAIL|Fatal signal|FATAL EXCEPTION' "$log";then exit 1;fi
+if grep -Eq 'SCRIPT ERROR|PANEL_REPLAY_FAIL|Fatal signal|FATAL EXCEPTION|E godot *: ERROR:' "$log";then exit 1;fi
