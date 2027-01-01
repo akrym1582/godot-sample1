@@ -426,7 +426,9 @@ func init(full := false, skin_binds := FIT, profile: Profiles = null) -> void:
 				var file := "rings.json" if rings else "local-folds.json"
 				if pocket:
 					file="pocket.json"
-					if "--cuff-fit-crown" in OS.get_cmdline_user_args():
+					if "--cuff-fit-outline" in OS.get_cmdline_user_args():
+						file="pocket-cuff-outline.json"
+					elif "--cuff-fit-crown" in OS.get_cmdline_user_args():
 						file="pocket-cuff-crown.json"
 					elif "--cuff-fit-tailored" in OS.get_cmdline_user_args():
 						file="pocket-cuff-tailored.json"

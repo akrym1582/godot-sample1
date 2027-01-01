@@ -89,6 +89,7 @@ var packaged_bag := false
 var upper_fit := 0.
 var upper_fit_planes := 0.
 var upper_fit_shaft_only := false
+var fit_outline_contact := false
 var skirt_contact_fit := false
 var skirt_contact_slow := false
 var recut_cuff := false
@@ -111,6 +112,7 @@ func _init(data: Dictionary, first_bind: int, opening_study := false, native_bag
 		skirt_contact_slow = flags.has("--fit-skirt-clearance-slow")
 		skirt_contact_fit = skirt_contact_slow or flags.has("--fit-skirt-clearance")
 		upper_fit_shaft_only = flags.has("--fit-upper-shaft")
+		fit_outline_contact = flags.has("--fit-outline-contact") and data.get("cut_revision", {}).has("outer_fold_inset_mm")
 		if upper_fit_shaft_only or flags.has("--fit-upper-arm"):
 			upper_fit = 1.
 		elif flags.has("--fit-upper-moderate"):
@@ -337,7 +339,7 @@ func tick(frames: Array[Transform3D], belt: Transform3D, cuff: Array[Transform3D
 				return
 			for k in active_range.size():
 				var kernel=ClassDB.instantiate("SleevePanel")
-				var ok:bool=kernel.configure({"sweep":sweep_faces,"upper_fit_amount":upper_fit,"recut_cuff":recut_cuff,"keep_elbow_volume":upper_fit_shaft_only,"rim":rim_loops[k],"part":active_range[k],"span":face_ranges[k],"side":k,
+				var ok:bool=kernel.configure({"sweep":sweep_faces,"upper_fit_amount":upper_fit,"recut_cuff":recut_cuff,"keep_elbow_volume":upper_fit_shaft_only,"fit_outline_contact":fit_outline_contact,"rim":rim_loops[k],"part":active_range[k],"span":face_ranges[k],"side":k,
 					"reconcile":not packaged_bag and OS.get_cmdline_user_args().has("--reconcile-history"),
 					"spread":material_points,"worn":rest,"softness":1.5 if jolt_folds else 0.,
 					"mass":inverse_mass,"reach":reach,"weight":arm_weight,"folded":folded_by_side[k],
@@ -438,6 +440,11 @@ func tick(frames: Array[Transform3D], belt: Transform3D, cuff: Array[Transform3D
 				var skin_plane := .071 if upper_contact[i] else .057
 				if upper_fit_planes>0. and upper_contact[i]:
 					skin_plane -= (.028 if recut_cuff else .023)*rest_upper_relief[i]*upper_fit_planes
+				if fit_outline_contact and not upper_contact[i]:
+					var axis: Vector3 = wrist-elbow
+					var along := (center-elbow).dot(axis)/axis.length_squared()
+					var lateral := smoothstep(.30,.88,rest_contact_normal[i].x*(1. if side==0 else -1.))
+					skin_plane -= .010*lateral*smoothstep(.13,.32,along)*(1.-smoothstep(.73,.93,along))
 				arm_plane[i]=center+arm_normal[i]*skin_plane
 				if sweep_arm:
 					# Relative location of the previous arm surface after the

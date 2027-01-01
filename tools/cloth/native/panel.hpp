@@ -137,6 +137,7 @@ class SleevePanel : public RefCounted {
     bool sweep=false;
     float upper_fit_amount=0.f;
     bool keep_elbow_volume=false;
+    bool fit_outline_contact=false;
     bool recut_cuff=false;
     // Millimetre-scale fitting clearance is reduced around the shaft,
     // with the original envelope retained beside the shoulder joint.
@@ -319,6 +320,12 @@ class SleevePanel : public RefCounted {
             V radial=x[i]-(upper_arm?a:b);
             float support=upper_arm?.074f:.059f;
             if(upper_arm && upper_fit_amount>0.f) support-=upper_fit_amount*(recut_cuff?.029f:.025f)*upper_relief(segment_parameter(x[i],limb[0],limb[1]));
+            if(fit_outline_contact && !upper_arm) {
+                float along=segment_parameter(x[i],limb[1],limb[2]);
+                float lateral=std::clamp((normals[i].dot(belt.basis.get_column(0))*(side?-1.f:1.f)-.30f)/.58f,0.f,1.f);
+                float shaft=std::clamp((along-.13f)/.19f,0.f,1.f)*std::clamp((.93f-along)/.20f,0.f,1.f);
+                support-=.010f*lateral*shaft;
+            }
             float amount=std::clamp(support-radial.dot(normals[i]),0.f,.021f);
             x[i]+=normals[i]*amount;old[i]+=normals[i]*amount;
             if(amount>.001f) contact[i]=normals[i];
@@ -468,6 +475,7 @@ public:
         if(!std::isfinite(fit) || fit<0.f || fit>1.f) return false;
         upper_fit_amount=sweep ? fit : 0.f;
         keep_elbow_volume=bool(data.get("keep_elbow_volume",false));
+        fit_outline_contact=bool(data.get("fit_outline_contact",false));
         recut_cuff=sweep && bool(data.get("recut_cuff",false));
         Vector2i part=data["part"], span=data["span"];
         side=int(data["side"]); first=part.x; end=part.y;
