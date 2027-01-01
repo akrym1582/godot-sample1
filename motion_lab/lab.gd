@@ -299,7 +299,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 func update_model_labels() -> void:
 	model_button.text = stage.actor.registration.label
-	model_button.disabled = models.size()<2
+	model_button.visible = models.size()>1
 	profile_caption.text = "Cloth: "+stage.actor.cloth_profile.label
 	if stage.actor.native_bag:
 		profile_caption.text = "Cloth: Woven · Bag sleeve D"

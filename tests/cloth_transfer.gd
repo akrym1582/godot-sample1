@@ -20,7 +20,7 @@ func run() -> void:
 		args[0]="far"
 		args[1]+="-far"
 		await replay(args)
-	if args.has("--native-panel"): print("PANEL_REPLAY_FAIL" if failed else "PANEL_REPLAY_PASS")
+	if FileAccess.file_exists("res://panel/bag.json") or args.has("--native-panel"): print("PANEL_REPLAY_FAIL" if failed else "PANEL_REPLAY_PASS")
 	quit(int(failed))
 
 func replay(args: PackedStringArray) -> void:
@@ -28,7 +28,8 @@ func replay(args: PackedStringArray) -> void:
 	var path := args[1]
 	var hz := int(args[2])
 	Engine.physics_ticks_per_second=hz
-	var trial:=args.has("--bag-trial")
+	var packaged := FileAccess.file_exists("res://panel/bag.json")
+	var trial:=packaged or args.has("--bag-trial")
 	var game=start_game(Registry.default_model() if trial else Registry.read().models[8],near)
 	await frames(hz/3)
 	var hud=game.controls
@@ -36,7 +37,7 @@ func replay(args: PackedStringArray) -> void:
 	var coat=game.model.coat
 	var s=coat.continuous
 	check(game.model.close==near and s.local_folds and s.strain_rates,"study LOD and material")
-	check(s.coupled==args.has("--coupled-sleeve"),"projection mode")
+	check(s.coupled==(packaged or args.has("--coupled-sleeve")),"projection mode")
 	check((s.probe!=null)==(args.has("--stock-soft") or args.has("--native-sleeve")),"solver selection")
 	if s.probe:
 		check(s.probe.native==args.has("--native-sleeve") and s.probe.pins.size()==28,"backend and pins")
@@ -49,7 +50,7 @@ func replay(args: PackedStringArray) -> void:
 		bindings.append(int(entry[0]))
 		bindings.append(int(entry[1]))
 	check(tube.rest.size()==216 and tube.edges.size()==1128,"single ring network")
-	var pocket := args.has("--pocket-sleeves")
+	var pocket := packaged or args.has("--pocket-sleeves")
 	if args.has("--ring-sleeves") or pocket:
 		check(s.triangles.size()==(1800 if pocket else 1836) and s.rest.size()==330,"two ring pocket sleeves")
 		for side in 2:
@@ -73,12 +74,12 @@ func replay(args: PackedStringArray) -> void:
 		var mode: Vector2=hud.mode_button().get_center()
 		touch(to_view*mode,true,4)
 		touch(to_view*mode,false,4)
-	check(s.sweep_arm==args.has("--swept-arm"),"predicted arm contact mode")
-	check(s.local_arm==args.has("--arm-local"),"local arm prediction mode")
-	check(s.native_enabled==args.has("--native-panel"),"explicit native kernel")
+	check(s.sweep_arm==(packaged or args.has("--swept-arm")),"predicted arm contact mode")
+	check(s.local_arm==(packaged or args.has("--arm-local")),"local arm prediction mode")
+	check(s.native_enabled==(packaged or args.has("--native-panel")),"explicit native kernel")
 	if s.native_enabled:
 		check(s.panels.size()==2 and s.panels[0].get_class()=="SleevePanel","two active native material panels")
-		check(s.sync_contact==args.has("--sync-contact") and s.fit_supports==args.has("--fit-supports"),"native time and supports")
+		check(s.sync_contact==(packaged or args.has("--sync-contact")) and s.fit_supports==(packaged or args.has("--fit-supports")),"native time and supports")
 	var coverage
 	var face_audit:=args.has("--face-audit")
 	var run_window := args.has("--run-coverage")
@@ -98,7 +99,7 @@ func replay(args: PackedStringArray) -> void:
 			var expected:="panel-material-v1"
 			if args.has("--jolt-folds"):
 				expected="panel-jph-rim-v1" if pocket and args.has("--rim-contact") else "panel-jph-dihedral-v1"
-			if args.has("--face-sweep"): expected="panel-sweep-v1"
+			if packaged or args.has("--face-sweep"): expected="panel-sweep-v1"
 			check(panel.backend()==expected,"native solver identity")
 			check(panel.supports(PackedVector3Array()).is_empty(),"reject invalid panel length")
 	var previous:=Time.get_ticks_usec()
@@ -144,10 +145,10 @@ func replay(args: PackedStringArray) -> void:
 		for links in s.steps_by_side:
 			for link in links:
 				peak=maxf(peak,s.pos[int(link.x)].distance_to(s.pos[int(link.y)])/link.z)
-	if args.has("--face-sweep"):
+	if packaged or args.has("--face-sweep"):
 		for side in 2:
 			check(s.prior_limbs[side].size()==7 and s.rim_loops[side].size()==12,"moving hand envelope, open twelve-site cuff")
-	if args.has("--surface-fit"):
+	if packaged or args.has("--surface-fit"):
 		check(pocket and s.rebound_pairs==5 and s.transfer_steps>=hz*7,"fitted both sleeve surfaces every step")
 		for panel in s.panels:
 			check(panel.transfer(s.pos,PackedVector3Array()).is_empty(),"reject invalid transfer input")
@@ -168,6 +169,7 @@ func replay(args: PackedStringArray) -> void:
 		for side in 2:
 			var kernel=s.panels[side]
 			var completed:int=kernel.solved_steps()-start_counts[side]
+			if packaged: check(kernel.backend()=="panel-sweep-v1","packaged native backend")
 			print("NATIVE ",kernel.backend()," side ",side," steps ",completed)
 			check(completed>=hz*7-1,"native substeps during touch replay")
 		check(s.pos.size()==330 and s.previous.size()==330,"native state lengths")

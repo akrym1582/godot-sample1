@@ -85,6 +85,7 @@ var area_by_node := PackedFloat32Array()
 var target := PackedVector3Array()
 var active_range: Array[Vector2i] = []
 var sweep_faces := false
+var packaged_bag := false
 var rim_loops: Array[PackedInt32Array] = []
 var fitted_bind := PackedVector3Array()
 var rebound_pairs := 0
@@ -94,7 +95,8 @@ var start: int
 var last_step := 0.0
 var step_usec := 0
 
-func _init(data: Dictionary, first_bind: int, opening_study := false) -> void:
+func _init(data: Dictionary, first_bind: int, opening_study := false, native_bag := false) -> void:
+	packaged_bag = native_bag
 	start = first_bind
 	opening_boundary = opening_study
 	binding = {"near": data.near, "far": data.far}
@@ -120,27 +122,27 @@ func _init(data: Dictionary, first_bind: int, opening_study := false) -> void:
 	last_support.resize(rest.size())
 	pos.resize(rest.size())
 	previous.resize(rest.size())
-	strain_rates=local_folds and "--strain-rates" in OS.get_cmdline_user_args()
+	strain_rates=local_folds and (packaged_bag or "--strain-rates" in OS.get_cmdline_user_args())
 	if strain_rates:
-		if "--stock-soft" in OS.get_cmdline_user_args() or "--native-sleeve" in OS.get_cmdline_user_args():
+		if not packaged_bag and ("--stock-soft" in OS.get_cmdline_user_args() or "--native-sleeve" in OS.get_cmdline_user_args()):
 			probe=SoftProbe.new()
-		coupled=not probe and "--coupled-sleeve" in OS.get_cmdline_user_args()
-		sweep_arm=coupled and "--swept-arm" in OS.get_cmdline_user_args()
-		local_arm=sweep_arm and "--arm-local" in OS.get_cmdline_user_args()
-		native_enabled=local_arm and "--native-panel" in OS.get_cmdline_user_args()
-		sync_contact=native_enabled and "--sync-contact" in OS.get_cmdline_user_args()
-		fit_supports=native_enabled and "--fit-supports" in OS.get_cmdline_user_args()
-		jolt_folds=native_enabled and "--jolt-folds" in OS.get_cmdline_user_args()
-		if native_enabled and "--pocket-sleeves" in OS.get_cmdline_user_args() and "--surface-fit" in OS.get_cmdline_user_args():
+		coupled=not probe and (packaged_bag or "--coupled-sleeve" in OS.get_cmdline_user_args())
+		sweep_arm=coupled and (packaged_bag or "--swept-arm" in OS.get_cmdline_user_args())
+		local_arm=sweep_arm and (packaged_bag or "--arm-local" in OS.get_cmdline_user_args())
+		native_enabled=local_arm and (packaged_bag or "--native-panel" in OS.get_cmdline_user_args())
+		sync_contact=native_enabled and (packaged_bag or "--sync-contact" in OS.get_cmdline_user_args())
+		fit_supports=native_enabled and (packaged_bag or "--fit-supports" in OS.get_cmdline_user_args())
+		jolt_folds=native_enabled and (packaged_bag or "--jolt-folds" in OS.get_cmdline_user_args())
+		if native_enabled and (packaged_bag or ("--pocket-sleeves" in OS.get_cmdline_user_args() and "--surface-fit" in OS.get_cmdline_user_args())):
 			for i in rest.size(): fitted_bind.append(rest[i]+cut_offset[i])
-			var edits = JSON.parse_string(FileAccess.get_file_as_string("res://art/cloth/pocket-oriented.json"))
+			var edits = data.far_rebind if packaged_bag else JSON.parse_string(FileAccess.get_file_as_string("res://art/cloth/pocket-oriented.json"))
 			# The front and lining share weights. Keep the original pair IDs.
 			for edit in edits:
 				var row: Array = binding.far[int(edit[0])]
 				assert(row[0]==edit[1] and row[1]==edit[2])
 				binding.far[int(edit[0])]=row.slice(0,2)+binding.near[int(edit[3])].slice(2)
 				rebound_pairs+=1
-		sweep_faces=sync_contact and jolt_folds and not rim_loops[0].is_empty() and "--face-sweep" in OS.get_cmdline_user_args()
+		sweep_faces=sync_contact and jolt_folds and not rim_loops[0].is_empty() and (packaged_bag or "--face-sweep" in OS.get_cmdline_user_args())
 		if sync_contact: prior_axes.resize(rest.size())
 		if sweep_arm: relative_surface.resize(rest.size())
 		plane_offset.resize(rest.size())
@@ -182,7 +184,7 @@ func add_panel(panel: Dictionary) -> void:
 		anchors.append(offset+int(measure[0]))
 		reach.append(float(measure[1])*1.03+.005)
 	var cuff_loop := PackedInt32Array()
-	if OS.get_cmdline_user_args().has("--pocket-sleeves") and OS.get_cmdline_user_args().has("--rim-contact"):
+	if packaged_bag or (OS.get_cmdline_user_args().has("--pocket-sleeves") and OS.get_cmdline_user_args().has("--rim-contact")):
 		for entry in panel.rings[-1]:
 			var node := offset+int(entry)
 			if cuff_sites[node] and not cuff_loop.has(node): cuff_loop.append(node)
@@ -311,13 +313,13 @@ func tick(frames: Array[Transform3D], belt: Transform3D, cuff: Array[Transform3D
 			for k in active_range.size():
 				var kernel=ClassDB.instantiate("SleevePanel")
 				var ok:bool=kernel.configure({"sweep":sweep_faces,"rim":rim_loops[k],"part":active_range[k],"span":face_ranges[k],"side":k,
-					"reconcile":OS.get_cmdline_user_args().has("--reconcile-history"),
+					"reconcile":not packaged_bag and OS.get_cmdline_user_args().has("--reconcile-history"),
 					"spread":material_points,"worn":rest,"softness":1.5 if jolt_folds else 0.,
 					"mass":inverse_mass,"reach":reach,"weight":arm_weight,"folded":folded_by_side[k],
 					"areas":material_area,"radii":PackedFloat32Array(Saya.RADII),"blade":PackedVector3Array(Saya.POINTS),
 					"anchors":anchors,"tri":triangles,"edges":steps_by_side[k],"hinges":hinges_by_side[k],
 					"bends":bends_by_side[k],"gaps":gap_by_side[k]})
-				if not ok:
+				if not ok or (packaged_bag and kernel.backend()!="panel-sweep-v1"):
 					push_error("Incompatible native sleeve topology")
 					host.get_tree().quit(1)
 					return

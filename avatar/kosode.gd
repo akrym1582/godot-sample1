@@ -397,7 +397,12 @@ func init(full := false, skin_binds := FIT, profile: Profiles = null) -> void:
 		stitched_lip_start=size
 		size+=2
 	var allow_study := native_bag or not OS.get_cmdline_user_args().has("--bag-trial")
-	if allow_study and shaped_sleeve and OS.is_debug_build() and OS.get_cmdline_user_args().has("--continuous-sleeve-study"):
+	if native_bag and FileAccess.file_exists("res://panel/bag.json"):
+		var data = JSON.parse_string(FileAccess.get_file_as_string("res://panel/bag.json"))
+		if data is Dictionary and data.get("version")==1:
+			continuous=SleeveSurface.new(data,size,true,true)
+			size+=continuous.rest.size()
+	elif allow_study and shaped_sleeve and OS.is_debug_build() and OS.get_cmdline_user_args().has("--continuous-sleeve-study"):
 		var study = JSON.parse_string(FileAccess.get_file_as_string(SleeveSurface.Source))
 		if study is Dictionary and study.get("version")==1:
 			if OS.get_cmdline_user_args().has("--sleeve-cut-study"):

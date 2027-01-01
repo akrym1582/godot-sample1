@@ -15,7 +15,7 @@ static func read() -> Dictionary:
 		push_error("Motion Lab model registry: "+problem)
 		return {}
 	# Only a staged D build opts in. Preserve every existing registration.
-	if OS.is_debug_build() and "--bag-trial" in OS.get_cmdline_user_args():
+	if OS.is_debug_build() and "--bag-trial" in OS.get_cmdline_user_args() and data.default!="traveler-pocket-d":
 		var trial: Dictionary = {}
 		for entry: Dictionary in data.models:
 			if entry.id=="traveler-woven-shaped":
@@ -30,6 +30,15 @@ static func read() -> Dictionary:
 		data.default=trial.id
 		if not error_for(data).is_empty():
 			push_error("Invalid D registration")
+			return {}
+	for entry: Dictionary in data.models:
+		if not entry.get("native_bag", false):
+			continue
+		if data.models.size()!=1 or data.default!=entry.id or entry.id!="traveler-pocket-d":
+			push_error("Invalid packaged sleeve registration")
+			return {}
+		if not ClassDB.class_exists("SleevePanel") or Engine.physics_ticks_per_second!=60:
+			push_error("Packaged sleeve needs the native panel and 60 Hz physics")
 			return {}
 	registry = data
 	return registry

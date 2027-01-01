@@ -8,6 +8,7 @@ import sys
 import zipfile
 
 apk, abi, source = sys.argv[1:4]
+trial = sys.argv[4:] in (["trial"], ["trial-replay"])
 ui = sys.argv[4:] == ["ui"]
 machine = {"arm64-v8a": 183, "x86_64": 62}[abi]
 
@@ -41,11 +42,28 @@ with zipfile.ZipFile(apk) as z, open(apk, "rb") as f:
     require(notice in z.read("assets/GodotNotices.txt"), "missing in-app notice")
     require(b"sleeve_init" in z.read("assets/panel/sleeve.gdextension"), "descriptor missing")
     require(b"panel/sleeve.gdextension" in z.read("assets/.godot/extension_list.cfg"), "not registered")
-    for name in ("intrinsic", "spread-cut", "local-folds"):
+    if trial:
+        import json
+        catalog = json.loads(z.read("assets/motion_lab/catalog.json"))
+        require(len(catalog["clips"]) == 72, "motion catalog")
+        config = json.loads(z.read("assets/motion_lab/models.json"))
+        require(config["default"] == "traveler-pocket-d" and len(config["models"]) == 1 and
+                config["models"][0]["native_bag"], "single D model")
+        require(z.read("assets/panel/bag.json") == pathlib.Path("panel/bag.json").read_bytes(), "bag topology payload")
+        require(not any(x.startswith("assets/art/") or "traveler-continuous-study" in x for x in z.namelist()), "comparison assets present")
+        command_line = z.read("assets/_cl_") if "assets/_cl_" in z.namelist() else b""
+        require(b"--native-panel" not in command_line and b"--bag-trial" not in command_line, "solver needs flags")
+        if sys.argv[-1] == "trial":
+            require(b"PanelReplay" not in z.read("assets/project.binary") and b"--fixed-fps" not in command_line, "UI uses replay")
+        else:
+            require(b"PanelReplay" in z.read("assets/project.binary"), "missing replay")
+    for name in () if trial else ("intrinsic", "spread-cut", "local-folds"):
         resource = f"art/cloth/{name}.json"
         require(z.read(f"assets/{resource}") == pathlib.Path(resource).read_bytes(), resource)
     require(not any(entry.endswith(".blend") for entry in z.namelist()), "unexpected Blender source")
-    if ui:
+    if trial:
+        pass
+    elif ui:
         require(b"PanelReplay" not in z.read("assets/project.binary") and
                 b"--fixed-fps" not in z.read("assets/_cl_"), "test override in UI")
     else:
@@ -57,7 +75,7 @@ with zipfile.ZipFile(apk) as z, open(apk, "rb") as f:
             require(z.read("assets/"+path)==pathlib.Path(path).read_bytes(),path)
         for flag in (b"--bag-trial", b"--pocket-sleeves", b"--surface-fit", b"--rim-contact", b"--face-sweep"):
             require(flag in z.read("assets/_cl_"),str(flag))
-    require(b"--native-panel" in z.read("assets/_cl_") and
+    require(trial or b"--native-panel" in z.read("assets/_cl_") and
             b"--jolt-folds" in z.read("assets/_cl_"), "missing replay arguments")
     for path in libs:
         item = z.getinfo(path)
