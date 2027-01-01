@@ -45,6 +45,10 @@ func run() -> void:
 		touch(mode,false,4)
 	check(s.sweep_arm==args.has("--swept-arm"),"predicted arm contact mode")
 	check(s.local_arm==args.has("--arm-local"),"local arm prediction mode")
+	check(s.native_enabled==args.has("--native-panel"),"explicit native kernel")
+	if s.native_enabled:
+		check(s.panels.size()==2 and s.panels[0].get_class()=="SleevePanel","two active native material panels")
+		check(s.sync_contact==args.has("--sync-contact") and s.fit_supports==args.has("--fit-supports"),"native time and supports")
 	var coverage
 	var run_window := args.has("--run-coverage")
 	var first_run := roundi(138.*hz/60.)
@@ -53,6 +57,12 @@ func run() -> void:
 		coverage=preload("res://tests/arm_coverage.gd").new(game.model,near)
 		check(not coverage.faces.is_empty() and not coverage.vertices.is_empty(),"arm coverage sample")
 		dump(path+".arm",[coverage.vertices,coverage.segments,coverage.faces])
+	var start_counts: Array[int]=[]
+	if s.native_enabled:
+		for panel in s.panels:
+			start_counts.append(panel.solved_steps())
+			check(panel.backend()==("panel-jph-dihedral-v1" if args.has("--jolt-folds") else "panel-material-v1"),"native solver identity")
+			check(panel.supports(PackedVector3Array()).is_empty(),"reject invalid panel length")
 	var previous:=Time.get_ticks_usec()
 	var times:=PackedFloat32Array()
 	var peak:=0.
@@ -79,9 +89,24 @@ func run() -> void:
 			for link in links:
 				peak=maxf(peak,s.pos[int(link.x)].distance_to(s.pos[int(link.y)])/link.z)
 	dump(path+".time",[times])
+	if s.native_enabled:
+		for side in 2:
+			var kernel=s.panels[side]
+			var completed:int=kernel.solved_steps()-start_counts[side]
+			print("NATIVE ",kernel.backend()," side ",side," steps ",completed)
+			check(completed>=hz*7-1,"native substeps during touch replay")
+		check(s.pos.size()==330 and s.previous.size()==330,"native state lengths")
+		var finite:=true
+		for i in s.pos.size():
+			finite=finite and s.pos[i].is_finite() and s.previous[i].is_finite()
+		check(finite,"finite native material and history")
+		if s.fit_supports:
+			print("SUPPORT max residual mm ",s.support_error*1000.," -> ",s.adjusted_error*1000.," max shift mm ",s.support_shift*1000.)
+			check(s.adjusted_error<s.support_error and s.adjusted_error<.001 and s.support_shift<.03,"paired support mismatch reduced")
 	if s.probe: check(s.probe.pin_error<.0001,"pin accuracy")
 	check(game.model.close==near,"LOD held")
 	check(peak<3.,"peak strain %.3f" % peak)
+	if s.native_enabled: print("PANEL_REPLAY_FAIL" if failed else "PANEL_REPLAY_PASS")
 	quit(int(failed))
 
 # Replay the same input at the previously observed overshoot, including

@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# Only for an ephemeral CI runner with its own empty Android home.
+set -euo pipefail
+: "${RUNNER_TEMP:?}"
+: "${ANDROID_HOME:?}"
+[[ ${GITHUB_ACTIONS:-} == true && -f ${1:?x86_64 verification APK} ]]
+export PATH="$ANDROID_HOME/platform-tools:$PATH"
+sudo chown "$USER" /dev/kvm
+image='system-images;android-35;default;x86_64'
+bin="$ANDROID_HOME/cmdline-tools/latest/bin"
+"$bin/sdkmanager" emulator "$image"
+export ANDROID_AVD_HOME="$RUNNER_TEMP/panel-avd"
+mkdir -p "$ANDROID_AVD_HOME"
+echo no | "$bin/avdmanager" create avd -n panel -p "$ANDROID_AVD_HOME/panel.avd" -k "$image" --device pixel_6
+config="$ANDROID_AVD_HOME/panel.avd/config.ini"
+sed -i -E '/^hw\.lcd\.(width|height|density)[[:space:]]*=/d' "$config"
+printf '\nhw.lcd.width=540\nhw.lcd.height=960\nhw.lcd.density=180\n' >> "$config"
+"$ANDROID_HOME/emulator/emulator" -avd panel -no-window -no-audio -no-snapshot -no-boot-anim -gpu swangle -accel on -memory 3072 -cores 2 > "$RUNNER_TEMP/panel-boot.log" 2>&1 &
+pid=$!
+trap 'kill "$pid" || true' EXIT
+for i in {1..100}; do
+    kill -0 "$pid"
+    if [[ $(adb shell getprop sys.boot_completed | tr -d '\r') == 1 ]]; then break; fi
+    sleep 2
+done
+test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1
+adb shell input keyevent 82
+adb shell wm dismiss-keyguard
+adb install "$1"
+adb logcat -c
+adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n org.islandlife.panelverify.x86/com.godot.game.GodotAppLauncher
+log="$RUNNER_TEMP/panel.log"
+for i in {1..120};do
+    sleep 2
+    adb logcat -d >"$log"
+    if grep -q 'PANEL_REPLAY_' "$log";then break;fi
+    if grep -qE 'Fatal signal|FATAL EXCEPTION|SCRIPT ERROR' "$log";then break;fi
+done
+grep -Ei 'godot|crash|PANEL_REPLAY_|NATIVE panel-|FATAL EXCEPTION' "$log" | tail -80
+for side in 0 1;do grep -q "NATIVE panel-jph-dihedral-v1 side $side steps" "$log"; done
+grep -q 'PANEL_REPLAY_PASS' "$log"
+if grep -Eq 'SCRIPT ERROR|PANEL_REPLAY_FAIL|Fatal signal|FATAL EXCEPTION' "$log";then exit 1;fi

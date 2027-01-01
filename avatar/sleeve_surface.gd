@@ -24,6 +24,17 @@ var probe: SoftProbe
 var coupled := false
 var sweep_arm := false
 var local_arm := false
+var panels := []
+var native_enabled := false
+var sync_contact := false
+var prior_limbs := [PackedVector3Array(), PackedVector3Array()]
+var prior_axes := PackedVector3Array()
+var prior_belt := Transform3D.IDENTITY
+var fit_supports := false
+var jolt_folds := false
+var support_shift := 0.
+var support_error := 0.
+var adjusted_error := 0.
 var previous_wrist:=[Vector3.ZERO,Vector3.ZERO]
 var previous_carrier := Vector3.ZERO
 var relative_surface := PackedVector3Array()
@@ -111,6 +122,11 @@ func _init(data: Dictionary, first_bind: int, opening_study := false) -> void:
 		coupled=not probe and "--coupled-sleeve" in OS.get_cmdline_user_args()
 		sweep_arm=coupled and "--swept-arm" in OS.get_cmdline_user_args()
 		local_arm=sweep_arm and "--arm-local" in OS.get_cmdline_user_args()
+		native_enabled=local_arm and "--native-panel" in OS.get_cmdline_user_args()
+		sync_contact=native_enabled and "--sync-contact" in OS.get_cmdline_user_args()
+		fit_supports=native_enabled and "--fit-supports" in OS.get_cmdline_user_args()
+		jolt_folds=native_enabled and "--jolt-folds" in OS.get_cmdline_user_args()
+		if sync_contact: prior_axes.resize(rest.size())
 		if sweep_arm: relative_surface.resize(rest.size())
 		plane_offset.resize(rest.size())
 		motion.resize(rest.size())
@@ -264,7 +280,27 @@ func tick(frames: Array[Transform3D], belt: Transform3D, cuff: Array[Transform3D
 			reset=true
 		probe.capsule(6,world*(belt*Vector3(0,.89,0)),world*(belt*Vector3(0,1.26,0)))
 	var inv := belt.affine_inverse()
-	if upper_contact.is_empty(): set_rest_contacts(bind_shoulders)
+	if upper_contact.is_empty():
+		set_rest_contacts(bind_shoulders)
+		if native_enabled:
+			if not ClassDB.class_exists("SleevePanel") or not opening_boundary:
+				push_error("The explicit native study requires the panel extension and cut opening")
+				host.get_tree().quit(1)
+				return
+			for k in active_range.size():
+				var kernel=ClassDB.instantiate("SleevePanel")
+				var ok:bool=kernel.configure({"part":active_range[k],"span":face_ranges[k],"side":k,
+					"reconcile":OS.get_cmdline_user_args().has("--reconcile-history"),
+					"spread":material_points,"worn":rest,"softness":1.5 if jolt_folds else 0.,
+					"mass":inverse_mass,"reach":reach,"weight":arm_weight,"folded":folded_by_side[k],
+					"areas":material_area,"radii":PackedFloat32Array(Saya.RADII),"blade":PackedVector3Array(Saya.POINTS),
+					"anchors":anchors,"tri":triangles,"edges":steps_by_side[k],"hinges":hinges_by_side[k],
+					"bends":bends_by_side[k],"gaps":gap_by_side[k]})
+				if not ok:
+					push_error("Incompatible native sleeve topology")
+					host.get_tree().quit(1)
+					return
+				panels.append(kernel)
 	stable_down=down
 	var wind := clampf(draft,0.,6.) if airflow else 0.
 	billow=lerpf(billow,smoothstep(.6,5.5,wind),1.-exp(-rate*9.))
@@ -322,6 +358,19 @@ func tick(frames: Array[Transform3D], belt: Transform3D, cuff: Array[Transform3D
 		if strain_rates:
 			force=down*9.81*h2
 		var shoulder := shoulders[side]
+		var end_limb := PackedVector3Array()
+		var origin_limb := PackedVector3Array()
+		var end_normal := PackedVector3Array()
+		var end_plane := PackedVector3Array()
+		var old_belt := belt
+		if sync_contact:
+			end_limb=PackedVector3Array([shoulder,elbow,wrist,hand])
+			if reset or prior_limbs[side].is_empty():
+				origin_limb=end_limb
+			else:
+				old_belt=Transform3D(move.basis)*prior_belt
+				for point in prior_limbs[side]: origin_limb.append(move.basis*point)
+			prior_limbs[side]=end_limb
 		var arm_bounds := capsule_bounds(shoulder,elbow,.060)
 		var forearm_bounds := capsule_bounds(elbow,wrist,.047)
 		var hand_bounds := capsule_bounds(wrist,hand,.044)
@@ -380,6 +429,15 @@ func tick(frames: Array[Transform3D], belt: Transform3D, cuff: Array[Transform3D
 				for node in opening_nodes[side]:
 					target[node]=cuff[side]*material_rim[node]
 			fit_opening(opening_nodes[side],(wrist-elbow).normalized())
+		if fit_supports:
+			var band:Array=panels[side].supports(target)
+			target=band[0]
+			support_error=maxf(support_error,band[1])
+			adjusted_error=maxf(adjusted_error,band[2])
+			support_shift=maxf(support_shift,band[3])
+		if sync_contact:
+			end_normal=arm_normal.duplicate()
+			end_plane=arm_plane.duplicate()
 		if probe:
 			probe.capsule(3*side,world*shoulder,world*elbow)
 			probe.capsule(3*side+1,world*elbow,world*wrist)
@@ -392,48 +450,82 @@ func tick(frames: Array[Transform3D], belt: Transform3D, cuff: Array[Transform3D
 					pos[i]=start_pose[i] if not reset else target[i]
 					previous[i]=pos[i]
 		for substep in passes:
+			var sample_belt := belt
+			var sample_inv := inv
+			if sync_contact:
+				var t := float(substep+1)/passes
+				shoulder=origin_limb[0].lerp(end_limb[0],t)
+				elbow=origin_limb[1].lerp(end_limb[1],t)
+				wrist=origin_limb[2].lerp(end_limb[2],t)
+				hand=origin_limb[3].lerp(end_limb[3],t)
+				sample_belt=old_belt.interpolate_with(belt,t)
+				sample_inv=sample_belt.affine_inverse()
+				for i in range(part.x,part.y):
+					if arm_weight[i]<=0.:continue
+					arm_plane[i]=end_plane[i]-relative_surface[i]*(passes-substep-1)
+					if not reset:
+						arm_normal[i]=(move.basis*prior_axes[i]).lerp(end_normal[i],t).normalized()
+					if substep==passes-1: prior_axes[i]=end_normal[i]
 			var step_before := last_step if substep==0 else h
 			var step_ratio := h/maxf(h*.5,step_before)
-			if strain_rates:
-				for i in range(part.x,part.y):
-					if inverse_mass[i]>0.:
-						motion[i]=((pos[i]-previous[i])*step_ratio-carrier).limit_length(15.*h)
-				Rates.relax(pos,motion,inverse_mass,side_edges,stretch_loss)
-				Rates.flex(pos,motion,inverse_mass,hinges_by_side[side],bend_loss)
-			for i in range(part.x,part.y):
+			if native_enabled:
+				var air:=carrier
+				if not airflow and draft>0.: air-=down*maxf(0.,carrier.dot(down))
+				var prediction:Array=panels[side].predict(pos,previous,{
+					"target":target,"motion":motion,"normal":arm_normal,"plane":arm_plane,
+					"previous_normals":smooth_normals,"surface":relative_surface,"basis":move.basis,
+					"carrier":carrier,"gravity":force,"air":air,"gain":maxf(impact,swing[side]),
+					"dt":h,"ratio":step_ratio,"remaining":passes-substep-1,
+					"back":1 if sync_contact else passes-substep,"reset":reset,"stretch":stretch_loss,"bend":bend_loss})
+				pos=prediction[0]
+				previous=prediction[1]
+			else:
 				if strain_rates:
-					if inverse_mass[i]==0.:
-						pos[i]=target[i]-motion[i]*(passes-substep-1)
+					for i in range(part.x,part.y):
+						if inverse_mass[i]>0.:
+							motion[i]=((pos[i]-previous[i])*step_ratio-carrier).limit_length(15.*h)
+					Rates.relax(pos,motion,inverse_mass,side_edges,stretch_loss)
+					Rates.flex(pos,motion,inverse_mass,hinges_by_side[side],bend_loss)
+				for i in range(part.x,part.y):
+					if strain_rates:
+						if inverse_mass[i]==0.:
+							pos[i]=target[i]-motion[i]*(passes-substep-1)
+							continue
+						var delta := motion[i]
+						if not reset:
+							var normal := (move.basis*smooth_normals[i]).normalized()
+							# The descent A/B switch only removes the downward root speed.
+							var relative := delta+carrier
+							if not airflow and draft>0.: relative-=down*maxf(0.,carrier.dot(down))
+							delta+=Rates.pressure(relative,normal)
+						if (impact>0. or swing[side]>0.) and arm_weight[i]>.01:
+							var plane:=arm_plane[i]-relative_surface[i]*(1 if sync_contact else passes-substep)
+							var n:=arm_normal[i]
+							var before:float=(pos[i]-plane).dot(n)
+							var slip:=delta-relative_surface[i]
+							var approach:float=-slip.dot(n)
+							if approach>maxf(before,0.):
+								var reaction:float=(approach-maxf(before,0.))*arm_weight[i]*maxf(impact,swing[side])
+								var lateral:=slip.slide(n)
+								delta+=n*reaction-lateral.limit_length(.38*reaction)
+						previous[i]=pos[i]-carrier
+						pos[i]+=delta+force
 						continue
-					var delta := motion[i]
-					if not reset:
-						var normal := (move.basis*smooth_normals[i]).normalized()
-						# The descent A/B switch only removes the downward root speed.
-						var relative := delta+carrier
-						if not airflow and draft>0.: relative-=down*maxf(0.,carrier.dot(down))
-						delta+=Rates.pressure(relative,normal)
-					if (impact>0. or swing[side]>0.) and arm_weight[i]>.01:
-						var plane:=arm_plane[i]-relative_surface[i]*(passes-substep)
-						var n:=arm_normal[i]
-						var before:float=(pos[i]-plane).dot(n)
-						var slip:=delta-relative_surface[i]
-						var approach:float=-slip.dot(n)
-						if approach>maxf(before,0.):
-							var reaction:float=(approach-maxf(before,0.))*arm_weight[i]*maxf(impact,swing[side])
-							var lateral:=slip.slide(n)
-							delta+=n*reaction-lateral.limit_length(.38*reaction)
-					previous[i]=pos[i]-carrier
-					pos[i]+=delta+force
-					continue
-				if inverse_mass[i]==0.:
-					pos[i]=target[i]
-					continue
-				var v := (pos[i]-previous[i])*step_ratio
-				previous[i]=pos[i]
-				pos[i]+=v.limit_length(15.*h)*damping+force
+					if inverse_mass[i]==0.:
+						pos[i]=target[i]
+						continue
+					var v := (pos[i]-previous[i])*step_ratio
+					previous[i]=pos[i]
+					pos[i]+=v.limit_length(15.*h)*damping+force
 			for i in range(part.x,part.y):
-				var probe := inv*pos[i]
+				var probe := sample_inv*pos[i]
 				skirt_width[i]=skirt.call(probe,side) if probe.y>.66 and probe.y<1.005 and absf(probe.z)<.31 else 0.
+			if native_enabled:
+				var result:Array=panels[side].solve(pos,previous,PackedVector3Array([shoulder,elbow,wrist,hand]),
+					arm_normal,arm_plane,sample_belt,skirt_width)
+				pos=result[0]
+				previous=result[1]
+				continue
 			for sweep in 8:
 				if local_folds:
 					local_edges(side_edges,folded_by_side[side],sweep%2==0)
@@ -474,7 +566,7 @@ func tick(frames: Array[Transform3D], belt: Transform3D, cuff: Array[Transform3D
 				for i in range(part.x,part.y):
 					if contact_normals[i]==Vector3.ZERO:
 						continue
-					var guard := belt.basis*Saya.push(inv*pos[i])
+					var guard := sample_belt.basis*Saya.push(sample_inv*pos[i])
 					var correction := guard-inward_component(guard,contact_normals[i])
 					pos[i]+=correction
 					previous[i]+=correction
@@ -510,6 +602,7 @@ func tick(frames: Array[Transform3D], belt: Transform3D, cuff: Array[Transform3D
 					var change := projected-sep
 					pos[i]+=change
 					previous[i]+=change
+	if sync_contact: prior_belt=belt
 	if audit.is_valid(): audit.call("final")
 	if probe: probe.transfer(world,pos,target,reset,velocity,rate)
 	last_step=h

@@ -99,11 +99,11 @@ compatibility_minimum = "4.8"
 linux.debug.x86_64 = "res://study/sleeve.so"
 ```
 
-Android would require separate NDK arm64-v8a and x86_64 builds of both
+The earlier #62 proof would require separate NDK arm64-v8a and x86_64 builds of both
 libraries and matching bindings, consistent precision, STL and CPU flags,
 16 KB page support, verified packaging and on-device profiling. There is
 no supported route through Godot's private Jolt objects. This is not an
-Android implementation.
+Android implementation of the original comparison. See the new portable panel section below.
 
 ## Physical mesh audit
 
@@ -234,3 +234,91 @@ combined forearm misses in the initial near run fall from 365 to 67 of
 per-vertex closing-speed gate alone reduced that peak only to 244 and
 worsened the 228–238 window from 53 to 150. Keep all variants out of
 the default player. Stretched segments and runtime cost remain blockers.
+
+## Portable panel experiment on top of #64
+
+This is **opt-in research**, not a release profile. No binaries or active
+descriptors in the tree. Work in a fresh disposable checkout of the PR
+with the official Godot 4.8 standard-precision editor, Linux x86_64, C++17,
+GNU binutils and SCons 4.9.1. Use a new private directory outside the project.
+Each build verifies the archives for Jolt 5.6.0 and godot-cpp (4.8 API)
+at the revisions in build-panel.sh. Do not reuse another user's build cache.
+
+```bash
+out=$(mktemp -d)
+bash tools/cloth/native/build-panel.sh linux "$out"
+mkdir panel
+cp "$out/linux/libpanel.so" panel/
+cat >panel/sleeve.gdextension <<'DESC'
+[configuration]
+entry_symbol = "sleeve_init"
+compatibility_minimum = "4.8"
+[libraries]
+linux.debug.x86_64 = "res://panel/libpanel.so"
+DESC
+godot --headless --import
+opts=(--continuous-sleeve-study --sleeve-cut-study --intrinsic-study --local-folds
+      --strain-rates --coupled-sleeve --swept-arm --arm-local --native-panel
+      --sync-contact --fit-supports --jolt-folds)
+godot --headless --fixed-fps 60 --script tests/sleeve_cut_lab.gd -- "${opts[@]}"
+for hz in 30 60 90; do
+  for lod in near far; do
+    godot --headless --fixed-fps "$hz" --script tests/cloth_transfer.gd -- "$lod" "$out/$lod-$hz" "$hz" "${opts[@]}"
+  done
+done
+python3 tools/cloth/inspect_transfer.py "$out/near-60"
+godot --headless --fixed-fps 60 --script tests/descent_cloth.gd -- --rounded "${opts[@]}"
+```
+
+The last command currently fails the double-jump settling limit. Do not
+relax that gate. For the on-screen comparison run `godot -- "${opts[@]}"`
+and switch from Woven to Rounded. The touch replay checks both C++ instance
+identities and completed substeps. Removing all flags from --native-panel
+onward gives #64. Adding those flags one at a time compares the material
+port, synchronized contact, fitted supports and finally Jolt fold graph.
+The additional --reconcile-history experiment reduces blocked velocity,
+but worsens the double landing and is not part of the candidate.
+
+* Godot sends 330 material points in two panels, the worn reference, blade
+  samples, arm and belt frames, per-point skirt envelope and material bounds.
+  The 216-point hakama stays on the normal solver. Render transfer is unchanged.
+* Both endpoint targets on each overconstrained fixed link may slide by
+  half the excess per iteration. The 21 links have no free inverse mass.
+  This changes the boundary, not the rest lengths. A small link residual
+  does not prove a good fit. At 60 Hz, the largest support shift was 21.86 mm.
+* C++ handles relative damping, separate aerodynamic pressure, integration,
+  signed bend and length limits, reach, area ceilings and point/edge contact.
+  The hybrid uses Jolt SoftBodySharedSettings::CreateConstraints on the spread
+  cut, then calculates only bend references in the worn pose. It reuses Jolt
+  geometry and the signed dihedral gradient with bounded corrections in the
+  garment loop. It does not run a second rigid world or call Jolt CustomUpdate.
+  The #62 --native-sleeve option remains the full independent Jolt comparator.
+  Its missing garment contacts and air model make timings non-equivalent.
+* The solver uses local unilateral projections, not full continuous collision
+  or general self-contact. It cannot guarantee fabric length or thickness.
+  In 15 near poses the mean of per-pose rendered p95 lengths for edges above
+  5 mm was 1.359 times the cut. Turn frame 228 still has 24.21 to 58.91 mm.
+  The result is not suitable for default use.
+
+### Android installation check only
+
+Set ANDROID_HOME, install NDK 27.3.13750724 (r27d), build-tools 36.1.0
+and the normal 4.8 debug template, then from a clean tracked tree run
+
+```bash
+for abi in arm64-v8a x86_64; do
+    bash tools/cloth/native/build-panel.sh "$abi" "$out"
+done
+bash tools/cloth/native/check-export.sh "$out"
+```
+
+The validation harness exports the actual Android and Android CI presets
+in an isolated copy with separate app IDs, test scripts and a disposable
+verification key. It assembles a test runner, not an update or a trial APK.
+It verifies both packages and their single ABI, registration, MIT notices,
+SHA-identical payload, 16 KiB ELF LOAD segments and ZIP alignment. Jolt and
+the binding are statically linked with hidden visibility. Only sleeve_init
+is exported. No access to Godot's private C++ ABI. The independent CI job
+runs the packaged x86_64 replay on API 35. Its result says nothing about
+ARM64 handset frame time. Normal game CI runs separately. Never distribute
+the validation builds. Retain THIRD_PARTY.txt with any derivative extension.

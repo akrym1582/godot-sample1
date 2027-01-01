@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# Diagnostic exports only. Run from project root with an already configured
+# Godot 4.8 Android debug SDK. Never overwrite the source project or presets.
+set -euo pipefail
+root=$(realpath "${1:?external build-panel.sh work directory}")
+tools="${ANDROID_HOME:?}/build-tools/36.1.0"
+stage=$(mktemp -d "$root/verify.XXXXXXXX")
+echo "$stage"
+git ls-files -z -- . ':!art' | tar --null -T - -cf - | tar -xf - -C "$stage"
+cd "$stage"
+# Fresh local key for installation verification only. Never use a release key.
+export PANEL_PASS
+PANEL_PASS=$(openssl rand -hex 20)
+keytool -genkeypair -alias panel -keyalg RSA -keysize 2048 -validity 3 -dname CN=Verification -keystore "$stage.p12" -storepass:env PANEL_PASS
+trap 'unset PANEL_PASS; unlink "$stage.p12"' EXIT
+mkdir panel
+for abi in arm64-v8a x86_64 linux; do
+    mkdir "panel/$abi"
+    cp "$root/$abi/libpanel.so" "panel/$abi/"
+    cmp "$root/$abi/THIRD_PARTY.txt" "$root/linux/THIRD_PARTY.txt"
+done
+cp "$root/linux/THIRD_PARTY.txt" panel/
+cat >panel/sleeve.gdextension <<'EOF'
+[configuration]
+entry_symbol = "sleeve_init"
+compatibility_minimum = "4.8"
+[libraries]
+linux.debug.x86_64 = "res://panel/linux/libpanel.so"
+android.debug.arm64 = "res://panel/arm64-v8a/libpanel.so"
+android.debug.x86_64 = "res://panel/x86_64/libpanel.so"
+EOF
+sed -i 's/include_filter="/include_filter="panel\/THIRD_PARTY.txt,/;s/org.islandlife.prototype"/org.islandlife.panelverify.arm"/;s/org.islandlife.ci"/org.islandlife.panelverify.x86"/;s/package\/name="IslandLife"/package\/name="Panel verification"/' export_presets.cfg
+# Android runs the same opt-in touch replay. Production filters/presets stay intact.
+sed -i 's/exclude_filter="tests\/\*,/exclude_filter="/;s/package\/signed=true/package\/signed=false\ncommand_line\/extra_args="--fixed-fps 60 --script res:\/\/tests\/cloth_transfer.gd -- near user:\/\/panel 60 --continuous-sleeve-study --sleeve-cut-study --intrinsic-study --local-folds --strain-rates --coupled-sleeve --swept-arm --arm-local --native-panel --fit-supports --sync-contact --jolt-folds"/' export_presets.cfg
+godot --headless --import >import.log 2>&1
+godot --headless --script tests/write_notices.gd
+for abi in arm64-v8a x86_64;do
+    preset=Android
+    if [[ $abi == x86_64 ]];then preset="Android CI";fi
+    apk="$stage-$abi.apk"
+    godot --headless --export-debug "$preset" "$stage-raw.apk" >"$abi.log" 2>&1 || { tail -40 "$abi.log";exit 1; }
+    "$tools/zipalign" -f -P 16 4 "$stage-raw.apk" "$stage-aligned.apk"
+    "$tools/apksigner" sign --ks "$stage.p12" --ks-pass env:PANEL_PASS --out "$apk" "$stage-aligned.apk"
+    "$tools/apksigner" verify --verbose --print-certs "$apk"
+    "$tools/zipalign" -c -P 16 -v 4 "$apk" >"$abi.align"
+    tail -1 "$abi.align"
+    "$tools/aapt" dump badging "$apk" | sed -n '/^package:/p; /^native-code:/p'
+    python3 tools/cloth/native/check-package.py "$apk" "$abi" "$root/$abi/libpanel.so"
+    sha256sum "$apk"
+done
