@@ -14,11 +14,18 @@ const Profiles = preload("res://avatar/cloth/profile.gd")
 var cloth_profile: Profiles
 var hanging_sleeve := false
 var free_sleeve := false
+var native_bag := false
 const Tube = preload("res://avatar/tube.gd")
 var tube: Tube
 const Kosode = preload("res://avatar/kosode.gd")
 var coat: Kosode
 var elapsed := 0.0
+
+func panel_status() -> Array:
+	if not coat or not coat.continuous or coat.continuous.panels.size()!=2:
+		return []
+	var p: Array = coat.continuous.panels
+	return [p[0].backend(),p[0].solved_steps(),p[1].backend(),p[1].solved_steps(),Engine.physics_ticks_per_second]
 
 func load_body(near: bool) -> Node3D:
 	return (NEAR if near else FAR).instantiate()
@@ -72,6 +79,7 @@ func _ready() -> void:
 		coat=Kosode.new()
 		coat.hanging_sleeve=hanging_sleeve
 		coat.free_sleeve=free_sleeve
+		coat.native_bag=native_bag
 		add_child(coat)
 		coat.init(full,meshes[0].skin.get_bind_count(),cloth_profile)
 	if not coat and "--tube" not in OS.get_cmdline_user_args():

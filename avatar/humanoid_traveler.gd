@@ -20,7 +20,12 @@ func _ready() -> void:
 		return
 	hanging_sleeve = cloth_profile.inertial_sleeve and registration.get("hanging_sleeve",false)
 	free_sleeve = hanging_sleeve and registration.get("free_sleeve",false)
+	native_bag=registration.id=="traveler-pocket-d"
 	super._ready()
+	if native_bag and (not coat or not coat.continuous or not coat.continuous.sweep_faces):
+		push_error("D native sleeve unavailable")
+		get_tree().quit(1)
+		return
 	if coat:
 		coat.underarm_drape = cloth_profile.inertial_sleeve and registration.get("underarm_drape",false)
 

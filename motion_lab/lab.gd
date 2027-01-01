@@ -440,7 +440,7 @@ func probe() -> void:
 	print("Motion Lab frame ",JSON.stringify({"frame":frame,"size":[get_window().size.x,get_window().size.y],
 		"clip":current,"time":stage.clock,"playing":stage.playing,"loop":stage.looping,"angle":stage.angle,
 		"near":stage.actor.close,"bones":stage.actor.rig.get_bone_count(),"game":point(game),
-		"model":stage.actor.registration.id,"profile":stage.actor.cloth_profile.id,"model_button":point(model_button),
+		"panel":stage.actor.panel_status(),"model":stage.actor.registration.id,"profile":stage.actor.cloth_profile.id,"model_button":point(model_button),
 		"underarm_drape":stage.actor.coat.underarm_drape,
 		"hanging_sleeve":stage.actor.coat.hanging_sleeve,
 		"free_sleeve":stage.actor.coat.free_sleeve,

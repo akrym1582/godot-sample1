@@ -14,6 +14,23 @@ static func read() -> Dictionary:
 	if not problem.is_empty():
 		push_error("Motion Lab model registry: "+problem)
 		return {}
+	# Only a staged D build opts in. Preserve every existing registration.
+	if OS.is_debug_build() and "--bag-trial" in OS.get_cmdline_user_args():
+		var trial: Dictionary = {}
+		for entry: Dictionary in data.models:
+			if entry.id=="traveler-woven-shaped":
+				trial=entry.duplicate(true)
+				break
+		if trial.is_empty() or not ClassDB.class_exists("SleevePanel") or Engine.physics_ticks_per_second!=60:
+			push_error("D trial needs the native panel, 60 Hz physics and the rounded profile")
+			return {}
+		trial.id="traveler-pocket-d"
+		trial.label="Traveler · Bag sleeve D"
+		data.models.append(trial)
+		data.default=trial.id
+		if not error_for(data).is_empty():
+			push_error("Invalid D registration")
+			return {}
 	registry = data
 	return registry
 

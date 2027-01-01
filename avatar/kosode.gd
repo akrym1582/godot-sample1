@@ -325,6 +325,7 @@ func hang(dt:float,down:Vector3,reset:bool,move:Transform3D,draft:float,frame_li
 	dt_last=h
 
 var extra_bind_start := 0
+var native_bag := false
 var stitched_lip_start := 0
 var body_bind_count := FIT
 
@@ -395,7 +396,8 @@ func init(full := false, skin_binds := FIT, profile: Profiles = null) -> void:
 	if woven_sleeve:
 		stitched_lip_start=size
 		size+=2
-	if shaped_sleeve and OS.is_debug_build() and OS.get_cmdline_user_args().has("--continuous-sleeve-study"):
+	var allow_study := native_bag or not OS.get_cmdline_user_args().has("--bag-trial")
+	if allow_study and shaped_sleeve and OS.is_debug_build() and OS.get_cmdline_user_args().has("--continuous-sleeve-study"):
 		var study = JSON.parse_string(FileAccess.get_file_as_string(SleeveSurface.Source))
 		if study is Dictionary and study.get("version")==1:
 			if OS.get_cmdline_user_args().has("--sleeve-cut-study"):
