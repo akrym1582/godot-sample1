@@ -276,7 +276,9 @@ func tick(frames: Array[Transform3D], belt: Transform3D, cuff: Array[Transform3D
 		var speed := -move.origin/rate if not reset else Vector3.ZERO
 		if not reset:
 			var acceleration := (speed-move.basis*previous_carrier).slide(down)/rate
-			impact=smoothstep(.010,.024,acceleration.length()/3600.)
+			# Regular coasting changes speed by up to 42 m/s². It does not
+			# warrant a new substep. Reserve it for a 1/3–1/2 radius jump.
+			impact=smoothstep(.016,.024,acceleration.length()/3600.)
 			if impact>0.: substep_rate=maxf(substep_rate,120.)
 		previous_carrier=speed
 	var passes := clampi(ceili(rate*substep_rate-.001),1,5)
