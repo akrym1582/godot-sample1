@@ -17,6 +17,8 @@ func run() -> void:
 	var packed := false
 	var full_figure := false
 	var face_study := false
+	var lighting := "game"
+	var light_matrix := false
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--rig-dir="): folder = arg.trim_prefix("--rig-dir=")
 		if arg.begins_with("--stills="): output = arg.trim_prefix("--stills=")
@@ -24,7 +26,17 @@ func run() -> void:
 		if arg=="--packed": packed = true
 		if arg=="--full-figure": full_figure = true
 		if arg=="--face-study": face_study = true
+		if arg.begins_with("--portrait-light="): lighting = arg.trim_prefix("--portrait-light=")
+		if arg=="--light-matrix": light_matrix = true
 	var world := stage()
+	if lighting!="game":
+		var environment: Environment = world.get_child(0).environment
+		environment.ambient_light_color = Color(0.88,0.88,0.88)
+		environment.ambient_light_energy = .97 if lighting=="soft" else .68
+		var key := world.get_child(1) as DirectionalLight3D
+		key.shadow_enabled = false
+		key.light_energy = .26 if lighting=="soft" else .65
+		key.rotation_degrees = Vector3(-25.,-14.,0.)
 	var actor := PackedPortraitTraveler.new() if packed else Candidate.new()
 	actor.folder = folder
 	world.add_child(actor)
@@ -52,11 +64,21 @@ func run() -> void:
 		DirAccess.make_dir_recursive_absolute(output)
 	for lod in ["near","far"]:
 		actor.update_detail(2.6 if lod=="near" else 5.)
+		if lighting=="matte":
+			for index in [2,3]:
+				var mesh := actor.meshes[index] as MeshInstance3D
+				var material := (mesh.mesh.surface_get_material(0) as StandardMaterial3D).duplicate() as StandardMaterial3D
+				material.vertex_color_use_as_albedo = false
+				material.albedo_color = Color(.64,.62,.60)
+				material.roughness = 1.
+				material.metallic_specular = 0.
+				mesh.material_override = material
 		var views := ["portrait","detail","angle"]
 		if full_figure:
 			views.append("full")
 		if face_study:
 			views = ["portrait","three-quarter","profile","full","blink","jaw"]
+			if light_matrix: views = ["portrait","three-quarter","full"]
 		for view in views:
 			var aim := MOUTH + Vector3.UP*(.024 if view=="portrait" else -.005)
 			var offset := FORWARD.rotated(Vector3.UP,.65 if view=="angle" else 0.)
