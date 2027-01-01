@@ -95,10 +95,43 @@ class SleevePanel : public RefCounted {
             move(f.a,a);move(f.b,b);move(f.c,c);
         }
     }
-    void patch(V *x,V *old) {
+    // Ordered cuff boundary, with opposite winding on the mirrored pattern.
+    // Only mobile rim endpoints can react. No ties across the pocket.
+    std::vector<int> rim;
+    void opening(V *x,V *old,const V *limb) {
+        if(rim.empty()) return;
+        V axis=(limb[2]-limb[1]).normalized();
+        V winding=side ? -axis : axis;
+        for(size_t j=0;j<rim.size();++j) {
+            int a=rim[j], b=rim[(j+1)%rim.size()];
+            if(!mass[a] && !mass[b]) continue;
+            V u=(x[a]-limb[2]).slide(axis), v=(x[b]-limb[2]).slide(axis);
+            V chord=v-u;
+            float length=chord.length();
+            if(length<1.e-6f) continue;
+            // Signed distance to the supporting line at the projected wrist.
+            // Limit to segments that actually approach the capsule.
+            float t=-u.dot(chord)/(length*length);
+            if((u+chord*std::clamp(t,0.f,1.f)).length_squared()>.055f*.055f) continue;
+            constexpr float clearance=.037f;
+            float error=clearance*length-u.cross(v).dot(winding);
+            if(error<=0) continue;
+            V along=chord*(clearance/length);
+            V ga=v.cross(winding)+along, gb=winding.cross(u)-along;
+            float den=mass[a]*ga.length_squared()+mass[b]*gb.length_squared();
+            if(den<1.e-9f) continue;
+            auto move=[&](int i,V gradient) {
+                V d=(gradient*(.6f*error*mass[i]/den)).limit_length(.006f);
+                x[i]+=d;old[i]+=d;
+            };
+            move(a,ga);move(b,gb);
+        }
+    }
+    void patch(V *x,V *old,const V *limb) {
         for(int i=first;i<end;i++) offsets[i]=contact[i].dot(x[i]);
         for(int k=0;k<8;k++) {
             if(k==0 || k==3) area(x,old);
+            opening(x,old,limb);
             for(int i=first;i<end;i++) if(mass[i]) {
                 V n=contact[i], step=n*std::max(0.f,offsets[i]-n.dot(x[i]))*.53f;
                 V arm=x[i]+step-x[anchor[i]];
@@ -258,6 +291,7 @@ class SleevePanel : public RefCounted {
     }
 protected:
     static void _bind_methods() {
+        ClassDB::bind_method(D_METHOD("transfer","positions","bind_points"), &SleevePanel::transfer);
         ClassDB::bind_method(D_METHOD("backend"), &SleevePanel::backend);
         ClassDB::bind_method(D_METHOD("solved_steps"), &SleevePanel::solved_steps);
         ClassDB::bind_method(D_METHOD("configure","model"), &SleevePanel::configure);
@@ -267,8 +301,48 @@ protected:
         ClassDB::bind_method(D_METHOD("predict","points","history","args"), &SleevePanel::predict);
     }
 public:
+    // Best proper rotation of the incident edges (Horn quaternion fit).
+    // Never write to simulation positions or the two Verlet histories.
+    // Output is three columns per local site. Zero marks a degenerate fit.
+    Points transfer(const Points &x,const Points &bind) const {
+        Points result;
+        if(!ready || x.size()!=N || bind.size()!=N) return result;
+        result.resize(3*(end-first));
+        V *out=result.ptrw();
+        for(int i=first;i<end;i++) {
+            JPH::Matrix<4,4> k;
+            k.SetZero();
+            for(auto link:neighbors[i]) {
+                V p=bind[link.id]-bind[i];
+                V q=(x[link.id]-x[i])/std::max(.0025f,p.length_squared());
+                float dot=p.dot(q);
+                V cross=p.cross(q);
+                for(int a=0;a<3;a++) {
+                    for(int b=a;b<3;b++)
+                        k(a,b)+=p[a]*q[b]+q[a]*p[b]-(a==b ? dot : 0.f);
+                    k(a,3)+=cross[a];
+                }
+                k(3,3)+=dot;
+            }
+            for(int a=1;a<4;a++) for(int b=0;b<a;b++) k(a,b)=k(b,a);
+            auto vectors=JPH::Matrix<4,4>::sIdentity();
+            JPH::Vector<4> values;
+            int j=3*(i-first);
+            out[j]=out[j+1]=out[j+2]=V();
+            if(!JPH::EigenValueSymmetric(k,vectors,values)) continue;
+            int best=0;
+            for(int a=1;a<4;a++) if(values[a]>values[best]) best=a;
+            float gap=values[best];
+            for(int a=0;a<4;a++) if(a!=best) gap=std::min(gap,values[best]-values[a]);
+            if(!(gap>1.e-5f)) continue;
+            Quaternion rotation(vectors(0,best),vectors(1,best),vectors(2,best),vectors(3,best));
+            Basis frame(rotation.normalized());
+            for(int a=0;a<3;a++) out[j+a]=frame.get_column(a);
+        }
+        return result;
+    }
     String backend() const {
-        return !ready ? "unconfigured" : topology ? "panel-jph-dihedral-v1" : "panel-material-v1";
+        return !ready ? "unconfigured" : topology && !rim.empty() ? "panel-jph-rim-v1" : topology ? "panel-jph-dihedral-v1" : "panel-material-v1";
     }
     int64_t solved_steps() const { return steps; }
     bool configure(Dictionary data) {
@@ -304,6 +378,19 @@ public:
             float d=e.rest*1.065f+.001f;
             neighbors[e.a].push_back({e.b,d});
             neighbors[e.b].push_back({e.a,d});
+        }
+        if(data.has("rim")) {
+            Indices loop=data["rim"];
+            if(loop.size()!=0 && loop.size()!=12) return false;
+            for(int j=0;j<loop.size();++j) {
+                int i=loop[j], next=loop[(j+1)%loop.size()];
+                if(!valid(i) || std::find(rim.begin(),rim.end(),i)!=rim.end()) return false;
+                int count=0;
+                for(auto f:faces) if((f.a==i || f.b==i || f.c==i) &&
+                                     (f.a==next || f.b==next || f.c==next)) ++count;
+                if(count!=1) return false;
+                rim.push_back(i);
+            }
         }
         reconcile=data["reconcile"];
         float softness=data["softness"];
@@ -352,6 +439,7 @@ public:
                 for(auto e:gaps) if(x[e.a].distance_squared_to(x[e.b])<e.rest*e.rest) project(x,old,e,.64f);
             }
             if(topology && k==3) folds(x,old);
+            opening(x,old,limb.ptr());
             if(k==1 || k==4 || k==6) for(int i=first;i<end;i++) if(mass[i]) {
                 V arm=x[i]-x[anchor[i]], change=arm.limit_length(reach[i])-arm;
                 x[i]+=change; old[i]+=change*.92f;
@@ -359,7 +447,7 @@ public:
             if(!(k%2)||k==5) collide(x,old,limb.ptr(),belt,inv,skirt.ptr());
         }
         manifold(x,old,limb.ptr(),belt,inv);
-        patch(x,old);
+        patch(x,old,limb.ptr());
         // Contact and strain projection edit the Verlet history. They can
         // leave a large velocity along a blocked direction, even on a
         // stationary surface. Remove only unrealized relative motion.
