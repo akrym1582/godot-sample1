@@ -1,0 +1,33 @@
+name: Native sleeve verification
+on:
+  pull_request:
+    paths:
+      - 'tools/cloth/native/**'
+      - '.github/workflows/native-panel.yml'
+permissions:
+  contents: read
+jobs:
+  panel:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - run: APK=true bash scripts/install-ci.sh
+      - name: Build isolated extension for Linux and both Android ABIs
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'ndk;27.3.13750724'
+          python3 -m venv "$RUNNER_TEMP/build-env"
+          source "$RUNNER_TEMP/build-env/bin/activate"
+          echo 'scons==4.9.1 --hash=sha256:d2db1a22eb6039e97cbbb0106f18f435af033d0aad190299c9688378e2810a5e' > "$RUNNER_TEMP/scons.txt"
+          python3 -m pip install --only-binary=:all: --require-hashes -r "$RUNNER_TEMP/scons.txt"
+          for abi in linux arm64-v8a x86_64;do
+            bash tools/cloth/native/build-panel.sh "$abi" "$RUNNER_TEMP/native"
+          done
+      - name: Check disposable signed packages and replay on API 35
+        run: |
+          bash tools/cloth/native/check-export.sh "$RUNNER_TEMP/native"
+          bash tools/cloth/native/avd-panel.sh "$RUNNER_TEMP"/native/verify.*-x86_64.apk
