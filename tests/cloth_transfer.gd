@@ -82,6 +82,8 @@ func replay(args: PackedStringArray) -> void:
 		check(s.sync_contact==(packaged or args.has("--sync-contact")) and s.fit_supports==(packaged or args.has("--fit-supports")),"native time and supports")
 	var coverage
 	var face_audit:=args.has("--face-audit")
+	var cuff_audit:=args.has("--cuff-audit")
+	var cuff_samples:=PackedVector3Array()
 	var run_window := args.has("--run-coverage")
 	var first_run := roundi(138.*hz/60.)
 	var last_turn := roundi(238.*hz/60.)
@@ -122,6 +124,12 @@ func replay(args: PackedStringArray) -> void:
 		if args.has("--trace-309") and hz==90:
 			s.audit=trace.bind(s) if tick==309 else Callable()
 		await physics_frame
+		if cuff_audit:
+			for side in 2:
+				cuff_samples.append(Vector3(tick,side,s.rim_loops[side].size()))
+				cuff_samples.append_array(s.prior_limbs[side])
+				for node in s.rim_loops[side]:
+					cuff_samples.append(s.pos[node])
 		var velocity:Vector3=game.player.velocity
 		var planar:=Vector2(velocity.x,velocity.z)
 		if tick<roundi(3.8*hz) and planar.length_squared()>fast.length_squared(): fast=planar
@@ -161,6 +169,8 @@ func replay(args: PackedStringArray) -> void:
 			for j in cols.size(): error=maxf(error,cols[j].distance_to(rot[j%3]))
 			check(cols.size()==495 and error<.001,"fitted rotation reproduces rigid motion")
 	dump(path+".time",[times])
+	if cuff_audit:
+		dump(path+".cuff",[cuff_samples])
 	var stopped:bool=game.player.is_on_floor() and game.player.velocity.length()<.05
 	print("PANEL_MOTION peak ",fast.length()," reversed ",reversed," launches ",launches," air ",air_jump," landed_stopped ",stopped)
 	check(fast.length()>=10.99 and reversed,"actual full sprint and reversal")

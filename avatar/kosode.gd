@@ -424,7 +424,16 @@ func init(full := false, skin_binds := FIT, profile: Profiles = null) -> void:
 				var pocket := OS.get_cmdline_user_args().has("--pocket-sleeves")
 				var rings := pocket or OS.get_cmdline_user_args().has("--ring-sleeves")
 				var file := "rings.json" if rings else "local-folds.json"
-				if pocket: file="pocket.json"
+				if pocket:
+					file="pocket.json"
+					if "--cuff-fit-tailored" in OS.get_cmdline_user_args():
+						file="pocket-cuff-tailored.json"
+					elif "--cuff-fit-light" in OS.get_cmdline_user_args():
+						file="pocket-cuff-light.json"
+					elif "--cuff-fit-mild" in OS.get_cmdline_user_args():
+						file="pocket-cuff-mild.json"
+					elif "--cuff-fit-strong" in OS.get_cmdline_user_args():
+						file="pocket-cuff-strong.json"
 				var local = JSON.parse_string(FileAccess.get_file_as_string("res://art/cloth/"+file))
 				if local is Dictionary and local.get("version")==1:
 					for side in 2:

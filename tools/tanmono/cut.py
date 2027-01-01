@@ -1,9 +1,9 @@
 """All dimensions in mm. Make immutable 2D sewing-line coordinates BEFORE posing."""
 import numpy as np
 from pathlib import Path
-import json,sys
+import argparse,json
 
-def cut():
+def cut(cuff_takein=0.):
     uv=[]; names=[]; faces=[]; chains=[]; seams=[]; layout={}; ids={}; bends=[]
     def pt(n,i,j,x,y):
         key=(n,i,j)
@@ -49,7 +49,12 @@ def cut():
         sew('Okumi'+s,line(m,2,4,10),line(k,0,0,6))
         for j in range(-10,11):
             y=42*min(5,abs(j))+75.6*max(0,abs(j)-5)
-            for i in range(9):pt(a,i,j,47.5*i,588+np.sign(j)*y)
+            for i in range(9):
+                across=np.clip((i-4)/4,0,1)
+                across=across*across*(3-2*across)
+                shape=y if abs(j)<=5 else 210*(588-y)/378
+                fitted=y-cuff_takein*across*shape
+                pt(a,i,j,47.5*i,588+np.sign(j)*fitted)
         grid(a,8,10)
         mark('Sodeyama'+s,[ids[a,i,0] for i in range(9)])
         sew('Sodetsuke'+s,line(a,0,-5,5),line(m,9,-5,5))
@@ -92,8 +97,14 @@ def cut():
             if (i,j-di,k-dj) in ids and (i,j+di,k+dj) in ids:
                 bends.append([ids[i,j-di,k-dj],ids[i,j,k],ids[i,j+di,k+dj]])
     return dict(mm=uv,faces=faces,bends=bends,names=names,bind=bind.tolist(),seams=seams,
-                marks=chains,layout=layout,bolt=[400,4140+l[-1]],grid=[list(k) for k in ids])
+                marks=chains,layout=layout,cuff_takein=cuff_takein,bolt=[400,4140+l[-1]],grid=[list(k) for k in ids])
 if __name__=='__main__':
-    c=cut()
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("destination",type=Path)
+    parser.add_argument("--cuff-takein",type=float,default=0.)
+    args=parser.parse_args()
+    if not 0.<=args.cuff_takein<=.12:
+        parser.error("Take-in must be a fraction between 0 and .12.")
+    c=cut(args.cuff_takein)
     print(c['bolt'],[(s['name'],round(s['mm'],2)) for s in c['seams']])
-    Path(sys.argv[1],'pattern.json').write_text(json.dumps(c,ensure_ascii=False,indent=1))
+    (args.destination/'pattern.json').write_text(json.dumps(c,ensure_ascii=False,indent=1))

@@ -17,8 +17,9 @@ func run() -> void:
 	var canvas:Transform2D=hud.get_global_transform_with_canvas()
 	var center:Vector2=hud.center()
 	var photograph := args.has("--skirt-photos") and DisplayServer.get_name()!="headless"
-	var camera := Camera3D.new()
+	var camera: Camera3D
 	if photograph:
+		camera = Camera3D.new()
 		game.add_child(camera)
 		camera.current=true
 		camera.fov=28.

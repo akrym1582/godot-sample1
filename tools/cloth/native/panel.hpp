@@ -137,6 +137,7 @@ class SleevePanel : public RefCounted {
     bool sweep=false;
     float upper_fit_amount=0.f;
     bool keep_elbow_volume=false;
+    bool recut_cuff=false;
     // Millimetre-scale fitting clearance is reduced around the shaft,
     // with the original envelope retained beside the shoulder joint.
     float upper_relief(float t) const {
@@ -296,7 +297,7 @@ class SleevePanel : public RefCounted {
             s=std::clamp(s,0.f,1.f);
             t=std::clamp((ab*s-ad)/aa,0.f,1.f);
         }
-        if(upper && upper_fit_amount>0.f) radius-=upper_fit_amount*.020f*upper_relief(s);
+        if(upper && upper_fit_amount>0.f) radius-=upper_fit_amount*(recut_cuff?.022f:.020f)*upper_relief(s);
         JPH::Vec3 d=w+u*t-v*s;
         float length=d.Length();
         if(length>=radius || length<.0001f) return;
@@ -317,7 +318,7 @@ class SleevePanel : public RefCounted {
             bool upper_arm=x[i].distance_squared_to(a)<x[i].distance_squared_to(b);
             V radial=x[i]-(upper_arm?a:b);
             float support=upper_arm?.074f:.059f;
-            if(upper_arm && upper_fit_amount>0.f) support-=upper_fit_amount*.025f*upper_relief(segment_parameter(x[i],limb[0],limb[1]));
+            if(upper_arm && upper_fit_amount>0.f) support-=upper_fit_amount*(recut_cuff?.029f:.025f)*upper_relief(segment_parameter(x[i],limb[0],limb[1]));
             float amount=std::clamp(support-radial.dot(normals[i]),0.f,.021f);
             x[i]+=normals[i]*amount;old[i]+=normals[i]*amount;
             if(amount>.001f) contact[i]=normals[i];
@@ -467,6 +468,7 @@ public:
         if(!std::isfinite(fit) || fit<0.f || fit>1.f) return false;
         upper_fit_amount=sweep ? fit : 0.f;
         keep_elbow_volume=bool(data.get("keep_elbow_volume",false));
+        recut_cuff=sweep && bool(data.get("recut_cuff",false));
         Vector2i part=data["part"], span=data["span"];
         side=int(data["side"]); first=part.x; end=part.y;
         Floats im=data["mass"], lengths=data["reach"], arm=data["weight"], fold=data["folded"], areas=data["areas"], rad=data["radii"];

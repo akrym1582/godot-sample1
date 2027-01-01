@@ -91,6 +91,8 @@ var upper_fit_planes := 0.
 var upper_fit_shaft_only := false
 var skirt_contact_fit := false
 var skirt_contact_slow := false
+var recut_cuff := false
+var transfer_reference := PackedVector3Array()
 var rest_upper_relief := PackedFloat32Array()
 var rim_loops: Array[PackedInt32Array] = []
 var fitted_bind := PackedVector3Array()
@@ -103,6 +105,7 @@ var step_usec := 0
 
 func _init(data: Dictionary, first_bind: int, opening_study := false, native_bag := false) -> void:
 	packaged_bag = native_bag
+	recut_cuff = data.has("cut_revision") and not packaged_bag
 	var flags := OS.get_cmdline_user_args()
 	if not packaged_bag:
 		skirt_contact_slow = flags.has("--fit-skirt-clearance-slow")
@@ -150,7 +153,10 @@ func _init(data: Dictionary, first_bind: int, opening_study := false, native_bag
 		fit_supports=native_enabled and (packaged_bag or "--fit-supports" in OS.get_cmdline_user_args())
 		jolt_folds=native_enabled and (packaged_bag or "--jolt-folds" in OS.get_cmdline_user_args())
 		if native_enabled and (packaged_bag or ("--pocket-sleeves" in OS.get_cmdline_user_args() and "--surface-fit" in OS.get_cmdline_user_args())):
-			for i in rest.size(): fitted_bind.append(rest[i]+cut_offset[i])
+			if recut_cuff:
+				fitted_bind = transfer_reference
+			else:
+				for i in rest.size(): fitted_bind.append(rest[i]+cut_offset[i])
 			var edits = data.far_rebind if packaged_bag else JSON.parse_string(FileAccess.get_file_as_string("res://art/cloth/pocket-oriented.json"))
 			# The front and lining share weights. Keep the original pair IDs.
 			for edit in edits:
@@ -179,6 +185,9 @@ func add_panel(panel: Dictionary) -> void:
 		material_area.append_array(PackedFloat32Array(metric.area))
 	if cut_study:
 		for v in panel.cut.offset: cut_offset.append(Vector3(v[0],v[1],v[2]))
+		if recut_cuff:
+			for v in panel.cut.transfer_reference:
+				transfer_reference.append(Vector3(v[0],v[1],v[2]))
 		for height in panel.cut.heights: crown_band.append(smoothstep(1.267,1.390,height))
 		if panel.cut.has("near"): draw_change=panel.cut
 	var offset := rest.size()
@@ -328,7 +337,7 @@ func tick(frames: Array[Transform3D], belt: Transform3D, cuff: Array[Transform3D
 				return
 			for k in active_range.size():
 				var kernel=ClassDB.instantiate("SleevePanel")
-				var ok:bool=kernel.configure({"sweep":sweep_faces,"upper_fit_amount":upper_fit,"keep_elbow_volume":upper_fit_shaft_only,"rim":rim_loops[k],"part":active_range[k],"span":face_ranges[k],"side":k,
+				var ok:bool=kernel.configure({"sweep":sweep_faces,"upper_fit_amount":upper_fit,"recut_cuff":recut_cuff,"keep_elbow_volume":upper_fit_shaft_only,"rim":rim_loops[k],"part":active_range[k],"span":face_ranges[k],"side":k,
 					"reconcile":not packaged_bag and OS.get_cmdline_user_args().has("--reconcile-history"),
 					"spread":material_points,"worn":rest,"softness":1.5 if jolt_folds else 0.,
 					"mass":inverse_mass,"reach":reach,"weight":arm_weight,"folded":folded_by_side[k],
@@ -428,7 +437,7 @@ func tick(frames: Array[Transform3D], belt: Transform3D, cuff: Array[Transform3D
 				arm_normal[i]=driver.basis*rest_contact_normal[i]
 				var skin_plane := .071 if upper_contact[i] else .057
 				if upper_fit_planes>0. and upper_contact[i]:
-					skin_plane -= .023*rest_upper_relief[i]*upper_fit_planes
+					skin_plane -= (.028 if recut_cuff else .023)*rest_upper_relief[i]*upper_fit_planes
 				arm_plane[i]=center+arm_normal[i]*skin_plane
 				if sweep_arm:
 					# Relative location of the previous arm surface after the
@@ -679,7 +688,10 @@ func tick(frames: Array[Transform3D], belt: Transform3D, cuff: Array[Transform3D
 		else:
 			patch=smooth_basis(pos,smooth_normals,i)*rest_smooth[i]
 		var turn := patch if patch.determinant()>.5 else belt.basis
-		frames[start+i]=Transform3D(turn,pos[i]-turn*(rest[i]+cut_offset[i] if cut_study else rest[i]))
+		var bind_point := rest[i]+cut_offset[i] if cut_study else rest[i]
+		if recut_cuff:
+			bind_point = transfer_reference[i]
+		frames[start+i]=Transform3D(turn,pos[i]-turn*bind_point)
 	step_usec=Time.get_ticks_usec()-began
 
 # Folded faces may occupy less area in space, but cannot gain material.
