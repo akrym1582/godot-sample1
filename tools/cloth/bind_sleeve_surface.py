@@ -11,7 +11,11 @@ arg.add_argument('source', type=Path)
 arg.add_argument('destination', type=Path)
 arg.add_argument('--nodes', type=int, default=125)
 arg.add_argument('--folds', action='store_true', help='add local free sites for the spread cut')
+arg.add_argument('--rings', choices=['uniform','pocket'], help='folded ring grid with optional cuff refinement')
 opts = arg.parse_args()
+if opts.rings:
+    assert opts.folds
+    from ring_pattern import rings
 if opts.folds:
     assert opts.nodes == 125
     spread = np.load(opts.source / 'spread-92.npy')
@@ -206,12 +210,17 @@ for side in range(2):
     vertices, faces, pin = find_patch(side)
     p = mn['near'][vertices]
     m = near_n['mask'][2 + side, vertices]
-    selected, tri, owner = compact(p, faces, pin, m, opts.nodes, spread[vertices] if opts.folds else None)
+    if opts.rings:
+        selected, tri, owner, grid = rings(faces,p,spread[vertices],pin,m,graph,side,opts.rings=="pocket")
+    else:
+        selected, tri, owner = compact(p, faces, pin, m, opts.nodes, spread[vertices] if opts.folds else None)
     nodes = p[selected]
     if opts.folds:
         ref = baseline['panels'][side]
-        assert pairs['near'][vertices[selected[:125]],0].tolist() == ref['native_sites']
-        assert not pin[selected[125:]].any() and not m[selected[125:]].any()
+        if not opts.rings:
+            assert pairs['near'][vertices[selected[:125]],0].tolist() == ref['native_sites']
+        if not opts.rings:
+            assert not pin[selected[125:]].any() and not m[selected[125:]].any()
         ids = vertices[selected]
         cut[side]['heights'] = np.load(work/'spread-0.npy')[ids,1].round(6).tolist()
         cut[side]['offset'] = (fitted[ids]-nodes).round(7).tolist()
@@ -238,6 +247,8 @@ for side in range(2):
     pairs_between_folds = [[i, j, round(min(float(length[i, j]) * 0.59, 0.017), 6)] for i in range(len(nodes)) for j in range(i + 1, len(nodes)) if 0.009 < length[i, j] < 0.057 and along[i, j] > 0.104]
     print('candidate local contacts', len(pairs_between_folds))
     out['panels'].append({'reach': reach, 'opening': opening, 'separation': pairs_between_folds, 'rest': nodes.round(7).tolist(), 'triangles': tri.flatten().tolist(), 'pin_sites': np.where(fixed, pairs['near'][vertices[selected], 0], -1).tolist(), 'cuff': selected_mouth.astype(int).tolist(), 'native_sites': pairs['near'][vertices[selected], 0].tolist()})
+    if opts.rings:
+        out['panels'][-1]['rings']=grid.tolist()
     print('side', side, 'nodes', len(nodes), 'triangles', len(tri), 'fixed', fixed.sum(), 'cuff', selected_mouth.sum(), 'edges', len(incidence), 'non-manifold', sum((v > 2 for v in incidence.values())))
     if opts.folds:
         sites, shares = local_map(fitted[vertices], faces, selected, spread[vertices], tri, owner, pin | m)

@@ -414,11 +414,15 @@ func init(full := false, skin_binds := FIT, profile: Profiles = null) -> void:
 				else:
 					push_error("Missing Blender cut study. Use the project checkout for this debug option.")
 			if OS.get_cmdline_user_args().has("--local-folds") and study.panels[0].has("cut") and study.panels[0].cut.has("metric"):
-				var local = JSON.parse_string(FileAccess.get_file_as_string("res://art/cloth/local-folds.json"))
+				var pocket := OS.get_cmdline_user_args().has("--pocket-sleeves")
+				var rings := pocket or OS.get_cmdline_user_args().has("--ring-sleeves")
+				var file := "rings.json" if rings else "local-folds.json"
+				if pocket: file="pocket.json"
+				var local = JSON.parse_string(FileAccess.get_file_as_string("res://art/cloth/"+file))
 				if local is Dictionary and local.get("version")==1:
 					for side in 2:
 						var panel: Dictionary = local.panels[side]
-						panel.cut.crown=study.panels[side].cut.crown
+						if not rings: panel.cut.crown=study.panels[side].cut.crown
 					for lod in ["near","far"]:
 						local.panels[0].cut[lod]=study.panels[0].cut[lod]
 					study=local

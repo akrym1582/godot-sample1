@@ -82,6 +82,16 @@ for side, panel in enumerate(surface["panels"]):
     faces = np.array(panel["triangles"]).reshape(-1, 3)
     roots = np.flatnonzero(np.array(panel["pin_sites"]) >= 0)
     crown = cut[side]["crown"]
+    if "rings" in panel:
+        assert local and not poses
+        ring = panel["rings"][-1]
+        if len(ring) == 22:
+            slots = range(7 + side, 13)
+        else:
+            assert len(ring) == 17
+            slots = range(-3 + side, 3)
+        crown = [ring[j] for j in slots]
+        panel["cut"]["crown"] = crown
     assert source["mask"][2 + side, ids[crown]].all()
     a, b, c = points[faces].transpose(1, 0, 2)
     areas = np.linalg.norm(np.cross(b - a, c - a), axis=1) * 0.5
