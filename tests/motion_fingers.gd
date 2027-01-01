@@ -3,6 +3,7 @@ extends "res://tests/motion_lab.gd"
 ## after the 80-to-91 bone conversion for both display meshes.
 
 const PACKER := preload("res://tools/motion/pack_lab.gd")
+const CUFF_CLIPS := ["UAL1_Roll","UAL1_Spell_Simple_Enter","UAL2_Chest_Open"]
 
 func palm_angle(rig: Skeleton3D, side: String) -> float:
 	var wrist := rig.get_bone_global_pose(rig.find_bone(side+"Hand")).origin
@@ -10,6 +11,50 @@ func palm_angle(rig: Skeleton3D, side: String) -> float:
 	var index := rig.get_bone_global_pose(rig.find_bone(side+"IndexProximal")).origin
 	var little := rig.get_bone_global_pose(rig.find_bone(side+"LittleProximal")).origin
 	return rad_to_deg((wrist-elbow).angle_to((index+little)*.5-wrist))
+
+func verify_live_cuffs(lab, stage, near: bool) -> void:
+	var tested := 0
+	for i in lab.visible_clips.size():
+		var id: String = lab.visible_clips[i].id
+		if id not in CUFF_CLIPS:
+			continue
+		lab.select_index(i)
+		stage.playing=false
+		# Initialize both native panels in the first pose before counting steps.
+		stage.draw_pose(1./60.)
+		stage.draw_pose(1./60.)
+		var start: Array = stage.actor.panel_status()
+		var surface = stage.actor.coat.continuous
+		var duration: float = stage.clip.length
+		var end := ceili(duration*60.)
+		var settled := PackedVector3Array()
+		for tick in range(1,end+121):
+			stage.clock=minf(tick/60.,duration)
+			stage.draw_pose(1./60.)
+			if tick==end+60:
+				settled=surface.pos.duplicate()
+		var done: Array = stage.actor.panel_status()
+		var valid: bool = stage.actor.close==near and start.size()==5 and done.size()==5
+		valid=valid and done[0]=="panel-sweep-v1" and done[2]==done[0] and done[4]==60
+		# Fast wrist motion can add native substeps within each physics tick.
+		var ticks := end+120
+		valid=valid and done[1]-start[1]>=ticks and done[3]-start[3]>=ticks
+		var max_drift := 0.
+		for side in 2:
+			var cuff: PackedInt32Array = surface.rim_loops[side]
+			var area := Vector3.ZERO
+			for j in cuff.size():
+				area+=surface.pos[cuff[j]].cross(surface.pos[cuff[(j+1)%cuff.size()]])*.5
+			var span: Vector2i = surface.active_range[side]
+			var drift := 0.
+			for j in range(span.x,span.y):
+				drift+=surface.pos[j].distance_squared_to(settled[j])
+			var rms := sqrt(drift/(span.y-span.x))
+			max_drift=maxf(max_drift,rms)
+			valid=valid and area.is_finite() and area.length()>.0001 and is_finite(rms) and rms<.12
+		check(valid,"%s live cuffs held open, final drift %.1f mm, near %s" %[id,max_drift*1000.,near])
+		tested+=1
+	check(tested==CUFF_CLIPS.size(),"complete live cuff comparison")
 
 func run() -> void:
 	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
@@ -91,4 +136,5 @@ func run() -> void:
 			"canonical fingers, %d full finger sets, %d moving clips, max errors %.3f° legacy and %.3f° rig, near %s" %[
 				studied,moving,max_error,max_rig_error,near])
 		check(max_switch_error<.10,"29 keyed-to-fingerless switches reset to rest, max error %.3f°, near %s" %[max_switch_error,near])
+		verify_live_cuffs(lab,stage,near)
 	quit(int(failed))
