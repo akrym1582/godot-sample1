@@ -10,7 +10,15 @@ arg = argparse.ArgumentParser()
 arg.add_argument('source', type=Path)
 arg.add_argument('destination', type=Path)
 arg.add_argument('--nodes', type=int, default=125)
+arg.add_argument('--folds', action='store_true', help='add local free sites for the spread cut')
 opts = arg.parse_args()
+if opts.folds:
+    assert opts.nodes == 125
+    spread = np.load(opts.source / 'spread-92.npy')
+    fitted = np.load(opts.source / 'fitted.npy')
+    baseline = json.loads(Path('avatar/cloth/traveler-continuous-study.json').read_text())
+    cut = json.loads(Path('art/cloth/spread-cut.json').read_text())
+
 work = opts.source
 data = {name: np.load(work / f'pattern-{name}.npz') for name in ['near', 'far']}
 original = np.load(work / 'source.npy')
@@ -66,7 +74,7 @@ def find_patch(side):
     vertices = np.unique(faces)
     return (vertices, np.searchsorted(vertices, faces), seam[vertices])
 
-def compact(p, faces, pin, mouth, extra):
+def compact(p, faces, pin, mouth, extra, cloth):
     g = graph(faces, p)
     selected = []
     current = np.full(len(p), np.inf)
@@ -88,6 +96,27 @@ def compact(p, faces, pin, mouth, extra):
     while len(selected) < extra:
         add(np.argmax(current))
     assert current.max() < 0.09
+    if cloth is not None:
+        # Cover both heavily folded and broad regions, without bridging
+        # spatially adjacent layers. Only edges on the actual pattern count.
+        seeds = selected.copy()
+        selected.clear()
+        current.fill(np.inf)
+        g = graph(faces, np.column_stack([p, cloth]))
+        for i in seeds:
+            add(i)
+        x, y = abs(cloth[:, 0]), cloth[:, 1]
+        # Leave the low hanging panel coarse. Include the return below the seam.
+        band = (y > 1.16) | ((x < .24) & (y > 1.04))
+        for _ in range(40):
+            add(np.argmax(np.where(band & ~pin & ~mouth, current, -1)))
+        # Keep the original cells outside of the new sites' influence.
+        seeds = selected.copy()
+        selected.clear()
+        current.fill(np.inf)
+        g = graph(faces,p)
+        for i in seeds:
+            add(i)
     reduced = owner[faces]
     reduced = reduced[np.diff(np.sort(reduced, axis=1), axis=1).min(1) > 0]
     _, keep = np.unique(np.sort(reduced, axis=1), axis=0, return_index=True)
@@ -95,6 +124,35 @@ def compact(p, faces, pin, mouth, extra):
     used = set(reduced.ravel())
     assert len(used) == len(selected)
     return (np.array(selected), reduced, owner)
+
+def local_map(points, faces, selected, cloth, tri, owner, frozen):
+    # Regularize the local barycentric transfer over the actual fine
+    # triangle graph. Avoid closest-cell switches along a narrow crease.
+    # Keep the real samples on the sewn line and mouth interpolatory.
+    from scipy.sparse import diags
+    from scipy.sparse.linalg import factorized
+
+    g = graph(faces, np.column_stack([points, cloth]))
+    g.data = 1.0 / np.maximum(g.data, 1.0e-6) ** 2
+    g = g + g.T
+    lap = diags(np.asarray(g.sum(axis=1)).ravel()) - g
+    cells, shares, _ = bary_map(points, points[selected], tri, owner)
+    data = np.zeros((len(points), len(selected)))
+    data[np.arange(len(points))[:, None], cells] = shares
+    fixed = selected[frozen[selected]]
+    free = np.setdiff1d(np.arange(len(points)), fixed)
+    # Resolve assignment noise below one local half-cell on the combined
+    # dressed/material metric. Do not change any simulated position.
+    operator = lap * 0.022**2
+    rhs = data[free] - operator[free][:, fixed] @ data[fixed]
+    solve = factorized((operator[free][:, free] + diags(np.ones(len(free)))).tocsc())
+    for col in range(len(selected)):
+        data[free, col] = solve(rhs[:, col])
+    assert np.allclose(data.sum(axis=1), 1.0)
+    ids = np.argsort(-data, axis=1, kind="stable")[:, :8]
+    weights = np.take_along_axis(data, ids, axis=1)
+    return ids, weights / weights.sum(axis=1, keepdims=True)
+
 
 def bary_map(points, nodes, faces, owners):
     ids = np.empty((len(points), 3), int)
@@ -148,12 +206,19 @@ for side in range(2):
     vertices, faces, pin = find_patch(side)
     p = mn['near'][vertices]
     m = near_n['mask'][2 + side, vertices]
-    selected, tri, owner = compact(p, faces, pin, m, opts.nodes)
+    selected, tri, owner = compact(p, faces, pin, m, opts.nodes, spread[vertices] if opts.folds else None)
     nodes = p[selected]
+    if opts.folds:
+        ref = baseline['panels'][side]
+        assert pairs['near'][vertices[selected[:125]],0].tolist() == ref['native_sites']
+        assert not pin[selected[125:]].any() and not m[selected[125:]].any()
+        ids = vertices[selected]
+        cut[side]['heights'] = np.load(work/'spread-0.npy')[ids,1].round(6).tolist()
+        cut[side]['offset'] = (fitted[ids]-nodes).round(7).tolist()
     fixed = pin[selected]
     selected_mouth = m[selected] & ~fixed
     incidence = Counter((tuple(sorted((a, b))) for t in tri for a, b in zip(t, np.roll(t, 1))))
-    assert max(incidence.values()) <= 3
+    assert max(incidence.values()) <= (2 if opts.folds else 3)
     global_to_local = np.full(len(mn['near']), -1)
     global_to_local[vertices] = np.arange(len(vertices))
     length = np.linalg.norm(nodes[:, None] - nodes[None, :], axis=-1)
@@ -174,16 +239,33 @@ for side in range(2):
     print('candidate local contacts', len(pairs_between_folds))
     out['panels'].append({'reach': reach, 'opening': opening, 'separation': pairs_between_folds, 'rest': nodes.round(7).tolist(), 'triangles': tri.flatten().tolist(), 'pin_sites': np.where(fixed, pairs['near'][vertices[selected], 0], -1).tolist(), 'cuff': selected_mouth.astype(int).tolist(), 'native_sites': pairs['near'][vertices[selected], 0].tolist()})
     print('side', side, 'nodes', len(nodes), 'triangles', len(tri), 'fixed', fixed.sum(), 'cuff', selected_mouth.sum(), 'edges', len(incidence), 'non-manifold', sum((v > 2 for v in incidence.values())))
+    if opts.folds:
+        sites, shares = local_map(fitted[vertices], faces, selected, spread[vertices], tri, owner, pin | m)
     for lod, which in [('near', vertices), ('far', np.flatnonzero(global_to_local[fair_near] >= 0))]:
         local = np.arange(len(vertices)) if lod == 'near' else global_to_local[fair_near[which]]
-        ids, weights, errors = bary_map(mn[lod][which], nodes, tri, owner[local])
+        if opts.folds:
+            ids, weights = sites[local], shares[local]
+            errors = np.linalg.norm(mn[lod][which] - (nodes[ids]*weights[:,:,None]).sum(axis=1),axis=1)
+        else:
+            ids, weights, errors = bary_map(mn[lod][which], nodes, tri, owner[local])
         print(lod, 'material vertices', len(which), 'bind residual mm', np.percentile(errors, [50, 95, 100]) * 1000)
         for i, pair in enumerate(pairs[lod][which]):
             w = np.rint(weights[i] * 65535).astype(int)
             w[np.argmax(w)] += 65535 - w.sum()
-            out[lod].append([*pair.tolist(), *(ids[i] + offset).tolist(), int(w[0]), int(w[1])])
+            if opts.folds:
+                assert min(w) >= 0 and w.sum() == 65535
+                out[lod].append([*pair.tolist(), *(ids[i]+offset).tolist(), *w.tolist()])
+            else:
+                out[lod].append([*pair.tolist(), *(ids[i] + offset).tolist(), int(w[0]), int(w[1])])
     offset += len(nodes)
 for lod in ('near', 'far'):
     rendered_ids = [vertex for row in out[lod] for vertex in row[:2]]
     assert len(rendered_ids) == len(set(rendered_ids)), f"overlapping sleeve bindings for {lod}"
+if opts.folds:
+    for lod in ('near','far'):
+        assert [r[:2] for r in out[lod]] == [r[:2] for r in baseline[lod]]
+    for i, panel in enumerate(out['panels']):
+        panel['cut'] = {k: cut[i][k] for k in ('heights','offset')}
+        for key in ('reach','opening'):
+            del panel[key]
 opts.destination.write_text(json.dumps(out, separators=(',', ':')) + '\n')
