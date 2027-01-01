@@ -322,3 +322,39 @@ is exported. No access to Godot's private C++ ABI. The independent CI job
 runs the packaged x86_64 replay on API 35. Its result says nothing about
 ARM64 handset frame time. Normal game CI runs separately. Never distribute
 the validation builds. Retain THIRD_PARTY.txt with any derivative extension.
+
+### First measurements (Linux, software renderer for pictures)
+
+At 60 physics ticks/s, the 420-tick far touch replay without ray logging
+gave the following p95 in milliseconds. Sleeve time includes GDScript pose
+and transfer work for both sides. The interval column also includes the
+game, testing and dump overhead. These are single sequential desktop trials,
+not frame rates on a device or estimates of individual constraint costs.
+
+| Solver | Sleeve | Tick interval | Peak material edge ratio |
+|---|---:|---:|---:|
+| #64 GDScript | 42.60 | 77.74 | 2.099 |
+| Material port | 10.29 | 69.46 | 2.162 |
+| Plus sync | 9.99 | 59.41 | 2.468 |
+| Plus fitting | 9.63 | 61.97 | 2.332 |
+| Plus Jolt graph | 8.21 | 47.33 | 2.123 |
+| #62 independent Jolt world, missing garment features | 6.63 | 50.61 | 3.455 (fails) |
+
+For the hybrid graph the near 60 Hz run gave 7.81 / 49.04 ms.
+Both LODs advanced each panel 540, 550 and 779 substeps in seven seconds
+at 30, 60 and 90 Hz respectively. Maximum lattice ratios were 2.242, 2.123,
+1.804. At 60 Hz the same 18 saved poses on both LODs matched to 0.001 mm.
+The hakama samples also matched #64. Distinct numeric/contact paths can
+diverge despite implementing the same features. A diagnostic that fed
+both material-only implementations the same input at each of 1100 panel
+substeps saw a p95 maximum point difference of 0.00012 mm for prediction
+and 0.641 mm after projection, with an outlier of 16.24 mm. These are
+not interchangeable replay states.
+
+Peak uncovered forearm samples at 30/60/90 Hz in the 40/80/120-sample
+near run window were 145/67/47 → 58/59/59 of 1142. In the 11/21/31-sample
+turn window, 88/50/53 → 54/52/59. Openings count as misses. Five
+300-sample lower-sleeve checks against skin went from 7 to 7 near and
+5 to 20 far. A visual check shows a forward hook below the hand at
+229–233 and bunching near the sword after takeoff. The improvement is
+not consistent, particularly at 90 Hz. The release gate remains closed.

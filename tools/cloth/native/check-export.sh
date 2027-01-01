@@ -7,6 +7,10 @@ tools="${ANDROID_HOME:?}/build-tools/36.1.0"
 stage=$(mktemp -d "$root/verify.XXXXXXXX")
 echo "$stage"
 git ls-files -z -- . ':!art' | tar --null -T - -cf - | tar -xf - -C "$stage"
+# The ordinary project hides the Blender originals. Only these three
+# derived metric files belong in the disposable replay.
+mkdir -p "$stage/art/cloth"
+cp art/cloth/{intrinsic,spread-cut,local-folds}.json "$stage/art/cloth/"
 cd "$stage"
 # Fresh local key for installation verification only. Never use a release key.
 export PANEL_PASS
@@ -29,11 +33,18 @@ linux.debug.x86_64 = "res://panel/linux/libpanel.so"
 android.debug.arm64 = "res://panel/arm64-v8a/libpanel.so"
 android.debug.x86_64 = "res://panel/x86_64/libpanel.so"
 EOF
-sed -i 's/include_filter="/include_filter="panel\/THIRD_PARTY.txt,/;s/org.islandlife.prototype"/org.islandlife.panelverify.arm"/;s/org.islandlife.ci"/org.islandlife.panelverify.x86"/;s/package\/name="IslandLife"/package\/name="Panel verification"/' export_presets.cfg
+sed -i 's/include_filter="/include_filter="panel\/THIRD_PARTY.txt,art\/cloth\/*.json,/;s/org.islandlife.prototype"/org.islandlife.panelverify.arm"/;s/org.islandlife.ci"/org.islandlife.panelverify.x86"/;s/package\/name="IslandLife"/package\/name="Panel verification"/' export_presets.cfg
 # Android runs the same opt-in touch replay. Production filters/presets stay intact.
 sed -i 's/exclude_filter="tests\/\*,/exclude_filter="/;s/package\/signed=true/package\/signed=false\ncommand_line\/extra_args="--fixed-fps 60 --script res:\/\/tests\/cloth_transfer.gd -- near user:\/\/panel 60 --continuous-sleeve-study --sleeve-cut-study --intrinsic-study --local-folds --strain-rates --coupled-sleeve --swept-arm --arm-local --native-panel --fit-supports --sync-contact --jolt-folds"/' export_presets.cfg
 godot --headless --import >import.log 2>&1
 godot --headless --script tests/write_notices.gd
+# Exercise the staged resources and native class before signing either ABI.
+args=$(sed -n 's/^command_line\/extra_args="\(.*\)"$/\1/p' export_presets.cfg | sort -u)
+read -r -a replay <<< "$args"
+timeout 180 godot --headless "${replay[@]}" >replay.log 2>&1 || { tail -40 replay.log;exit 1; }
+grep -E 'NATIVE panel-|PANEL_REPLAY_' replay.log
+grep -q PANEL_REPLAY_PASS replay.log
+if grep -Eq 'SCRIPT ERROR|^ERROR:' replay.log;then exit 1;fi
 for abi in arm64-v8a x86_64;do
     preset=Android
     if [[ $abi == x86_64 ]];then preset="Android CI";fi

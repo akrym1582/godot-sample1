@@ -38,6 +38,12 @@ with zipfile.ZipFile(apk) as z, open(apk, "rb") as f:
     require("assets/panel/THIRD_PARTY.txt" in z.namelist(), "notices missing")
     require(b"sleeve_init" in z.read("assets/panel/sleeve.gdextension"), "descriptor missing")
     require(b"panel/sleeve.gdextension" in z.read("assets/.godot/extension_list.cfg"), "not registered")
+    for name in ("intrinsic", "spread-cut", "local-folds"):
+        resource = f"art/cloth/{name}.json"
+        require(z.read(f"assets/{resource}") == pathlib.Path(resource).read_bytes(), resource)
+    require(not any(entry.endswith(".blend") for entry in z.namelist()), "unexpected Blender source")
+    require(b"--native-panel" in z.read("assets/_cl_") and
+            b"--jolt-folds" in z.read("assets/_cl_"), "missing replay arguments")
     for path in libs:
         item = z.getinfo(path)
         if item.compress_type == zipfile.ZIP_STORED:
