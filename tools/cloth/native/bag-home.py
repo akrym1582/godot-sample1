@@ -42,7 +42,10 @@ def exercise(bag, rapid):
                 break
         verify(s, False)
     r.tap(s, "game")
-    s = r.frame(r.portrait, r.idle, "game boot")
+    # The Lab transition can render the island before its first physics tick.
+    # Gate on the island's own tick, never on whether a native panel was found.
+    s = r.frame(r.portrait, lambda v: v["physics_started"] and r.idle(v),
+                "game boot after physics")
     verify(s, bag)
     start = time.monotonic()
     before = s
