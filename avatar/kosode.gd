@@ -398,7 +398,15 @@ func init(full := false, skin_binds := FIT, profile: Profiles = null) -> void:
 	if shaped_sleeve and OS.is_debug_build() and OS.get_cmdline_user_args().has("--continuous-sleeve-study"):
 		var study = JSON.parse_string(FileAccess.get_file_as_string(SleeveSurface.Source))
 		if study is Dictionary and study.get("version")==1:
-			continuous=SleeveSurface.new(study,size,OS.get_cmdline_user_args().has("--sleeve-opening-study"))
+			if OS.get_cmdline_user_args().has("--sleeve-cut-study"):
+				var path := "res://art/cloth/spread-cut.json"
+				var cut = JSON.parse_string(FileAccess.get_file_as_string(path)) if FileAccess.file_exists(path) else null
+				if cut is Array and cut.size()==2:
+					for side in 2:
+						study.panels[side].cut=cut[side]
+				else:
+					push_error("Missing Blender cut study. Use the project checkout for this debug option.")
+			continuous=SleeveSurface.new(study,size,OS.get_cmdline_user_args().has("--sleeve-opening-study") or study.panels[0].has("cut"))
 			size+=continuous.rest.size()
 		else:
 			push_error("Continuous sleeve study is missing its versioned surface asset")
@@ -591,7 +599,7 @@ func split(part: MeshInstance3D) -> ArrayMesh:
 		for vertex in verts.size():
 			bind_stitched_lip(verts[vertex],bones,weights,vertex*8)
 	if continuous:
-		continuous.bind_mesh(p.size()==58832,bones,weights)
+		continuous.bind_mesh(p.size()==58832,bones,weights,verts)
 	for t in tri:
 		if flags[t]: idx.append(remap[t])
 		else: keep.append(t)
