@@ -367,3 +367,41 @@ counters alone cannot pass. The test must observe Auto run via the button,
 11 m/s, reversal, exactly two upward launches with air charge consumed,
 and a stationary grounded character at the end. PC portrait results at
 30/60/90 Hz reached 11 m/s with two launches at each rate.
+
+## D bag trial on the stock template
+
+Use the existing native extension installation above in a clean desktop worktree.
+The following debug launch registers Bag sleeve D as an additional choice and
+starts on it. The original Woven and Rounded entries stay independent. No wrist
+limit, pin, cut, solver parameter, or skin visibility change accompanies this
+trial. Production exports have neither the flags nor the extension.
+
+```bash
+bag=(--continuous-sleeve-study --sleeve-cut-study --intrinsic-study
+ --local-folds --strain-rates --coupled-sleeve --swept-arm --arm-local
+ --native-panel --fit-supports --sync-contact --jolt-folds --pocket-sleeves
+ --surface-fit --rim-contact --face-sweep --bag-trial)
+godot -- "${bag[@]}"
+godot --headless --resolution 540x960 --fixed-fps 60 --script tests/cloth_transfer.gd -- near /tmp/d 60 "${bag[@]}" --both-lods
+for fps in 20 60; do
+    godot --headless --fixed-fps "$fps" --script tests/descent_cloth.gd -- "${bag[@]}"
+done
+```
+
+The physics tick rate is 60 Hz. The last two invocations change the frame
+schedule only. They test the response to descent airflow, not the ability to
+maintain wall-clock framerate on a device. Each LOD replay checks both native
+identities and substep deltas before retaining the same simulation through
+two further reversals with double jumps. BAG_REST reports differences from the
+first recovery in the character frame, mean hem drop relative to the material
+anchors, oriented cuff area vector and maximum grid edge ratio. The idle clip
+keeps breathing. The guards catch gross inversions and divergence, not every
+possible intersection or crease.
+
+The bag job sets PANEL_VARIANT=bag for check-export.sh and avd-panel.sh.
+Both exports use throwaway verification identities, never an owner key. One
+boots the replay directly. The other restores Motion Lab and uses the normal
+render clock. The ARM64 application is inspected only. An x86_64 API 35 AVD
+runs the export, then checks the UI and both HOME patterns with D and Woven on
+the same device. Failures in any comparison are retained. The original
+dihedral replay has its own matrix entry.

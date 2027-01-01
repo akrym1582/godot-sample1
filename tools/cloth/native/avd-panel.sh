@@ -48,7 +48,11 @@ adb logcat >"$log" &
 reader=$!
 trap 'kill "$reader" "$pid" || true' EXIT
 adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n org.islandlife.panelverify.x86/com.godot.game.GodotAppLauncher
-for i in {1..240};do
+# One classic run has 420 input ticks. D runs 2 x (420 + 612) ticks,
+# including actual SwiftShader draws. Keep every step and all assertions.
+polls=120
+if [[ ${PANEL_VARIANT:-classic} == bag ]];then polls=720;fi
+for ((i=0;i<polls;i++));do
     sleep 2
     kill -0 "$reader"
     if grep -q 'PANEL_REPLAY_' "$log";then break;fi
@@ -58,6 +62,7 @@ grep -Ei 'godot|crash|PANEL_REPLAY_|NATIVE panel-|FATAL EXCEPTION' "$log" | grep
 grep -E 'PANEL_MOTION|PANEL_BOOT|PANEL_REPLAY_|NATIVE panel-' "$log"
 grep -q 'PANEL_MOTION peak .* reversed true launches 2 air true landed_stopped true' "$log"
 if [[ ${PANEL_VARIANT:-classic} == bag ]]; then
+    test "$(grep -c 'PANEL_MOTION peak .* reversed true launches 2 air true landed_stopped true' "$log")" -eq 2
     grep -E 'BAG_LOD |BAG_REST ' "$log"
     for lod in near far;do grep -q "BAG_LOD $lod " "$log";done
     for side in 0 1;do

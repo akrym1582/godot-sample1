@@ -49,6 +49,10 @@ def exercise(bag, rapid):
     time.sleep(3)
     s = r.frame(r.portrait, r.idle, "new game draw")
     print("DRAW sample", s["frame"]-before["frame"], "interval", time.monotonic()-start)
+    dt = (s["wall_ms"] - before["wall_ms"]) / 1000
+    r.check(dt > 0 and s["physics_frame"] > before["physics_frame"], "live physics")
+    print("BAG_CLOCK D", bag, "draws/s", (s["frame"]-before["frame"])/dt,
+          "ticks/s", (s["physics_frame"]-before["physics_frame"])/dt, "seconds", dt)
     if bag:
         r.check(s["panel"][1] > before["panel"][1] and s["panel"][3] > before["panel"][3],
                 "live native progression")
