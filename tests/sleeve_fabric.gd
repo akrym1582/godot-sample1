@@ -6,6 +6,10 @@ func pick(coat: Coat) -> Array:
 	var ids: PackedInt32Array = mesh[Mesh.ARRAY_BONES]
 	var weights: PackedFloat32Array = mesh[Mesh.ARRAY_WEIGHTS]
 	var faces: PackedInt32Array = mesh[Mesh.ARRAY_INDEX]
+	# Keep exactly the original sample IDs even when the rest cut changes.
+	var reference := points
+	if coat.continuous and coat.continuous.cut_study:
+		reference=coat.continuous.source_vertices["near" if points.size()==44793 else "far"]
 	var regions := PackedByteArray()
 	regions.resize(points.size())
 	for i in points.size():
@@ -13,7 +17,7 @@ func pick(coat: Coat) -> Array:
 		for k in range(i*8,i*8+8):
 			if ids[k]>=Coat.GUSSET and ids[k]<Coat.GUSSET+Coat.SUPPORT.size()*3*Coat.C:
 				is_underarm+=weights[k]
-		if coat.coordinate(points[i]).z>.73 and points[i].y<.88:
+		if coat.coordinate(reference[i]).z>.73 and reference[i].y<.88:
 			regions[i]=1
 		elif is_underarm>.25 and points[i].y>.9 and points[i].y<1.25:
 			regions[i]=2
@@ -27,7 +31,7 @@ func pick(coat: Coat) -> Array:
 		for edge in [[a,b,c],[b,c,a],[c,a,b]]:
 			if group!=0 and regions[b]==group and regions[c]==group:
 				add_edge(edge,edges[group-1],family[group-1])
-			if seam_edge(coat,points[edge[0]],points[edge[1]]):
+			if seam_edge(coat,reference[edge[0]],reference[edge[1]]):
 				add_edge(edge,edges[2],family[2])
 	var selected := [[],[],[]]
 	for g in 3:
@@ -182,6 +186,14 @@ func run() -> void:
 	check((coat.continuous!=null)==continuous,"continuous material surface follows the selected debug mode")
 	if continuous:
 		check(coat.continuous.rest.size()==250,"uses the authored local proxy")
+		if argv.has("--sleeve-cut-study"):
+			var study = coat.continuous
+			check(study.cut_study,"loaded the spread cut")
+			for side in 2:
+				var nodes: PackedInt32Array = study.opening_nodes[side]
+				check(nodes.size()==[6,5][side],"upper opening support count for side %d" % side)
+				for node in nodes:
+					check(study.cuff_sites[node] and study.inverse_mass[node]==0. and study.pin_sites[node]<0,"upper cuff actually supported")
 		if argv.has("--sleeve-opening-study"):
 			check(coat.continuous.opening_boundary,"selected the sliding opening trial")
 			var valid_opening := true

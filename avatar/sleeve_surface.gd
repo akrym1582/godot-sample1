@@ -15,6 +15,12 @@ var source_joints: Array[PackedInt32Array] = []
 var source_weights: Array[PackedFloat32Array] = []
 var cuff_sites := PackedByteArray()
 var opening_boundary: bool
+var cut_study := false
+var cut_offset := PackedVector3Array()
+var draw_change: Dictionary
+var crown_band := PackedFloat32Array()
+var last_support := PackedVector3Array()
+var source_vertices: Dictionary
 var opening_nodes: Array[PackedInt32Array] = []
 var opening_paths: Array[PackedVector2Array] = []
 var pin_lookup := {}
@@ -73,10 +79,20 @@ func _init(data: Dictionary, first_bind: int, opening_study := false) -> void:
 		rest_smooth.append(smooth_basis(rest,rest_normals,i).transposed())
 	source_joints.resize(rest.size())
 	source_weights.resize(rest.size())
+	last_support.resize(rest.size())
 	pos.resize(rest.size())
 	previous.resize(rest.size())
 
+func material_length(a: int, b: int) -> float:
+	if not cut_study: return rest[a].distance_to(rest[b])
+	return (rest[a]+cut_offset[a]).distance_to(rest[b]+cut_offset[b])
+
 func add_panel(panel: Dictionary) -> void:
+	cut_study=panel.has("cut")
+	if cut_study:
+		for v in panel.cut.offset: cut_offset.append(Vector3(v[0],v[1],v[2]))
+		for height in panel.cut.heights: crown_band.append(smoothstep(1.267,1.390,height))
+		if panel.cut.has("near"): draw_change=panel.cut
 	var offset := rest.size()
 	for idx in panel.rest.size():
 		var p: Array = panel.rest[idx]
@@ -91,13 +107,14 @@ func add_panel(panel: Dictionary) -> void:
 		area_by_node.append(0.)
 		basis_pair.append(Vector2.ZERO)
 		neighbor_limit.append(PackedVector2Array())
-		var measure: Array = panel.reach[idx]
+		var measure: Array = panel.cut.reach[idx] if cut_study else panel.reach[idx]
 		anchors.append(offset+int(measure[0]))
 		reach.append(float(measure[1])*1.03+.005)
 	active_range.append(Vector2i(offset,rest.size()))
 	var opening := PackedInt32Array()
 	if opening_boundary:
-		for rim in panel.opening:
+		var routes: Array = panel.cut.routes if cut_study else panel.opening
+		for rim in routes:
 			var node := offset+int(rim[0])
 			opening.append(node)
 			inverse_mass[node]=0.
@@ -123,10 +140,10 @@ func add_panel(panel: Dictionary) -> void:
 			var edge := Vector2i(mini(k,u),maxi(k,u))
 			if sharing.has(edge):
 				var other: int = sharing[edge]
-				panel_bends.append(Vector3(v,other,rest[v].distance_to(rest[other])))
+				panel_bends.append(Vector3(v,other,material_length(v,other)))
 			else:
 				sharing[edge]=v
-				var length := rest[k].distance_to(rest[u])
+				var length := material_length(k,u)
 				panel_edges.append(Vector3(k,u,length))
 				var slack := length*1.065+.001
 				neighbor_limit[k].append(Vector2(u,slack))
@@ -153,8 +170,17 @@ func remember_native_skin(vertex: int, native_joints: PackedInt32Array, native_w
 		source_joints[i]=native_joints
 		source_weights[i]=native_weights
 
-func bind_mesh(near: bool, joints: PackedInt32Array, weights: PackedFloat32Array) -> void:
-	for entry in binding["near" if near else "far"]:
+func bind_mesh(near: bool, joints: PackedInt32Array, weights: PackedFloat32Array, verts: PackedVector3Array) -> void:
+	var lod := "near" if near else "far"
+	var pair := 0
+	if cut_study: source_vertices[lod]=verts.duplicate()
+	for entry in binding[lod]:
+		if cut_study:
+			var change: Array = draw_change[lod][pair]
+			var shift := Vector3(change[0],change[1],change[2])*.00001
+			verts[int(entry[0])]+=shift
+			verts[int(entry[1])]+=shift
+			pair+=1
 		var index := PackedInt32Array([start+int(entry[2]),start+int(entry[3]),start+int(entry[4])])
 		var w0 := float(entry[5])/WEIGHT_MAX
 		var w1 := float(entry[6])/WEIGHT_MAX
@@ -227,6 +253,14 @@ func tick(frames: Array[Transform3D], belt: Transform3D, cuff: Array[Transform3D
 			else:
 				pos[i]=move*pos[i]
 				previous[i]=move*previous[i]
+			if cut_study and crown_band[i]>0. and arm_weight[i]>0.:
+				# Advect the material over the arm only. The lower bag and
+				# the underside of the rim have no such transport.
+				if not reset and inverse_mass[i]>0.:
+					var carried := (arm_target[i]-move*last_support[i])*crown_band[i]
+					pos[i]+=carried
+					previous[i]+=carried
+				last_support[i]=arm_target[i]
 		if opening_boundary:
 			fit_opening(opening_nodes[side],(wrist-elbow).normalized())
 		for substep in passes:
@@ -287,7 +321,7 @@ func tick(frames: Array[Transform3D], belt: Transform3D, cuff: Array[Transform3D
 	for i in rest.size():
 		var patch := smooth_basis(pos,smooth_normals,i)*rest_smooth[i]
 		var turn := patch if patch.determinant()>.5 else belt.basis
-		frames[start+i]=Transform3D(turn,pos[i]-turn*rest[i])
+		frames[start+i]=Transform3D(turn,pos[i]-turn*(rest[i]+cut_offset[i] if cut_study else rest[i]))
 	step_usec=Time.get_ticks_usec()-began
 
 func fit_opening(nodes: PackedInt32Array, axis: Vector3) -> void:

@@ -136,6 +136,8 @@ for lod, n in data.items():
         print(lod, 'mapping', len(k), len(np.unique(k)), np.percentile(d, [0, 50, 95, 100]))
         raise SystemExit(1)
     pairs[lod] = k.reshape(2, -1).T
+for name, mapping in pairs.items():
+    np.save(work / f"{name}-shell.npy", mapping[:, 0])
 out = {'version': 1, 'panels': [], 'near': [], 'far': []}
 near_n = data['near']
 far_n = data['far']
