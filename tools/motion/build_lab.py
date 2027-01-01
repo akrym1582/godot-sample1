@@ -56,6 +56,8 @@ def bake(work, clip, source):
                "--python-exit-code", "1", "-P", "tools/motion/retarget.py", "--",
                str(work / clip["source"]), "--name", name, "--profile", profile,
                "--planar", "lock", "--alignment", "direction", "--out", str(work / name)]
+    if source.get("finger_tracks", False):
+        command.append("--fingers")
     if "crop" in clip:
         command.extend(["--crop", *map(str, clip["crop"])])
     if "action" in clip:

@@ -80,6 +80,7 @@
       "sha256": "60428e3abc09ba83e595d256e3af8c5c976b46cdae599f0802fc82b4a3445168"
     },
     "Walk_forwards.fbx": {
+      "finger_tracks": true,
       "kind": "Quaternius",
       "author": "Quaternius; retargeted, cleaned and exported by KinemIQ",
       "license": "CC0 1.0",
@@ -97,6 +98,7 @@
       "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
       "url": "https://quaternius.itch.io/universal-animation-library",
       "profile": "quaternius-standard-v1",
+      "finger_tracks": true,
       "source_root": "Source in-place edition",
       "archive": "ual1",
       "member": "Universal Animation Library[Standard]/Unreal-Godot/UAL1_Standard.glb",
@@ -110,6 +112,7 @@
       "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
       "url": "https://quaternius.itch.io/universal-animation-library-2",
       "profile": "quaternius-standard-v1",
+      "finger_tracks": true,
       "source_root": "Source in-place edition",
       "archive": "ual2",
       "member": "Universal Animation Library 2[Standard]/Unreal-Godot/UAL2_Standard.glb",
