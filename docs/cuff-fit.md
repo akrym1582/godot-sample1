@@ -111,3 +111,11 @@ the forearm at ticks 232 and 233 near and six at 233 far. Tailored
 has zero forearm intersections in the 19 sampled ticks. Captured
 motion shows a briefly less even fold at the turn; the crown fit
 is a comparison, gated on restoring coverage and recovery.
+
+A second run halved the crown input to 7 mm while keeping the same
+cuff. It still returned only 251.8 mm of final drop on that sleeve
+and increased the worst sampled reversal forearm contact to 71 faces
+near and 26 far at tick 233. Its maximum edge/rest ratio was 1.561.
+Taking in the crown less did not fix the reversal contact. Tailored
+remains the fallback for this comparison while the crown's motion
+ease and contact path are investigated.
