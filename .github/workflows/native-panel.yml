@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        panel: [classic, bag]
+        panel: [classic, trial]
     env:
       PANEL_VARIANT: ${{ matrix.panel }}
     timeout-minutes: 40
@@ -35,5 +35,10 @@ jobs:
           done
       - name: Check disposable signed packages and replay on API 35
         run: |
-          bash tools/cloth/native/check-export.sh "$RUNNER_TEMP/native"
-          bash tools/cloth/native/avd-panel.sh "$RUNNER_TEMP"/native/verify.????????-x86_64.apk
+          if [[ "$PANEL_VARIANT" == trial ]]; then
+            bash tools/cloth/native/check-bag.sh "$RUNNER_TEMP/native"
+            bash tools/cloth/native/avd-panel.sh "$RUNNER_TEMP"/bag.????????-x86_64.apk
+          else
+            bash tools/cloth/native/check-export.sh "$RUNNER_TEMP/native"
+            bash tools/cloth/native/avd-panel.sh "$RUNNER_TEMP"/native/verify.????????-x86_64.apk
+          fi

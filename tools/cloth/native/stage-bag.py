@@ -26,10 +26,10 @@ write("motion_lab/models.json", manifest)
 
 panel = project / "panel"
 panel.mkdir()
-source = read("avatar/cloth/traveler-continuous-study.json")
+source = read("art/cloth/spread-cut.json")
 bag = read("art/cloth/pocket.json")
 for lod in ("near", "far"):
-    bag["panels"][0]["cut"][lod] = source["panels"][0]["cut"][lod]
+    bag["panels"][0]["cut"][lod] = source[0][lod]
 bag["far_rebind"] = read("art/cloth/pocket-oriented.json")
 write("panel/bag.json", bag)
 assets = project / "avatar/cloth"

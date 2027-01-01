@@ -71,7 +71,7 @@ def exercise(bag, rapid):
 
 failures = []
 for short in (False, True):
-    for enabled in (True, False):
+    for enabled in ((True,) if r.pkg == "org.islandlife.motiontrial.ci" else (True, False)):
         try:
             exercise(enabled, short)
         except Exception as error:

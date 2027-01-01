@@ -405,3 +405,31 @@ render clock. The ARM64 application is inspected only. An x86_64 API 35 AVD
 runs the export, then checks the UI and both HOME patterns with D and Woven on
 the same device. Failures in any comparison are retained. The original
 dihedral replay has its own matrix entry.
+
+## Owner trial and source assets
+
+The private 0.34 export contains one registration. In a clean staging copy,
+run stage-bag.py with the directory built by build-panel.sh for both Android
+ABIs and Linux. Copy art/cloth/{pocket,pocket-oriented,spread-cut}.json into
+the copy before staging, or start with the full checkout. The exporter
+assembles the verified D transfer data, strips the other sleeve entries and
+checks the signed APK. See check-bag.sh for the unsigned-to-signed workflow
+with a disposable CI key. An owner build uses its existing local signing
+key and verifies the certificate before sharing the ARM64 package.
+
+The Blender sources and source generators stay in the checkout. The
+tanmono-fit branch contains the separate 2D fitting checkpoint. Before
+promoting a new Blender master, regenerate both LODs and cloth data from it.
+Check hierarchy and rest signatures with model_registry.gd, mapped weights
+and LOD bindings, Blink and motion playback, seam/transfer correspondence and
+recovery. The current stock art master has 51 joints. The game canonical
+rig has 91. The next authoring pass must replace the master together with
+its conversion and export path. Native solver code is built independently.
+
+The #69 comparison confirmed 550 native sleeve steps per side in both LODs
+on API 35. D and Woven each passed three ordinary HOME cycles. Rapid HOME
+can stop rendering with EGL_BAD_SURFACE on both. For the standing upper arm,
+the outward median cloth clearance was 26.5 mm in Woven and 52.5 mm in D.
+The rendered surface and the physical lattice differed by less than 1 mm
+in the median at the measured upper-arm sections. Both pattern ease and
+contact geometry should be checked before changing that fit.
