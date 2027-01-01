@@ -127,11 +127,104 @@ class SleevePanel : public RefCounted {
             move(a,ga);move(b,gb);
         }
     }
+    // Sample the moving forearm and palm spines against actual triangles.
+    // Retain one material witness per triangle and segment, never a tie.
+    struct Witness { int id[3]; V bary, normal; float plane; };
+    std::vector<Witness> active;
+    // Shoulder, elbow, wrist, middle, index, little finger and thumb.
+    static constexpr int PalmCount=7;
+    V limb_start[PalmCount];
+    bool sweep=false;
+    void candidates(const V *x,const V *limb) {
+        active.clear();
+        for(int part=1;part<PalmCount-1;part++) {
+            int base=std::min(part,2);
+            int divisions=part==1?11:6;
+            V a=limb[base], b=limb[part+1];
+            V low=a.min(b).min(limb_start[base]).min(limb_start[part+1]);
+            V high=a.max(b).max(limb_start[base]).max(limb_start[part+1]);
+            // Tapered envelope samples. Midstep and end are broad time
+            // samples, not an exact time-of-impact search on a rotating face.
+            struct Sample { V before, now, mid; float radius; };
+            Sample line[12];
+            for(int j=0;j<=divisions;j++) {
+                float t=float(j)/divisions;
+                V now=a.lerp(b,t), before=limb_start[base].lerp(limb_start[part+1],t);
+                float radius=part==1?.052f-.010f*t:part==2?.042f-.014f*t:.026f-.010f*t;
+                line[j]={before,now,before.lerp(now,.5f),radius};
+            }
+            for(auto f:faces) {
+                int ids[]={f.a,f.b,f.c};
+                V l=x[f.a].min(x[f.b]).min(x[f.c]).min(origin[f.a]).min(origin[f.b]).min(origin[f.c]);
+                V h=x[f.a].max(x[f.b]).max(x[f.c]).max(origin[f.a]).max(origin[f.b]).max(origin[f.c]);
+                V gap=(l-high).max(low-h);
+                if(gap[gap.max_axis_index()]>.065f) continue;
+                float worst=.0001f;
+                Witness best{};
+                for(int j=0;j<=divisions;j++) {
+                    auto &sample=line[j];
+                    V now=sample.now,before=sample.before;
+                    float r=sample.radius;
+                    for(float u:{.5f,1.f}) {
+                        V center=u==.5f?sample.mid:now;
+                        if(center.distance_squared_to(center.clamp(l,h))>r*r+1.e-8f) continue;
+                        JPH::Vec3 p[3];
+                        for(int k=0;k<3;k++) p[k]=vec(origin[ids[k]].lerp(x[ids[k]],u)-center);
+                        JPH::uint32 feature;
+                        auto q=JPH::ClosestPoint::GetClosestPointOnTriangle(p[0],p[1],p[2],feature);
+                        if(q.LengthSq()>=r*r) continue;
+                        V w;
+                        if(!JPH::ClosestPoint::GetBaryCentricCoordinates(p[0]-q,p[1]-q,p[2]-q,w.x,w.y,w.z)) continue;
+                        w=w.clamp(V(),V(1,1,1));
+                        float sum=w.x+w.y+w.z;
+                        if(!(sum>.9f)) continue;
+                        w/=sum;
+                        V start=-before, end=-now;
+                        for(int k=0;k<3;k++) {
+                            start+=origin[ids[k]]*w[k]; end+=x[ids[k]]*w[k];
+                        }
+                        // First encounter of this interpolated point with
+                        // the moving sphere. Keep its incoming contact side.
+                        V d=end-start;
+                        float aa=d.length_squared(), ab=start.dot(d), cc=start.length_squared()-r*r;
+                        float disc=ab*ab-aa*cc;
+                        float hit=cc>0 && aa>1.e-10f ? std::clamp((-ab-std::sqrt(std::max(0.f,disc)))/aa,0.f,u) : 0;
+                        V n=start+d*hit;
+                        if(n.length_squared()<1.e-8f) continue;
+                        n.normalize();
+                        float error=r-end.dot(n);
+                        if(error>worst) {
+                            worst=error;
+                            best={{f.a,f.b,f.c},w,n,r+now.dot(n)};
+                        }
+                    }
+                }
+                if(worst>.0001f) active.push_back(best);
+            }
+        }
+    }
+    void project_faces(V *x,V *old) {
+        for(auto &hit:active) {
+            float den=0,err=hit.plane;
+            for(int j=0;j<3;j++) {
+                int i=hit.id[j];
+                den+=mass[i]*hit.bary[j]*hit.bary[j];
+                err-=hit.normal.dot(x[i])*hit.bary[j];
+            }
+            if(err<=0 || den<.001f) continue;
+            for(int j=0;j<3;j++) {
+                int i=hit.id[j];
+                V delta=hit.normal*std::min(.0035f,.55f*err*mass[i]*hit.bary[j]/den);
+                x[i]+=delta;old[i]+=delta;
+            }
+        }
+    }
     void patch(V *x,V *old,const V *limb) {
         for(int i=first;i<end;i++) offsets[i]=contact[i].dot(x[i]);
         for(int k=0;k<8;k++) {
             if(k==0 || k==3) area(x,old);
             opening(x,old,limb);
+            if(sweep) project_faces(x,old);
             for(int i=first;i<end;i++) if(mass[i]) {
                 V n=contact[i], step=n*std::max(0.f,offsets[i]-n.dot(x[i]))*.53f;
                 V arm=x[i]+step-x[anchor[i]];
@@ -342,12 +435,16 @@ public:
         return result;
     }
     String backend() const {
-        return !ready ? "unconfigured" : topology && !rim.empty() ? "panel-jph-rim-v1" : topology ? "panel-jph-dihedral-v1" : "panel-material-v1";
+        if(!ready) return "unconfigured";
+        if(sweep) return "panel-sweep-v1";
+        if(topology && !rim.empty()) return "panel-jph-rim-v1";
+        return topology ? "panel-jph-dihedral-v1" : "panel-material-v1";
     }
     int64_t solved_steps() const { return steps; }
     bool configure(Dictionary data) {
         if(configured) return false;
         configured=true;
+        sweep=data.get("sweep",false);
         Vector2i part=data["part"], span=data["span"];
         side=int(data["side"]); first=part.x; end=part.y;
         Floats im=data["mass"], lengths=data["reach"], arm=data["weight"], fold=data["folded"], areas=data["areas"], rad=data["radii"];
@@ -427,7 +524,7 @@ public:
     }
     Array solve(Points positions,Points history,const Points &limb,const Points &normal,
                 const Points &plane,Transform3D belt,const Floats &skirt) {
-        if(!predicted || !ready || positions.size()!=N || history.size()!=N || limb.size()!=4 ||
+        if(!predicted || !ready || positions.size()!=N || history.size()!=N || limb.size()!=(sweep?PalmCount:4) ||
            plane.size()!=N || normal.size()!=N || skirt.size()!=N) return {};
         auto inv=belt.affine_inverse();
         V *x=positions.ptrw(), *old=history.ptrw();
@@ -440,12 +537,17 @@ public:
             }
             if(topology && k==3) folds(x,old);
             opening(x,old,limb.ptr());
+            if(sweep) {
+                if(k==0 || k==4) candidates(x,limb.ptr());
+                project_faces(x,old);
+            }
             if(k==1 || k==4 || k==6) for(int i=first;i<end;i++) if(mass[i]) {
                 V arm=x[i]-x[anchor[i]], change=arm.limit_length(reach[i])-arm;
                 x[i]+=change; old[i]+=change*.92f;
             }
             if(!(k%2)||k==5) collide(x,old,limb.ptr(),belt,inv,skirt.ptr());
         }
+        if(sweep) candidates(x,limb.ptr());
         manifold(x,old,limb.ptr(),belt,inv);
         patch(x,old,limb.ptr());
         // Contact and strain projection edit the Verlet history. They can
@@ -488,6 +590,15 @@ public:
         Points previous_normals=args["previous_normals"], surface=args["surface"];
         if(!ready || pos.size()!=N || history.size()!=N || target.size()!=N || step.size()!=N ||
            normal.size()!=N || plane.size()!=N || previous_normals.size()!=N || surface.size()!=N) return {};
+        if(sweep) {
+            Points from=args["limb_start"];
+            if(from.size()!=PalmCount || !topology || rim.size()!=12) return {};
+            for(int k=0;k<PalmCount;k++) {
+                if(!from[k].is_finite()) return {};
+                limb_start[k]=from[k];
+            }
+            for(int i=first;i<end;i++) origin[i]=pos[i];
+        }
         Basis basis=args["basis"];
         V carrier=args["carrier"], gravity=args["gravity"], air=args["air"];
         float gain=args["gain"], dt=args["dt"], ratio=args["ratio"];

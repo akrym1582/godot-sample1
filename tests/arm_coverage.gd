@@ -1,6 +1,7 @@
 extends RefCounted
 ## Sample the same original arm vertices through reversal and landing.
-## No visibility, material, pose or skin changes. Exclude hands and fingers.
+## Regular rays exclude hands and fingers. The separate face diagnostic
+## retains all original indices to intersect triangles by dominant joint.
 var vertices:=PackedInt32Array()
 var segments:=PackedInt32Array()
 var garment:=PackedInt32Array()
@@ -9,7 +10,7 @@ var skin:Array
 var cloth:Array
 var arm_names:=[&"LeftUpperArm",&"LeftLowerArm",&"RightUpperArm",&"RightLowerArm"]
 
-func _init(model, near: bool) -> void:
+func _init(model, near: bool, contact_faces := false) -> void:
 	var piece:MeshInstance3D=model.meshes[2]
 	skin=piece.mesh.surface_get_arrays(0)
 	cloth=model.coat.mesh.mesh.surface_get_arrays(0)
@@ -19,6 +20,17 @@ func _init(model, near: bool) -> void:
 	var stride:int=skin[10].size()/skin[0].size()
 	for i in skin[0].size():
 		for k in range(i*stride,(i+1)*stride):
+			if contact_faces:
+				var j:int=i*stride
+				for slot in range(j,j+stride):
+					if skin[11][slot]>skin[11][j]: j=slot
+				var name:String=piece.skin.get_bind_name(skin[10][j])
+				vertices.append(i)
+				var part:=1 if "LowerArm" in name else 0
+				for tag in ["Hand","Thumb","Index","Middle","Little","Ring"]:
+					if tag in name: part=2
+				segments.append(part)
+				break
 			var seg:=joints[skin[10][k]]
 			if seg>=0 and skin[11][k]>.70:
 				vertices.append(i)
