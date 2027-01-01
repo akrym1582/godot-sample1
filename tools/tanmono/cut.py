@@ -3,7 +3,13 @@ import numpy as np
 from pathlib import Path
 import argparse,json
 
-def cut(cuff_takein=0.):
+# Transverse take-up per half on the nine longitudinal stations. The
+# bend station (u=142.5) retains more ease than the forearm crest.
+OUTER_TAKE_UP_MM = (0., 9., 19., 23., 31., 36., 32., 19., 0.)
+OUTER_BAND_MM = 168.
+
+
+def cut(cuff_takein=0., outer_cut=False):
     uv=[]; names=[]; faces=[]; chains=[]; seams=[]; layout={}; ids={}; bends=[]
     def pt(n,i,j,x,y):
         key=(n,i,j)
@@ -54,6 +60,11 @@ def cut(cuff_takein=0.):
                 across=across*across*(3-2*across)
                 shape=y if abs(j)<=5 else 210*(588-y)/378
                 fitted=y-cuff_takein*across*shape
+                if outer_cut:
+                    # Keep the fold and all sleeve end stations. Take
+                    # width only from the upper belt of each half. The
+                    # whole lower bag keeps its depth below that belt.
+                    fitted -= OUTER_TAKE_UP_MM[i] * min(1., y/OUTER_BAND_MM)
                 pt(a,i,j,47.5*i,588+np.sign(j)*fitted)
         grid(a,8,10)
         mark('Sodeyama'+s,[ids[a,i,0] for i in range(9)])
@@ -96,15 +107,23 @@ def cut(cuff_takein=0.):
         for di,dj in [(1,0),(0,1)]:
             if (i,j-di,k-dj) in ids and (i,j+di,k+dj) in ids:
                 bends.append([ids[i,j-di,k-dj],ids[i,j,k],ids[i,j+di,k+dj]])
-    return dict(mm=uv,faces=faces,bends=bends,names=names,bind=bind.tolist(),seams=seams,
-                marks=chains,layout=layout,cuff_takein=cuff_takein,bolt=[400,4140+l[-1]],grid=[list(k) for k in ids])
+    result = dict(mm=uv,faces=faces,bends=bends,names=names,bind=bind.tolist(),seams=seams,
+                  marks=chains,layout=layout,cuff_takein=cuff_takein,bolt=[400,4140+l[-1]],grid=[list(k) for k in ids])
+    if outer_cut:
+        result["outer_cut"] = {
+            "take_up_per_half_mm": OUTER_TAKE_UP_MM,
+            "take_up_band_mm": OUTER_BAND_MM,
+            "fold_mm": 588.,
+        }
+    return result
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("destination",type=Path)
     parser.add_argument("--cuff-takein",type=float,default=0.)
+    parser.add_argument("--outer-cut",action="store_true")
     args=parser.parse_args()
     if not 0.<=args.cuff_takein<=.12:
         parser.error("Take-in must be a fraction between 0 and .12.")
-    c=cut(args.cuff_takein)
+    c=cut(args.cuff_takein,args.outer_cut)
     print(c['bolt'],[(s['name'],round(s['mm'],2)) for s in c['seams']])
     (args.destination/'pattern.json').write_text(json.dumps(c,ensure_ascii=False,indent=1))
