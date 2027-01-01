@@ -40,6 +40,16 @@ done
 adb shell dumpsys window | grep -i 'mCurrentFocus=.*launcher3'
 adb shell wm size
 adb shell wm density
+if [[ ${PANEL_HOME_STUDY:-false} == true ]]; then
+    failed=0
+    for variant in stock attached stock attached; do
+        echo "SURFACE STUDY variant=$variant"
+        adb shell am force-stop org.islandlife.motiontrial.ci
+        adb install -r "$RUNNER_TEMP/$variant.apk"
+        EXPECT_ATTACHED="$variant" PYTHONPATH=scripts python3 -u             tools/cloth/native/bag-home.py org.islandlife.motiontrial.ci || failed=1
+    done
+    exit "$failed"
+fi
 adb logcat -c
 # Capture from launch, including the one-shot backend marker, even if
 # SwiftShader or another component turns over the ring buffer.

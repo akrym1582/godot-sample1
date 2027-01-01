@@ -1,4 +1,5 @@
 """Paired diagnostic on the isolated API 35 device, from the actual launcher."""
+import os
 import time
 import traceback
 
@@ -28,6 +29,11 @@ def exercise(bag, rapid):
     s = r.lab_frame(r.portrait, test=lambda v: v["time"] > .03)
     r.check(s["model"] == "traveler-pocket-d", "D default in staged UI")
     verify(s, True)
+    variant = os.environ.get("EXPECT_ATTACHED")
+    if variant is not None:
+        startup = r.adb("logcat", "-d", "--pid=" + r.pid, "-v", "raw").decode()
+        r.check(("HOME_SURFACE_STUDY follows attachment" in startup) == (variant == "attached"),
+                "surface variant " + variant)
     r.capture("lab-d", r.portrait)
     for near in (False, True):
         r.tap(s, "lod")
