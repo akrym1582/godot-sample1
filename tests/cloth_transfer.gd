@@ -38,11 +38,14 @@ func run() -> void:
 	dump(path+".mesh",[tube.rest,tube.edges,skirt[0],skirt[10],skirt[11],skirt[12],s.rest,
 		s.material_points,s.triangles,s.inverse_mass,s.pin_sites,bindings,blouse[0],blouse[10],
 		blouse[11],blouse[12],PackedInt32Array([s.start])])
+	# push_input(..., true) expects viewport space. The HUD uses a local
+	# safe frame in portrait, including on the API 35 validation device.
+	var to_view:Transform2D=hud.get_global_transform_with_canvas()
 	var center: Vector2=hud.center()
 	if not hud.automatic:
 		var mode: Vector2=hud.mode_button().get_center()
-		touch(mode,true,4)
-		touch(mode,false,4)
+		touch(to_view*mode,true,4)
+		touch(to_view*mode,false,4)
 	check(s.sweep_arm==args.has("--swept-arm"),"predicted arm contact mode")
 	check(s.local_arm==args.has("--arm-local"),"local arm prediction mode")
 	check(s.native_enabled==args.has("--native-panel"),"explicit native kernel")
@@ -65,18 +68,31 @@ func run() -> void:
 			check(panel.supports(PackedVector3Array()).is_empty(),"reject invalid panel length")
 	var previous:=Time.get_ticks_usec()
 	var times:=PackedFloat32Array()
+	check(hud.automatic,"Auto run engaged by the HUD")
+	var fast:=Vector2.ZERO
+	var reversed:=false
+	var previous_y:=0.
+	var launches:=0
+	var air_jump:=false
 	var peak:=0.
 	for tick in hz*7:
-		if tick==roundi(.25*hz): touch(center+Vector2.UP*42,true,1)
-		if tick==roundi(1.70*hz): drag(center+Vector2.UP*68,1)
-		if tick==roundi(3.8*hz): drag(center+Vector2.DOWN*68,1)
+		if tick==roundi(.25*hz): touch(to_view*(center+Vector2.UP*42),true,1)
+		if tick==roundi(1.70*hz): drag(to_view*(center+Vector2.UP*68),1)
+		if tick==roundi(3.8*hz): drag(to_view*(center+Vector2.DOWN*68),1)
 		if tick in [roundi(4.17*hz),roundi(4.48*hz),roundi(4.64*hz)]:
-			touch(hud.jump_center(),true,2)
-			touch(hud.jump_center(),false,2)
-		if tick==roundi(5.18*hz): touch(center,false,1)
+			touch(to_view*hud.jump_center(),true,2)
+			touch(to_view*hud.jump_center(),false,2)
+		if tick==roundi(5.18*hz): touch(to_view*center,false,1)
 		if args.has("--trace-309") and hz==90:
 			s.audit=trace.bind(s) if tick==309 else Callable()
 		await physics_frame
+		var velocity:Vector3=game.player.velocity
+		var planar:=Vector2(velocity.x,velocity.z)
+		if tick<roundi(3.8*hz) and planar.length_squared()>fast.length_squared(): fast=planar
+		if fast.dot(planar)<-30.: reversed=true
+		if velocity.y>3. and velocity.y-previous_y>2.: launches+=1
+		previous_y=velocity.y
+		air_jump=air_jump or game.stride.air_used
 		var regular_sample := hz==60 and (tick in [0,77,156,255,316,323,419] or (tick>=218 and tick<=238))
 		if coverage and (regular_sample or (run_window and tick>=first_run and tick<=last_turn)):
 			dump(path+".arm"+str(tick),coverage.sample(game.model))
@@ -89,6 +105,10 @@ func run() -> void:
 			for link in links:
 				peak=maxf(peak,s.pos[int(link.x)].distance_to(s.pos[int(link.y)])/link.z)
 	dump(path+".time",[times])
+	var stopped:bool=game.player.is_on_floor() and game.player.velocity.length()<.05
+	print("PANEL_MOTION peak ",fast.length()," reversed ",reversed," launches ",launches," air ",air_jump," landed_stopped ",stopped)
+	check(fast.length()>=10.99 and reversed,"actual full sprint and reversal")
+	check(launches==2 and air_jump and stopped,"two impulses, no third and grounded stop")
 	if s.native_enabled:
 		for side in 2:
 			var kernel=s.panels[side]

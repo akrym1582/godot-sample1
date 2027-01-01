@@ -55,7 +55,8 @@ for i in {1..120};do
     if grep -qE 'Motion Lab frame|Fatal signal|FATAL EXCEPTION|SCRIPT ERROR|Force quitting Godot instance' "$log";then break;fi
 done
 grep -Ei 'godot|crash|PANEL_REPLAY_|NATIVE panel-|FATAL EXCEPTION' "$log" | grep -vE 'IslandLife frame|Motion Lab frame' | tail -100
-grep -E 'PANEL_BOOT|PANEL_REPLAY_|NATIVE panel-' "$log"
+grep -E 'PANEL_MOTION|PANEL_BOOT|PANEL_REPLAY_|NATIVE panel-' "$log"
+grep -q 'PANEL_MOTION peak .* reversed true launches 2 air true landed_stopped true' "$log"
 for side in 0 1;do grep -q "NATIVE panel-jph-dihedral-v1 side $side steps" "$log"; done
 grep -q 'PANEL_BOOT Android' "$log"
 grep -q 'PANEL_REPLAY_PASS' "$log"

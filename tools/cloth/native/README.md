@@ -358,3 +358,12 @@ turn window, 88/50/53 → 54/52/59. Openings count as misses. Five
 5 to 20 far. A visual check shows a forward hook below the hand at
 229–233 and bunching near the sword after takeoff. The improvement is
 not consistent, particularly at 90 Hz. The release gate remains closed.
+
+The Android template starts a project-local MainLoop only in the validation
+copy. An earlier device check counted 420 native solves but stayed still:
+the lab HUD's local coordinates were being injected as viewport coordinates.
+The replay now transforms touches through the real HUD canvas. Native
+counters alone cannot pass. The test must observe Auto run via the button,
+11 m/s, reversal, exactly two upward launches with air charge consumed,
+and a stationary grounded character at the end. PC portrait results at
+30/60/90 Hz reached 11 m/s with two launches at each rate.

@@ -58,9 +58,10 @@ godot --headless --script tests/write_notices.gd
 # Exercise the staged resources and native class before signing either ABI.
 args=$(sed -n 's/^command_line\/extra_args="\(.*\)"$/\1/p' export_presets.cfg | sort -u)
 read -r -a replay <<< "$args"
-timeout 180 godot --headless "${replay[@]}" >replay.log 2>&1 || { tail -40 replay.log;exit 1; }
+timeout 180 godot --headless --resolution 540x960 "${replay[@]}" >replay.log 2>&1 || { tail -40 replay.log;exit 1; }
 grep -E 'NATIVE panel-|PANEL_REPLAY_' replay.log
 grep -q PANEL_BOOT replay.log
+grep -q "PANEL_MOTION peak .* reversed true launches 2 air true landed_stopped true" replay.log
 grep -q PANEL_REPLAY_PASS replay.log
 if grep -Eq 'SCRIPT ERROR|^ERROR:' replay.log;then exit 1;fi
 for abi in arm64-v8a x86_64;do
