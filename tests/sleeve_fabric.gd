@@ -182,6 +182,14 @@ func run() -> void:
 	check((coat.continuous!=null)==continuous,"continuous material surface follows the selected debug mode")
 	if continuous:
 		check(coat.continuous.rest.size()==250,"uses the authored local proxy")
+		if argv.has("--sleeve-opening-study"):
+			check(coat.continuous.opening_boundary,"selected the sliding opening trial")
+			var valid_opening := true
+			for nodes in coat.continuous.opening_nodes:
+				valid_opening=valid_opening and not nodes.is_empty()
+				for site in nodes:
+					valid_opening=valid_opening and coat.continuous.cuff_sites[site]!=0 and coat.continuous.pin_sites[site]<0
+			check(valid_opening,"only the authored opening receives the sliding support")
 		for i in coat.continuous.pin_sites.size():
 			if coat.continuous.pin_sites[i]>=0:
 				check(not coat.continuous.source_joints[i].is_empty(),"found native weights for the sewn point")

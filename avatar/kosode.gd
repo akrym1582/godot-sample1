@@ -398,7 +398,7 @@ func init(full := false, skin_binds := FIT, profile: Profiles = null) -> void:
 	if shaped_sleeve and OS.is_debug_build() and OS.get_cmdline_user_args().has("--continuous-sleeve-study"):
 		var study = JSON.parse_string(FileAccess.get_file_as_string(SleeveSurface.Source))
 		if study is Dictionary and study.get("version")==1:
-			continuous=SleeveSurface.new(study,size)
+			continuous=SleeveSurface.new(study,size,OS.get_cmdline_user_args().has("--sleeve-opening-study"))
 			size+=continuous.rest.size()
 		else:
 			push_error("Continuous sleeve study is missing its versioned surface asset")

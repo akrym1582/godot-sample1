@@ -14,6 +14,9 @@ var pin_sites := PackedInt32Array()
 var source_joints: Array[PackedInt32Array] = []
 var source_weights: Array[PackedFloat32Array] = []
 var cuff_sites := PackedByteArray()
+var opening_boundary: bool
+var opening_nodes: Array[PackedInt32Array] = []
+var opening_paths: Array[PackedVector2Array] = []
 var pin_lookup := {}
 var arm_plane := PackedVector3Array()
 var arm_normal := PackedVector3Array()
@@ -47,8 +50,9 @@ var start: int
 var last_step := 0.0
 var step_usec := 0
 
-func _init(data: Dictionary, first_bind: int) -> void:
+func _init(data: Dictionary, first_bind: int, opening_study := false) -> void:
 	start = first_bind
+	opening_boundary = opening_study
 	binding = {"near": data.near, "far": data.far}
 	for panel in data.panels:
 		add_panel(panel)
@@ -78,11 +82,12 @@ func add_panel(panel: Dictionary) -> void:
 		var p: Array = panel.rest[idx]
 		rest.append(Vector3(p[0],p[1],p[2]))
 		pin_sites.append(int(panel.pin_sites[idx]))
-		inverse_mass.append(0.0 if pin_sites[-1]>=0 else 1.0)
 		cuff_sites.append(int(panel.cuff[idx]))
+		inverse_mass.append(0.0 if pin_sites[-1]>=0 else 1.0)
 		var depth := maxf(0.,.823-rest[-1].y)
 		hang_depth.append(depth)
 		hang_gain.append(smoothstep(.035,.135,depth))
+		opening_paths.append(PackedVector2Array())
 		area_by_node.append(0.)
 		basis_pair.append(Vector2.ZERO)
 		neighbor_limit.append(PackedVector2Array())
@@ -90,6 +95,15 @@ func add_panel(panel: Dictionary) -> void:
 		anchors.append(offset+int(measure[0]))
 		reach.append(float(measure[1])*1.03+.005)
 	active_range.append(Vector2i(offset,rest.size()))
+	var opening := PackedInt32Array()
+	if opening_boundary:
+		for rim in panel.opening:
+			var node := offset+int(rim[0])
+			opening.append(node)
+			inverse_mass[node]=0.
+			for path in rim[1]:
+				opening_paths[node].append(Vector2(offset+int(path[0]),float(path[1])*1.03+.005))
+	opening_nodes.append(opening)
 	var sharing := {}
 	var panel_edges := PackedVector3Array()
 	var panel_bends := PackedVector3Array()
@@ -213,6 +227,8 @@ func tick(frames: Array[Transform3D], belt: Transform3D, cuff: Array[Transform3D
 			else:
 				pos[i]=move*pos[i]
 				previous[i]=move*previous[i]
+		if opening_boundary:
+			fit_opening(opening_nodes[side],(wrist-elbow).normalized())
 		for substep in passes:
 			var step_before := last_step if substep==0 else h
 			var step_ratio := h/maxf(h*.5,step_before)
@@ -273,6 +289,31 @@ func tick(frames: Array[Transform3D], belt: Transform3D, cuff: Array[Transform3D
 		var turn := patch if patch.determinant()>.5 else belt.basis
 		frames[start+i]=Transform3D(turn,pos[i]-turn*rest[i])
 	step_usec=Time.get_ticks_usec()-began
+
+func fit_opening(nodes: PackedInt32Array, axis: Vector3) -> void:
+	# The cuff retains its authored oblique shape where there is enough
+	# cloth. It can slide along the forearm without steering the pocket.
+	var lower := -.044
+	var upper := .014
+	for i in nodes:
+		for path in opening_paths[i]:
+			var delta := target[i]-target[int(path.x)]
+			var axial := delta.dot(axis)
+			var radius := sqrt(maxf(0.,path.y*path.y-delta.slide(axis).length_squared()))
+			lower=maxf(lower,-axial-radius)
+			upper=minf(upper,-axial+radius)
+	var slide := clampf(0.,lower,upper) if lower<=upper else clampf(upper,-.044,.014)
+	for i in nodes:
+		var fitted := target[i]+axis*slide
+		# A deep bend can exhaust the available material even after sliding.
+		# Let the rim give locally instead of pulling the sewn edge apart.
+		for attempt in 2:
+			for path in opening_paths[i]:
+				var origin := target[int(path.x)]
+				fitted=origin+(fitted-origin).limit_length(path.y)
+		target[i]=fitted
+		pos[i]=fitted
+		previous[i]=fitted
 
 func set_rest_contacts(shoulders: Array[Vector3]) -> void:
 	upper_contact.resize(rest.size())
@@ -383,20 +424,21 @@ func constrain(edge: Vector3, gain: float, correction_memory := 0.) -> void:
 func contact(i: int, shoulder: Vector3, elbow: Vector3, wrist: Vector3, hand: Vector3,
 		inv: Transform3D, belt: Transform3D, side: int, arm_bounds: AABB, forearm_bounds: AABB, hand_bounds: AABB, hang: float) -> void:
 	var p := pos[i]
-	if hang_gain[i]>0.:
-		# Allow the hanging return to rise in descent and settle below
-		# the opening as the draft fades.
-		var allowed := wrist+stable_down*(hang_depth[i]*hang-.031)
-		var over := (allowed-p).dot(stable_down)
-		p+=stable_down*clampf(over*.42,0.,.045)*hang_gain[i]
-	if cuff_sites[i]:
-		# The sewn cuff opening may slide and rotate. This bound is soft and
-		# only acts when the living forearm is pulling away from the opening.
-		var over := p-target[i]
-		p+=(over.limit_length(.023)-over)*.41
+	if not opening_boundary:
+		if hang_gain[i]>0.:
+			# Allow the hanging return to rise in descent and settle below
+			# the opening as the draft fades.
+			var allowed := wrist+stable_down*(hang_depth[i]*hang-.031)
+			var over := (allowed-p).dot(stable_down)
+			p+=stable_down*clampf(over*.42,0.,.045)*hang_gain[i]
+		if cuff_sites[i]:
+			# The sewn cuff opening may slide and rotate. This bound is soft and
+			# only acts when the living forearm is pulling away from the opening.
+			var over := p-target[i]
+			p+=(over.limit_length(.023)-over)*.41
 	if arm_weight[i]>.0:
 		p+=arm_normal[i]*maxf(0.,(arm_plane[i]-p).dot(arm_normal[i]))*arm_weight[i]*.80
-		if not source_joints[i].is_empty():
+		if not opening_boundary and not source_joints[i].is_empty():
 			var separation := p-arm_target[i]
 			var reach := .018+.075*(1.-arm_weight[i])
 			p+=(separation.limit_length(reach)-separation)*arm_weight[i]*.54
