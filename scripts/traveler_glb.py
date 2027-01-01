@@ -20,6 +20,27 @@ bones = list(rig.pose.bones)
 names = [b.name for b in bones]
 parts = [o for o in scene.objects if o.get('part') and o.visible_get() and not o.hide_render]
 assert len(bones) == 51 and len(parts) == 73
+# A trial export can keep both the edited Blender source and its derived
+# assets outside the production project.
+export_dir = root / "avatar"
+if "--body-output" in sys.argv:
+    export_dir = Path(sys.argv[sys.argv.index("--body-output") + 1]).resolve()
+    export_dir.mkdir(parents=True, exist_ok=True)
+if "--natural-lips-copy" in sys.argv:
+    dest = Path(sys.argv[sys.argv.index("--natural-lips-copy") + 1]).resolve()
+    if dest.exists() or dest.suffix != ".blend" or export_dir == root / "avatar":
+        raise ValueError("Supply a new Blender copy and a separate body export folder.")
+    rouge = scene.objects["Lips  /  rouge"].data.color_attributes["Paint"]
+    for tint in rouge.data:
+        red, green, blue, alpha = tint.color
+        # Retain the variation between lip and rim. Only the painted
+        # vermilion surface changes, without a new shader or gloss layer.
+        tint.color = (max(0., red - .105), min(1., green + .077),
+                      min(1., blue + .059), alpha)
+    bpy.context.view_layer.update()
+    bpy.context.preferences.filepaths.save_version = 0
+    bpy.ops.wm.save_as_mainfile(filepath=str(dest), compress=True)
+
 eye = ('Eyes ', 'Kohl ', 'Lids ')
 # Bake the author standing pose. Keep hierarchy and pivots, align neutral
 # local axes to the game axes so pitch and roll work identically on both sides.
@@ -332,7 +353,7 @@ def export(filename, objects):
     js = json.dumps(doc, separators=(',', ':')).encode()
     js += b' '*(-len(js)%4)
     data = struct.pack('<4sIII4s', b'glTF', 2, 28+len(js)+len(payload), len(js), b'JSON') + js
-    (root/'avatar'/filename).write_bytes(data + struct.pack('<I4s', len(payload), b'BIN\0') + payload)
+    (export_dir/filename).write_bytes(data + struct.pack('<I4s', len(payload), b'BIN\0') + payload)
 
 
 for obj in parts:

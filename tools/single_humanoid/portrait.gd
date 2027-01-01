@@ -4,16 +4,26 @@ const MOUTH := Vector3(.010897,1.550324,.090909)
 const FORWARD := Vector3(.13757,-.00139,.99049)
 const HINGE_AXIS := Vector3(.99044,-.01003,-.13757)
 
+class PackedPortraitTraveler extends Candidate:
+	func load_body(near_lod: bool) -> Node3D:
+		var name_on_disk := "Traveler.scn" if near_lod else "TravelFar.scn"
+		var packed := ResourceLoader.load(folder.path_join(name_on_disk)) as PackedScene
+		return packed.instantiate() if packed else null
+
 func run() -> void:
 	var folder := ""
 	var output := ""
 	var baseline := false
+	var packed := false
+	var full_figure := false
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--rig-dir="): folder = arg.trim_prefix("--rig-dir=")
 		if arg.begins_with("--stills="): output = arg.trim_prefix("--stills=")
 		if arg=="--reference": baseline = true
+		if arg=="--packed": packed = true
+		if arg=="--full-figure": full_figure = true
 	var world := stage()
-	var actor := Candidate.new()
+	var actor := PackedPortraitTraveler.new() if packed else Candidate.new()
 	actor.folder = folder
 	world.add_child(actor)
 	var camera := Camera3D.new()
@@ -26,6 +36,10 @@ func run() -> void:
 		push_error("Pass --wafuku and a generated --rig-dir. Use --reference for #37.")
 		quit(1)
 		return
+	if packed and actor.rig.get_bone_count()!=91:
+		push_error("Packed portrait requires the standard 91-bone Traveler.")
+		quit(1)
+		return
 	actor.rig.reset_bone_poses()
 	for tick in 5:
 		cloth(actor,1./60.)
@@ -36,10 +50,19 @@ func run() -> void:
 		DirAccess.make_dir_recursive_absolute(output)
 	for lod in ["near","far"]:
 		actor.update_detail(2.6 if lod=="near" else 5.)
-		for view in ["portrait","detail","angle"]:
+		var views := ["portrait","detail","angle"]
+		if full_figure:
+			views.append("full")
+		for view in views:
 			var aim := MOUTH + Vector3.UP*(.024 if view=="portrait" else -.005)
 			var offset := FORWARD.rotated(Vector3.UP,.65 if view=="angle" else 0.)
-			camera.position = aim+offset*(.91 if view=="portrait" else .193)
+			var distance := .91 if view=="portrait" else .193
+			if view=="full":
+				aim = Vector3.UP * .89
+				offset = FORWARD.rotated(Vector3.UP, .36)
+				distance = 4.8 if lod=="far" else 2.7
+			camera.fov = 37. if view=="full" else 24.
+			camera.position = aim + offset * distance
 			camera.look_at(aim)
 			var poses := [0.,3.,7.,0.] if not baseline else [0.]
 			for frame in (poses.size() if still else 48):
