@@ -855,12 +855,17 @@ func step(m,tube,skin: Skin,dt:float) -> void:
 	if continuous:
 		var shoulders: Array[Vector3] = []
 		var bind_shoulders: Array[Vector3] = []
+		var palm_tips := PackedVector3Array()
 		for side in ["L","R"]:
 			shoulders.append(m.pose_space.get_bone_global_pose(m.ids["Arm"+side]).origin)
 			bind_shoulders.append(m.rest["Arm"+side])
+			if continuous.sweep_faces:
+				# Only contact geometry. Never use these as cloth targets.
+				for finger in ["Middle","Index","Little","Thumb"]:
+					palm_tips.append(m.pose_space.get_bone_global_pose(m.ids[finger+".02."+side]).origin)
 		continuous.tick(frames,belt,cuff_ring.sleeve,shoulders,hands,bind_shoulders,dt,move,
 			prev.basis.inverse()*Vector3.DOWN,reset,tube.draft,tube.extra_airflow,
-			func(point: Vector3,side: int) -> float: return skirt_clearance(tube.pos,point,side),self,world)
+			func(point: Vector3,side: int) -> float: return skirt_clearance(tube.pos,point,side),self,world,palm_tips)
 	solve(tube,dt,belt,move,reset,hands)
 
 # The pins carry the sewn edge. No arm transform is applied to free rows.

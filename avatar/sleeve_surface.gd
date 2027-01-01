@@ -84,6 +84,7 @@ var basis_pair := PackedVector2Array()
 var area_by_node := PackedFloat32Array()
 var target := PackedVector3Array()
 var active_range: Array[Vector2i] = []
+var sweep_faces := false
 var rim_loops: Array[PackedInt32Array] = []
 var fitted_bind := PackedVector3Array()
 var rebound_pairs := 0
@@ -139,6 +140,7 @@ func _init(data: Dictionary, first_bind: int, opening_study := false) -> void:
 				assert(row[0]==edit[1] and row[1]==edit[2])
 				binding.far[int(edit[0])]=row.slice(0,2)+binding.near[int(edit[3])].slice(2)
 				rebound_pairs+=1
+		sweep_faces=sync_contact and jolt_folds and not rim_loops[0].is_empty() and "--face-sweep" in OS.get_cmdline_user_args()
 		if sync_contact: prior_axes.resize(rest.size())
 		if sweep_arm: relative_surface.resize(rest.size())
 		plane_offset.resize(rest.size())
@@ -288,7 +290,7 @@ func bind_mesh(near: bool, joints: PackedInt32Array, weights: PackedFloat32Array
 
 func tick(frames: Array[Transform3D], belt: Transform3D, cuff: Array[Transform3D], shoulders: Array[Vector3],
 		hands: Array[Transform3D], bind_shoulders: Array[Vector3], rate: float, move: Transform3D, down: Vector3, reset: bool,
-		draft: float, airflow: bool, skirt: Callable, host: Node3D, world: Transform3D) -> void:
+		draft: float, airflow: bool, skirt: Callable, host: Node3D, world: Transform3D, palm_tips:=PackedVector3Array()) -> void:
 	var began := Time.get_ticks_usec()
 	var velocity := Vector3.ZERO
 	if probe:
@@ -308,7 +310,7 @@ func tick(frames: Array[Transform3D], belt: Transform3D, cuff: Array[Transform3D
 				return
 			for k in active_range.size():
 				var kernel=ClassDB.instantiate("SleevePanel")
-				var ok:bool=kernel.configure({"rim":rim_loops[k],"part":active_range[k],"span":face_ranges[k],"side":k,
+				var ok:bool=kernel.configure({"sweep":sweep_faces,"rim":rim_loops[k],"part":active_range[k],"span":face_ranges[k],"side":k,
 					"reconcile":OS.get_cmdline_user_args().has("--reconcile-history"),
 					"spread":material_points,"worn":rest,"softness":1.5 if jolt_folds else 0.,
 					"mass":inverse_mass,"reach":reach,"weight":arm_weight,"folded":folded_by_side[k],
@@ -371,7 +373,7 @@ func tick(frames: Array[Transform3D], belt: Transform3D, cuff: Array[Transform3D
 		var arm: Transform3D = frames[23 if side==0 else 4]
 		var elbow: Vector3 = cuff[side]*Cuff.ELBOW[side]
 		var wrist: Vector3 = cuff[side]*Cuff.WRIST[side]
-		var hand := hands[side].origin-hands[side].basis.y*.118
+		var hand := palm_tips[side*4] if sweep_faces else hands[side].origin-hands[side].basis.y*.118
 		var outward := belt.basis.x*(1. if side==0 else -1.)
 		var force := (down*(9.81-wind*wind*.23)+outward*wind*.43)*h2
 		if strain_rates:
@@ -384,6 +386,8 @@ func tick(frames: Array[Transform3D], belt: Transform3D, cuff: Array[Transform3D
 		var old_belt := belt
 		if sync_contact:
 			end_limb=PackedVector3Array([shoulder,elbow,wrist,hand])
+			if sweep_faces:
+				for j in range(1,4): end_limb.append(palm_tips[side*4+j])
 			if reset or prior_limbs[side].is_empty():
 				origin_limb=end_limb
 			else:
@@ -490,8 +494,12 @@ func tick(frames: Array[Transform3D], belt: Transform3D, cuff: Array[Transform3D
 			if native_enabled:
 				var air:=carrier
 				if not airflow and draft>0.: air-=down*maxf(0.,carrier.dot(down))
+				var limb_start := PackedVector3Array()
+				if sweep_faces:
+					for j in end_limb.size():
+						limb_start.append(origin_limb[j].lerp(end_limb[j],float(substep)/passes))
 				var prediction:Array=panels[side].predict(pos,previous,{
-					"target":target,"motion":motion,"normal":arm_normal,"plane":arm_plane,
+					"limb_start":limb_start,"target":target,"motion":motion,"normal":arm_normal,"plane":arm_plane,
 					"previous_normals":smooth_normals,"surface":relative_surface,"basis":move.basis,
 					"carrier":carrier,"gravity":force,"air":air,"gain":maxf(impact,swing[side]),
 					"dt":h,"ratio":step_ratio,"remaining":passes-substep-1,
@@ -540,7 +548,10 @@ func tick(frames: Array[Transform3D], belt: Transform3D, cuff: Array[Transform3D
 				var probe := sample_inv*pos[i]
 				skirt_width[i]=skirt.call(probe,side) if probe.y>.66 and probe.y<1.005 and absf(probe.z)<.31 else 0.
 			if native_enabled:
-				var result:Array=panels[side].solve(pos,previous,PackedVector3Array([shoulder,elbow,wrist,hand]),
+				var limb_end:=PackedVector3Array([shoulder,elbow,wrist,hand])
+				for j in range(4,end_limb.size()):
+					limb_end.append(origin_limb[j].lerp(end_limb[j],float(substep+1)/passes))
+				var result:Array=panels[side].solve(pos,previous,limb_end,
 					arm_normal,arm_plane,sample_belt,skirt_width)
 				pos=result[0]
 				previous=result[1]

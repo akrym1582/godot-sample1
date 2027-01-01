@@ -65,18 +65,26 @@ func run() -> void:
 		check(s.panels.size()==2 and s.panels[0].get_class()=="SleevePanel","two active native material panels")
 		check(s.sync_contact==args.has("--sync-contact") and s.fit_supports==args.has("--fit-supports"),"native time and supports")
 	var coverage
+	var face_audit:=args.has("--face-audit")
 	var run_window := args.has("--run-coverage")
 	var first_run := roundi(138.*hz/60.)
 	var last_turn := roundi(238.*hz/60.)
-	if args.has("--coverage"):
-		coverage=preload("res://tests/arm_coverage.gd").new(game.model,near)
+	if args.has("--coverage") or face_audit:
+		coverage=preload("res://tests/arm_coverage.gd").new(game.model,near,face_audit)
 		check(not coverage.faces.is_empty() and not coverage.vertices.is_empty(),"arm coverage sample")
-		dump(path+".arm",[coverage.vertices,coverage.segments,coverage.faces])
+		if face_audit:
+			dump(path+".body",[coverage.segments,coverage.skin[12],coverage.faces,s.triangles])
+		else:
+			dump(path+".arm",[coverage.vertices,coverage.segments,coverage.faces])
 	var start_counts: Array[int]=[]
 	if s.native_enabled:
 		for panel in s.panels:
 			start_counts.append(panel.solved_steps())
-			check(panel.backend()==("panel-jph-rim-v1" if pocket and args.has("--rim-contact") and args.has("--jolt-folds") else "panel-jph-dihedral-v1" if args.has("--jolt-folds") else "panel-material-v1"),"native solver identity")
+			var expected:="panel-material-v1"
+			if args.has("--jolt-folds"):
+				expected="panel-jph-rim-v1" if pocket and args.has("--rim-contact") else "panel-jph-dihedral-v1"
+			if args.has("--face-sweep"): expected="panel-sweep-v1"
+			check(panel.backend()==expected,"native solver identity")
 			check(panel.supports(PackedVector3Array()).is_empty(),"reject invalid panel length")
 	var previous:=Time.get_ticks_usec()
 	var times:=PackedFloat32Array()
@@ -106,7 +114,12 @@ func run() -> void:
 		previous_y=velocity.y
 		air_jump=air_jump or game.stride.air_used
 		var regular_sample := hz==60 and (tick in [0,77,156,255,316,323,419] or (tick>=218 and tick<=238))
-		if coverage and (regular_sample or (run_window and tick>=first_run and tick<=last_turn)):
+		if face_audit:
+			var phase:=roundi(tick*60./hz)
+			if (phase>=220 and phase<=235) or tick in [roundi(165.*hz/60.),roundi(255.*hz/60.),roundi(323.*hz/60.)]:
+				var draw:Array=coverage.sample(game.model)
+				dump(path+".face"+str(tick),[draw[0],draw[2],s.pos])
+		elif coverage and (regular_sample or (run_window and tick>=first_run and tick<=last_turn)):
 			dump(path+".arm"+str(tick),coverage.sample(game.model))
 		var now:=Time.get_ticks_usec()
 		times.append_array(PackedFloat32Array([tick,s.step_usec,now-previous,tube.draft]))
@@ -116,6 +129,9 @@ func run() -> void:
 		for links in s.steps_by_side:
 			for link in links:
 				peak=maxf(peak,s.pos[int(link.x)].distance_to(s.pos[int(link.y)])/link.z)
+	if args.has("--face-sweep"):
+		for side in 2:
+			check(s.prior_limbs[side].size()==7 and s.rim_loops[side].size()==12,"moving hand envelope, open twelve-site cuff")
 	if args.has("--surface-fit"):
 		check(pocket and s.rebound_pairs==5 and s.transfer_steps>=hz*7,"fitted both sleeve surfaces every step")
 		for panel in s.panels:
