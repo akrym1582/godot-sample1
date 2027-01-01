@@ -90,6 +90,82 @@ def seam_mapping(rest, halves):
     return stations, lengths, subdivisions
 
 
+def shorten_attachments(rest, paths, size=.210):
+    """Leave the lower edge open as the bodice side of the underarm vent."""
+    shortened = {}
+    vents = {}
+    for side, halves in paths.items():
+        shortened[side], vents[side] = [], []
+        for line in halves:
+            arcs = np.r_[0., np.cumsum(np.linalg.norm(np.diff(rest[line],axis=0),axis=1))]
+            endpoint = int(np.argmin(abs(arcs-size)))
+            shortened[side].append(line[:endpoint+1])
+            vents[side].append(line[endpoint:])
+    return shortened, vents
+
+
+def wrap_seed(pattern, grid, previous_fit, chain, posed_body, stations,
+              arm_xyz, arm_faces, skirt_xyz, skirt_faces, left):
+    """Place both sleeve halves on opposite sides of the measured arm first."""
+    from mathutils.bvhtree import BVHTree
+
+    arm = BVHTree.FromPolygons(arm_xyz.tolist(),arm_faces.tolist(),all_triangles=True)
+    skirt = BVHTree.FromPolygons(skirt_xyz.tolist(),skirt_faces.tolist(),all_triangles=True)
+    shoulder, elbow, wrist = chain
+    left_sign = 1. if left else -1.
+    across = np.array([left_sign,0.,0.])
+    upper, lower = unit(elbow-shoulder), unit(wrist-elbow)
+    lengths = np.linalg.norm(np.diff(chain,axis=0),axis=1)
+    flat = np.asarray(pattern["mm"])
+    bind = np.asarray(pattern["bind"])
+    targets = np.zeros_like(previous_fit)
+    counts = np.zeros(len(targets))
+    for i,(_,col,row) in enumerate(grid):
+        along = col/8.
+        distance = along*sum(lengths)
+        axis, center = (upper, shoulder+upper*distance) if distance < lengths[0] else (
+            lower, elbow+lower*(distance-lengths[0]))
+        lateral = unit(across-axis*(axis@across))
+        anterior = unit(np.cross(axis,lateral))*left_sign
+        angle = np.interp(abs(row),[0,1,2,3,4,5],[0,35,76,115,147,161])*np.pi/180.
+        outward = lateral*np.cos(angle)+np.sign(row)*anterior*np.sin(angle)
+        hit,_,_,_ = arm.ray_cast((center+outward*.135).tolist(),(-outward).tolist(),.145)
+        clearance = .009 if col in (1,2,3,4) else .007
+        radius = .048 if col < 5 else .040
+        point = center+outward*(radius+clearance)
+        if hit is not None:
+            point = np.asarray(hit)+outward*clearance
+        # At the cuff retain the pre-existing hand passage. Lead the two
+        # panels around the upper arm before letting fabric hang vertically.
+        if abs(row) <= 5:
+            guide = np.interp(col,[0,1,2,3,5,7,8],[0.,.72,.94,.9,.76,.50,.15])
+            if col==0:
+                guide = 0.
+            point = guide*point+(1.-guide)*previous_fit[bind[i]]
+            if col==0:
+                point = posed_body[stations[row]]
+        else:
+            available = (abs(flat[i,1]-588)-abs(flat[np.flatnonzero(
+                (grid[:,1]==col)&(grid[:,2]==(5 if row>0 else -5)))[0],1]-588))*.001
+            point[2] -= available*.84
+            # The widest section of the pouch clears the pleats laterally.
+            # Turn the two panels toward the bottom seam without making an
+            # inward fold at the hip.
+            taper = min(1., max(0.,available/.12))
+            point[0] += left_sign*.045*taper
+            point[1] += np.sign(row)*.018*np.sin(np.pi*min(1.,available/.378))
+            if .65 < point[2] < 1.15:
+                if abs(point[0])<.34:
+                    ray_start = point.copy()
+                    ray_start[0] = left_sign*.38
+                    hit,_,_,_ = skirt.ray_cast(ray_start.tolist(),(-across).tolist(),.38)
+                    if hit is not None:
+                        point[0] = left_sign*max(abs(point[0]),abs(hit.x)+.015)
+        targets[bind[i]] += point
+        counts[bind[i]] += 1
+    return targets/counts[:,None]
+
+
 def redraft(pattern, grid, lengths):
     flat = pattern["mm"].copy()
     for i, (_, col, row) in enumerate(grid):
@@ -160,7 +236,7 @@ def clear_faces(x, tris, coeff, free, body, skirt):
     x[free] += .85*delta[free]/np.maximum(divisor[free,None],1.)
 
 
-def fit(pattern, grid, posed, body, skirt, stations, previous_fit, fine_contacts):
+def fit(pattern, grid, posed, body, skirt, stations, previous_fit, fine_contacts, wrapped):
     ids = np.asarray(pattern["bind"])
     fixed_nodes = {ids[i]: stations[row] for i, (_, col, row) in enumerate(grid)
                    if col == 0 and abs(row) <= 5}
@@ -173,9 +249,9 @@ def fit(pattern, grid, posed, body, skirt, stations, previous_fit, fine_contacts
     pins = np.full(len(targets), .02)
     for i, (_, col, row) in enumerate(grid):
         if col >= 2 and abs(row) <= 5:
-            pins[ids[i]] = .16
+            pins[ids[i]] = .07 if wrapped else .16
         if abs(row) > 5:
-            pins[ids[i]] = .004
+            pins[ids[i]] = .014 if wrapped else .004
     A, B, edges = operators(pattern)
     weight = A.T @ diags(edges[:, 3])
     lengths = edges[:, 2:3]*.001
@@ -246,7 +322,7 @@ def weld_chart(pattern, grid, raw_ids, subdivisions, positions, body_size, offse
     return extra, stitched, uv
 
 
-def run(stage, marks_file, fine_contacts, use_game_skin):
+def run(stage, marks_file, fine_contacts, use_game_skin, wrapped):
     poses = np.load(stage/"poses.npz")
     old = np.load(stage/"game-fits.npz")
     recipe = json.loads((stage/"sleeve-pattern.json").read_text())
@@ -261,6 +337,10 @@ def run(stage, marks_file, fine_contacts, use_game_skin):
     if size != n*2 or not np.allclose(rest, expected, atol=.000003):
         raise ValueError("Expected the original Solidify front surface and exact artist IDs.")
     paths, body_faces = attachment_paths(rest, marks["faces"], marks["mask"])
+    if wrapped:
+        paths, vents = shorten_attachments(rest, paths)
+        for side in SIDES:
+            data[side+"_vent_edges"] = [(a,b) for line in vents[side] for a,b in zip(line,line[1:])]
     data["body_faces"] = body_faces
     skirt_start = spans["Hakama  /  knife pleats"][1]
     skirt_end = skirt_start + spans["Hakama  /  knife pleats"][2]
@@ -299,8 +379,12 @@ def run(stage, marks_file, fine_contacts, use_game_skin):
 
             skirt = (exact_surface(silk[skirt_start:skirt_end], skirt_faces, radial=True) if fine_contacts
                      else surface(silk[skirt_start:skirt_end], skirt_faces))
-            fit_xyz, ratios = fit(pattern, grid, xyz, body, skirt, stations,
-                                  old[f"{pose}_{side}_xyz"], fine_contacts)
+            seed = old[f"{pose}_{side}_xyz"]
+            if wrapped:
+                seed = wrap_seed(pattern, grid, seed, poses[side+"_"+pose], xyz, stations,
+                                 poses["Skin_"+pose][skin_start:skin_start+skin_count], arm_tris,
+                                 silk[skirt_start:skirt_end],skirt_faces,side=="Left")
+            fit_xyz, ratios = fit(pattern, grid, xyz, body, skirt, stations, seed, fine_contacts, wrapped)
             extra, stitched, uv = weld_chart(pattern,grid,stations,subs,fit_xyz,n,
                                              len(data.get(f"{pose}_Left_xyz",[])) if side=="Right" else 0)
             if pose == "stand":
@@ -330,8 +414,9 @@ if __name__ == "__main__":
     parser.add_argument("marks", type=Path)
     parser.add_argument("--face-contact", action="store_true", help="Use Blender BVH and interior samples.")
     parser.add_argument("--game-skin", action="store_true", help="Also test contact on the visible arm.")
+    parser.add_argument("--shorter-attachment", action="store_true", help="Sew only the upper 210 mm per half.")
     argv = sys.argv[sys.argv.index("--")+1:] if "--" in sys.argv else None
     args = parser.parse_args(argv)
-    if args.game_skin and not args.face_contact:
-        parser.error("--game-skin requires --face-contact.")
-    run(args.stage, args.marks, args.face_contact, args.game_skin)
+    if (args.game_skin or args.shorter_attachment) and not args.face_contact:
+        parser.error("Arm and shorter-attachment fits require --face-contact.")
+    run(args.stage, args.marks, args.face_contact, args.game_skin, args.shorter_attachment)
