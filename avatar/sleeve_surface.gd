@@ -28,6 +28,10 @@ var rest_smooth: Array[Basis] = []
 var steps_by_side: Array[PackedVector3Array] = []
 var bends_by_side: Array[PackedVector3Array] = []
 var gap_by_side: Array[PackedVector3Array] = []
+var extension_limits: Array[PackedVector3Array] = []
+var contact_normals := PackedVector3Array()
+var hang_depth := PackedFloat32Array()
+var hang_gain := PackedFloat32Array()
 var stable_down := Vector3.DOWN
 var billow := 0.
 var anchors := PackedInt32Array()
@@ -55,6 +59,7 @@ func _init(data: Dictionary, first_bind: int) -> void:
 	arm_target.resize(rest.size())
 	skirt_width.resize(rest.size())
 	smooth_normals.resize(rest.size())
+	contact_normals.resize(rest.size())
 	rest_contact_center.resize(rest.size())
 	rest_contact_normal.resize(rest.size())
 	var rest_normals := PackedVector3Array()
@@ -75,6 +80,9 @@ func add_panel(panel: Dictionary) -> void:
 		pin_sites.append(int(panel.pin_sites[idx]))
 		inverse_mass.append(0.0 if pin_sites[-1]>=0 else 1.0)
 		cuff_sites.append(int(panel.cuff[idx]))
+		var depth := maxf(0.,.823-rest[-1].y)
+		hang_depth.append(depth)
+		hang_gain.append(smoothstep(.035,.135,depth))
 		area_by_node.append(0.)
 		basis_pair.append(Vector2.ZERO)
 		neighbor_limit.append(PackedVector2Array())
@@ -110,10 +118,17 @@ func add_panel(panel: Dictionary) -> void:
 				neighbor_limit[k].append(Vector2(u,slack))
 				neighbor_limit[u].append(Vector2(k,slack))
 	steps_by_side.append(panel_edges)
+	var caps := panel_edges.duplicate()
+	for i in caps.size():
+		caps[i].z=caps[i].z*1.022+.00055
+	extension_limits.append(caps)
 	bends_by_side.append(panel_bends)
 	var gaps := PackedVector3Array()
 	for edge in panel.get("separation",[]):
-		gaps.append(Vector3(int(edge[0])+offset,int(edge[1])+offset,edge[2]))
+		var a := int(edge[0])+offset
+		var b := int(edge[1])+offset
+		var extra := .011 if maxf(rest[a].y,rest[b].y)<.90 else 0.
+		gaps.append(Vector3(a,b,float(edge[2])+extra))
 	gap_by_side.append(gaps)
 	for i in range(offset,rest.size()):
 		pin_lookup[int(panel.native_sites[i-offset])]=i
@@ -136,14 +151,21 @@ func bind_mesh(near: bool, joints: PackedInt32Array, weights: PackedFloat32Array
 				weights[vertex*8+slot]=share[slot] if slot<3 else 0.
 
 func tick(frames: Array[Transform3D], belt: Transform3D, cuff: Array[Transform3D], shoulders: Array[Vector3],
-		hands: Array[Transform3D], bind_shoulders: Array[Vector3], rate: float, move: Transform3D, down: Vector3, reset: bool, draft: float, skirt: Callable) -> void:
+		hands: Array[Transform3D], bind_shoulders: Array[Vector3], rate: float, move: Transform3D, down: Vector3, reset: bool,
+		draft: float, airflow: bool, skirt: Callable) -> void:
 	var began := Time.get_ticks_usec()
 	var inv := belt.affine_inverse()
 	if upper_contact.is_empty(): set_rest_contacts(bind_shoulders)
 	stable_down=down
-	billow=lerpf(billow,smoothstep(.6,5.5,draft),1.-exp(-rate*9.))
-	var passes := clampi(ceili(rate*90.-.001),1,5)
+	var wind := clampf(draft,0.,6.) if airflow else 0.
+	billow=lerpf(billow,smoothstep(.6,5.5,wind),1.-exp(-rate*9.))
+	# Both airflow settings use the same subdivision for the same pose and descent.
+	var substep_rate := 90. if draft>1.5 or move.basis.z.dot(Vector3.BACK)<.97 else 60.
+	var passes := clampi(ceili(rate*substep_rate-.001),1,5)
 	var h := clampf(rate/passes,.001,.017)
+	var h2 := h*h
+	var damping := exp(-5.7*h)
+	var hang := lerpf(.69,.26,billow)
 	for side in active_range.size():
 		var part := active_range[side]
 		var side_edges := steps_by_side[side]
@@ -154,6 +176,13 @@ func tick(frames: Array[Transform3D], belt: Transform3D, cuff: Array[Transform3D
 		var wrist: Vector3 = cuff[side]*Cuff.WRIST[side]
 		var hand := hands[side].origin-hands[side].basis.y*.118
 		var outward := belt.basis.x*(1. if side==0 else -1.)
+		var force := (down*(9.81-wind*wind*.23)+outward*wind*.43)*h2
+		var shoulder := shoulders[side]
+		var arm_bounds := capsule_bounds(shoulder,elbow,.060)
+		var forearm_bounds := capsule_bounds(elbow,wrist,.047)
+		var hand_bounds := capsule_bounds(wrist,hand,.044)
+		var upper_edge_bounds := capsule_bounds(shoulder,elbow,.066)
+		var lower_edge_bounds := capsule_bounds(elbow,wrist,.052)
 		for i in range(part.x,part.y):
 			target[i]=cuff[side]*rest[i]
 			if arm_weight[i]>0.:
@@ -165,6 +194,9 @@ func tick(frames: Array[Transform3D], belt: Transform3D, cuff: Array[Transform3D
 				arm_target[i]=Vector3.ZERO
 				for k in source_joints[i].size():
 					arm_target[i]+=(frames[source_joints[i][k]]*rest[i])*source_weights[i][k]
+				if pin_sites[i]<0 and arm_weight[i]>0. and not source_joints[i].is_empty():
+					var correction := (arm_plane[i]-arm_target[i]).dot(arm_normal[i])
+					arm_target[i]+=arm_normal[i]*clampf(correction,0.,.025)*arm_weight[i]
 			if pin_sites[i]>=0 and not source_joints[i].is_empty():
 				target[i]=arm_target[i]
 			if reset and arm_weight[i]>.25 and not source_joints[i].is_empty():
@@ -182,16 +214,15 @@ func tick(frames: Array[Transform3D], belt: Transform3D, cuff: Array[Transform3D
 				pos[i]=move*pos[i]
 				previous[i]=move*previous[i]
 		for substep in passes:
+			var step_before := last_step if substep==0 else h
+			var step_ratio := h/maxf(h*.5,step_before)
 			for i in range(part.x,part.y):
 				if inverse_mass[i]==0.:
 					pos[i]=target[i]
 					continue
-				var step_before := last_step if substep==0 else h
-				var v := (pos[i]-previous[i])*(h/maxf(h*.5,step_before))
+				var v := (pos[i]-previous[i])*step_ratio
 				previous[i]=pos[i]
-				var wind := clampf(draft,0.,6.)
-				var force := down*(9.81-wind*wind*.23)+outward*wind*.43
-				pos[i]+=v.limit_length(15.*h)*exp(-5.7*h)+force*h*h
+				pos[i]+=v.limit_length(15.*h)*damping+force
 			for i in range(part.x,part.y):
 				var probe := inv*pos[i]
 				skirt_width[i]=skirt.call(probe,side) if probe.y>.66 and probe.y<1.005 and absf(probe.z)<.31 else 0.
@@ -211,12 +242,30 @@ func tick(frames: Array[Transform3D], belt: Transform3D, cuff: Array[Transform3D
 						var trim := leg.limit_length(reach[i])-leg
 						pos[i]+=trim
 						previous[i]+=trim*.92
-				if sweep<7:
+				if sweep%2==0 or sweep==5:
 					for i in range(part.x,part.y):
 						if inverse_mass[i]==0.: continue
-						contact(i,shoulders[side],elbow,wrist,hand,inv,belt,side)
-			limit_extension(side_edges)
-			finish_arm_contact(part,shoulders[side],elbow,wrist)
+						contact(i,shoulder,elbow,wrist,hand,inv,belt,side,arm_bounds,forearm_bounds,hand_bounds,hang)
+			for i in range(part.x,part.y):
+				contact_normals[i]=Vector3.ZERO
+			finish_arm_contact(part,shoulder,elbow,wrist)
+			# Each material edge belongs to this pass once, including shared edges.
+			for edge in side_edges:
+				var a := int(edge.x)
+				var b := int(edge.y)
+				var low := pos[a].min(pos[b])
+				var box := AABB(low,pos[a].max(pos[b])-low)
+				if box.intersects(upper_edge_bounds): edge_contact(a,b,shoulder,elbow,.066)
+				if box.intersects(lower_edge_bounds): edge_contact(a,b,elbow,wrist,.052)
+			if side==0:
+				for i in range(part.x,part.y):
+					if contact_normals[i]==Vector3.ZERO:
+						continue
+					var guard := belt.basis*Saya.push(inv*pos[i])
+					var correction := guard-inward_component(guard,contact_normals[i])
+					pos[i]+=correction
+					previous[i]+=correction
+			limit_extension(extension_limits[side])
 	last_step=h
 	normals(pos,smooth_normals)
 	for i in rest.size():
@@ -241,11 +290,64 @@ func set_rest_contacts(shoulders: Array[Vector3]) -> void:
 
 func limit_extension(links: PackedVector3Array) -> void:
 	for sweep in 6:
+		var changed := false
 		for index in links.size():
 			var link := links[index if sweep%2==0 else links.size()-index-1]
-			var cap := link.z*1.022+.00055
-			if pos[int(link.x)].distance_squared_to(pos[int(link.y)])>cap*cap:
-				constrain(Vector3(link.x,link.y,cap),1.,.57)
+			if pos[int(link.x)].distance_squared_to(pos[int(link.y)])>link.z*link.z:
+				limit_contact_link(link)
+				changed=true
+		if not changed:
+			break
+
+func limit_contact_link(link: Vector3) -> void:
+	var a := int(link.x)
+	var b := int(link.y)
+	if contact_normals[a]==Vector3.ZERO and contact_normals[b]==Vector3.ZERO:
+		constrain(link,1.,.57)
+		return
+	var delta := pos[b]-pos[a]
+	var length := delta.length()
+	var direction := delta/length
+	# Keep most of each length correction tangent to the active contact.
+	var first := direction-inward_component(direction,contact_normals[a])
+	var second := -direction-inward_component(-direction,contact_normals[b])
+	var mobility := direction.dot(first)*inverse_mass[a]-direction.dot(second)*inverse_mass[b]
+	if mobility<.0001:
+		return
+	var amount := (length-link.z)/maxf(mobility,.70)
+	var u := first*amount*inverse_mass[a]
+	var v := second*amount*inverse_mass[b]
+	pos[a]+=u
+	pos[b]+=v
+	previous[a]+=u*.57
+	previous[b]+=v*.57
+
+func inward_component(direction: Vector3, normal: Vector3) -> Vector3:
+	return normal*minf(0.,direction.dot(normal))*.86
+
+func edge_contact(a: int, b: int, start_point: Vector3, end_point: Vector3, radius: float) -> void:
+	var pair := Geometry3D.get_closest_points_between_segments(pos[a],pos[b],start_point,end_point)
+	var normal := pair[0]-pair[1]
+	var distance := normal.length()
+	if distance>=radius or distance<.0001:
+		return
+	var along := pos[b]-pos[a]
+	var t := clampf((pair[0]-pos[a]).dot(along)/maxf(along.length_squared(),.00000001),0.,1.)
+	var w0 := (1.-t)*inverse_mass[a]
+	var w1 := t*inverse_mass[b]
+	var mobility := w0*(1.-t)+w1*t
+	if mobility<.001:
+		return
+	normal/=distance
+	var displacement := normal*minf(.010,(radius-distance)*.52/mobility)
+	var u := displacement*w0
+	var v := displacement*w1
+	pos[a]+=u
+	pos[b]+=v
+	previous[a]+=u
+	previous[b]+=v
+	if w0>.03: contact_normals[a]=normal
+	if w1>.03: contact_normals[b]=normal
 
 func finish_arm_contact(part: Vector2i, shoulder: Vector3, elbow: Vector3, wrist: Vector3) -> void:
 	for i in range(part.x,part.y):
@@ -256,10 +358,12 @@ func finish_arm_contact(part: Vector2i, shoulder: Vector3, elbow: Vector3, wrist
 		var center := near if upper else far
 		var radial := pos[i]-center
 		var minimum := .074 if upper else .059
-		var amount := clampf(minimum-radial.dot(arm_normal[i]),0.,.024)
+		var amount := clampf(minimum-radial.dot(arm_normal[i]),0.,.021)
 		var push := arm_normal[i]*amount
 		pos[i]+=push
 		previous[i]+=push
+		if amount>.001:
+			contact_normals[i]=arm_normal[i]
 
 func constrain(edge: Vector3, gain: float, correction_memory := 0.) -> void:
 	var a := int(edge.x)
@@ -277,15 +381,14 @@ func constrain(edge: Vector3, gain: float, correction_memory := 0.) -> void:
 		previous[b]-=push*inverse_mass[b]*correction_memory
 
 func contact(i: int, shoulder: Vector3, elbow: Vector3, wrist: Vector3, hand: Vector3,
-		inv: Transform3D, belt: Transform3D, side: int) -> void:
+		inv: Transform3D, belt: Transform3D, side: int, arm_bounds: AABB, forearm_bounds: AABB, hand_bounds: AABB, hang: float) -> void:
 	var p := pos[i]
-	var depth := maxf(0.,.823-rest[i].y)
-	if depth>.035:
+	if hang_gain[i]>0.:
 		# Allow the hanging return to rise in descent and settle below
 		# the opening as the draft fades.
-		var allowed := wrist+stable_down*(depth*lerpf(.69,.26,billow)-.031)
+		var allowed := wrist+stable_down*(hang_depth[i]*hang-.031)
 		var over := (allowed-p).dot(stable_down)
-		p+=stable_down*clampf(over*.42,0.,.045)*smoothstep(.035,.135,depth)
+		p+=stable_down*clampf(over*.42,0.,.045)*hang_gain[i]
 	if cuff_sites[i]:
 		# The sewn cuff opening may slide and rotate. This bound is soft and
 		# only acts when the living forearm is pulling away from the opening.
@@ -297,9 +400,9 @@ func contact(i: int, shoulder: Vector3, elbow: Vector3, wrist: Vector3, hand: Ve
 			var separation := p-arm_target[i]
 			var reach := .018+.075*(1.-arm_weight[i])
 			p+=(separation.limit_length(reach)-separation)*arm_weight[i]*.54
-	p=outside(p,shoulder,elbow,.060)
-	p=outside(p,elbow,wrist,.047)
-	p=outside(p,wrist,hand,.044)
+	if arm_bounds.has_point(p): p=outside(p,shoulder,elbow,.060)
+	if forearm_bounds.has_point(p): p=outside(p,elbow,wrist,.047)
+	if hand_bounds.has_point(p): p=outside(p,wrist,hand,.044)
 	var local := inv*p
 	if local.y>.58 and local.y<1.42:
 		var width := lerpf(.160,.126,smoothstep(.86,1.28,local.y))
@@ -324,6 +427,10 @@ func contact(i: int, shoulder: Vector3, elbow: Vector3, wrist: Vector3, hand: Ve
 		delta*=maxf(available,.63*arm_weight[i])
 	pos[i]+=delta
 	previous[i]+=delta*.96
+
+func capsule_bounds(a: Vector3, b: Vector3, radius: float) -> AABB:
+	var origin := a.min(b)
+	return AABB(origin,a.max(b)-origin).grow(radius)
 
 func outside(p: Vector3, a: Vector3, b: Vector3, radius: float) -> Vector3:
 	var nearest := Geometry3D.get_closest_point_to_segment(p,a,b)
