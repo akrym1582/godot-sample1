@@ -149,3 +149,18 @@ reached 11 m/s, reversed, jumped twice, and settled, with peak material
 edge ratio 1.512 in all four samples. These are headless PC timing
 checks. Changing the production physics rate itself to 30 or 90 Hz was
 rejected by the existing model-registry guard.
+
+### Interaction with corrected finger motion
+
+A separate Motion Lab comparison ran the same corrected animation
+library from PR #72 through Tailored D and the local-contact variant.
+All three clips used the same duration and 60 Hz physics with active
+native panels in both LODs. Over 40 matched poses per LOD, the
+near forearm/sleeve triangle occurrences were 118 for Tailored D and
+127 for local contact. The far totals were 48 and 50. Hand/sleeve
+occurrences more than 25 mm from either cuff ring were 56 and 46 near,
+and 11 and 13 far. Frames taken two seconds after the end had zero
+sampled intersections for all clips and variants. The local-contact
+variant reduced continued resting motion for Forward roll, but
+increased it for the two gestures. These results separate the
+hand-retargeting benefit from changes to the upper-sleeve contact guide.
