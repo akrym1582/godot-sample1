@@ -62,3 +62,18 @@ triangles below 4% material area from 23 to 18 of 37,132. At reversal tick
 guarantee less geometric strain. Dynamic contact between different parts
 of the sleeve is not solved here. Examine motion and settling before any
 adoption. This is not a trial build.
+
+## Regression notes
+
+The fall-airflow control suppresses the downward component only while the
+descent signal is active. Tiny grounded vertical adjustments had otherwise
+perturbed the comparison before takeoff. The unchanged descent check then
+measured zero prior-ground difference and 12.97 mm settled difference for
+the double jump. This test compares wind settings within a single solver.
+
+30 and 60 Hz passes did not extend to 90 Hz. Both 90 Hz LODs exceeded the
+existing 3.0 peak limit at 3.33. The island turns **after** the first braking
+samples. At 60 Hz ticks 227, 228 and 229 yaw remains 180 degrees as speed
+drops from 11 to 8.92 to 6.83 m/s. The near shell and lining already have
+47, 85 and 153 triangles below 4% material area. Yaw transport alone cannot
+explain the initial bunching. Do not merge based on a single landing pose.

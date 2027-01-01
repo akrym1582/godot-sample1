@@ -347,7 +347,7 @@ func tick(frames: Array[Transform3D], belt: Transform3D, cuff: Array[Transform3D
 						var normal := (move.basis*smooth_normals[i]).normalized()
 						# The descent A/B switch only removes the downward root speed.
 						var relative := delta+carrier
-						if not airflow: relative-=down*maxf(0.,carrier.dot(down))
+						if not airflow and draft>0.: relative-=down*maxf(0.,carrier.dot(down))
 						delta+=Rates.pressure(relative,normal)
 					previous[i]=pos[i]-carrier
 					pos[i]+=delta+force
