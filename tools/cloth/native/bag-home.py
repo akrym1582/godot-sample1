@@ -28,8 +28,17 @@ def exercise(bag, rapid):
     s = r.lab_frame(r.portrait, test=lambda v: v["time"] > .03)
     r.check(s["model"] == "traveler-pocket-d", "D default in staged UI")
     verify(s, True)
-    r.capture("lab-d", r.portrait)
+    # A renderer frame can precede Android handing input to the new window.
+    # Require the real foreground application, then sample its live layout.
+    focus = r.shell("dumpsys", "window", "windows")
+    print("Initial focus", [x for x in focus.splitlines() if "mCurrentFocus" in x])
+    r.capture("lab-d-" + str(rapid), r.portrait)
+    s = r.lab_frame(r.portrait, s["frame"], lambda v: v["near"])
+    focus = r.shell("dumpsys", "window")
+    r.check(any("mCurrentFocus=" in x and r.pkg in x for x in focus.splitlines()),
+            "Android focused before LOD input")
     for near in (False, True):
+        print("LOD tap", s["lod"], "frame", s["frame"], "near", s["near"])
         r.tap(s, "lod")
         s = r.lab_frame(r.portrait, s["frame"], lambda v: v["near"] == near)
         verify(s, True)
@@ -78,6 +87,12 @@ for short in (False, True):
             failures.append((enabled, short, str(error)))
             traceback.print_exc()
         finally:
+            log = r.adb("logcat", "-d", "-v", "brief").decode(errors="replace")
+            for line in log.splitlines():
+                if any(k in line for k in ("Lab input", "EGL_BAD_SURFACE", "ANR in ", "Dropping event")):
+                    print(line)
+            print([x for x in r.shell("dumpsys", "window").splitlines() if "mCurrentFocus" in x])
+            (r.temp / ("lab-d-end-" + str(short) + ".png")).write_bytes(r.adb("exec-out","screencap","-p"))
             r.shell("am", "force-stop", r.pkg)
 if failures:
     raise RuntimeError(str(failures))

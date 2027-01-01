@@ -38,3 +38,10 @@ jobs:
         run: |
           bash tools/cloth/native/check-bag.sh "$RUNNER_TEMP/islandlife/native"
           bash scripts/avd.sh "$RUNNER_TEMP"/bag.????????-x86_64.apk
+      - name: Keep isolated emulator input evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lab-input
+          path: ${{ runner.temp }}/lab-d-*.png
+          retention-days: 2
