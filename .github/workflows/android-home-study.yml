@@ -1,0 +1,33 @@
+name: Android HOME surface study
+on:
+  pull_request:
+    branches: [codex/bag-default]
+    paths: [.github/workflows/android-home-study.yml]
+permissions:
+  contents: read
+jobs:
+  home:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - run: APK=true bash scripts/install-ci.sh
+      - name: Build both UI packages from one checkout
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'ndk;27.3.13750724'
+          XDG_CACHE_HOME="$RUNNER_TEMP" bash scripts/prepare-d.sh android
+          export BAG_KEYSTORE="$RUNNER_TEMP/surface-study.p12"
+          BAG_KEYPASS=$(openssl rand -hex 20)
+          export BAG_KEYPASS
+          keytool -genkeypair -alias trial -keyalg RSA -keysize 2048 -validity 3 \
+            -dname CN=Verification -keystore "$BAG_KEYSTORE" -storepass:env BAG_KEYPASS
+          trap 'unlink "$BAG_KEYSTORE"' EXIT
+          bash tools/cloth/native/export-bag.sh x86_64 "$RUNNER_TEMP/stock.apk"
+          python3 tools/cloth/native/home-surface-study.py
+          bash tools/cloth/native/export-bag.sh x86_64 "$RUNNER_TEMP/attached.apk"
+      - name: Compare stock and attached surfaces on the same API 35 device
+        run: PANEL_HOME_STUDY=true bash tools/cloth/native/avd-panel.sh "$RUNNER_TEMP/stock.apk"
