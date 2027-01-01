@@ -856,7 +856,7 @@ func step(m,tube,skin: Skin,dt:float) -> void:
 			bind_shoulders.append(m.rest["Arm"+side])
 		continuous.tick(frames,belt,cuff_ring.sleeve,shoulders,hands,bind_shoulders,dt,move,
 			prev.basis.inverse()*Vector3.DOWN,reset,tube.draft,tube.extra_airflow,
-			func(point: Vector3,side: int) -> float: return skirt_clearance(tube.pos,point,side))
+			func(point: Vector3,side: int) -> float: return skirt_clearance(tube.pos,point,side),self,world)
 	solve(tube,dt,belt,move,reset,hands)
 
 # The pins carry the sewn edge. No arm transform is applied to free rows.

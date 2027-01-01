@@ -1,0 +1,132 @@
+# Sleeve backend comparison (isolated research, failed visual gate)
+
+Run in a disposable Godot 4.8 editor checkout. No binary, engine override or
+extension descriptor is part of the app. Start Motion Lab with the flags
+below and select Rounded, or run the real HUD replay. Default Woven and the
+other registrations do not enter this path. Do not distribute these studies.
+
+```bash
+study=(--continuous-sleeve-study --sleeve-cut-study --intrinsic-study --local-folds --strain-rates)
+mode=(--coupled-sleeve)  # or empty for #61, or one of the two backends below
+godot --headless --fixed-fps 60 --script tests/sleeve_cut_lab.gd -- "${study[@]}" "${mode[@]}"
+godot --headless --fixed-fps 60 --script tests/cloth_transfer.gd -- near /tmp/near 60 "${study[@]}" "${mode[@]}"
+python3 tools/cloth/inspect_transfer.py /tmp/near
+godot --headless --fixed-fps 60 --script tests/sleeve_fabric.gd -- 60 near 8 /tmp/trace.jsonl "${study[@]}" "${mode[@]}" --paired-trace
+godot --headless --fixed-fps 60 --script tests/descent_cloth.gd -- --rounded "${study[@]}" "${mode[@]}"
+```
+
+Repeat with far. Match both rate arguments at 30/60/90. Detailed snapshots
+and paired traces are at 60 only. Use no mode plus --trace-309 at 90 Hz for
+the original failing frame. Expect a failing peak check in that run.
+PATCH compares both solves from the same post-contact state. Maximum residuals
+are over the left panel, in mm, against slack-adjusted edge bounds, seam path
+radii and frozen contact planes. Plane residual is not penetration depth.
+The 36.87 mm edge 24–143 ended at 122.69 mm after the independent reach
+projection vs 42.87 mm after eight alternating passes. These still leave
+22.48 mm edge, 9.18 mm reach and 16.96 mm plane errors. Even perfectly
+converged free points cannot shorten the 21 links with both endpoints
+prescribed. Near tick 227, targets 166–170 span 97.83 mm for 76.19 mm of
+material. The aperture and attachment need a compatible cut and skin path.
+
+## Stock comparison
+
+For this case only, select Jolt Physics explicitly in Project Settings and
+restart, e.g. a temporary override.cfg with these contents in a clean copy.
+
+```ini
+[physics]
+3d/physics_engine="Jolt Physics"
+```
+
+Use --stock-soft. Verify the backend line. A hidden indexed SoftBody3D
+provides 330 points, 585 faces and 28 moving supports. Both backends share
+seven isolated capsule targets (upper arms, forearms, hands and torso),
+in a translating frame with world axes. Free particles receive the carrier
+velocity change. Stock reads the completed prior step using the prior
+orientation. Its bridge time excludes the physics server. It does not solve
+the same-frame contact problem as the local version. Changing the project
+backend can also change the player's motion. Stock collision is discrete
+and the impulse is a body approximation. Neither Jolt arm probe includes
+cloth self-collision, dynamic hakama, saya contact or the original sleeve
+wind. Descent tests still require sleeve opening, and fail in both probes.
+
+[Godot 4.8 backend](https://github.com/godotengine/godot/blob/6b1d9928d/modules/jolt_physics/objects/jolt_soft_body_3d.cpp#L125-L226)
+uses the first surface, welds coincident positions and generates edges with
+shared stretch/shear compliance, no dihedral bends or geodesic LRA. The
+[public API](https://docs.godotengine.org/en/stable/classes/class_softbody3d.html)
+offers pins, mass, stiffness, damping, pressure, precision and collision
+filters. Separate render mapping is supplied by this project. Remove the
+override for all other cases.
+
+## Native comparison
+
+The optional Linux x86_64 GDExtension runs its own single-threaded Jolt
+world via CustomUpdate. It shares no internal engine pointers, objects or
+ABI. The bridge passes packed arrays only. It uses 24 iterations, separate
+shear, dihedral bends and geodesic long range attachments generated on the
+spread cut before changing the initial pose. The native API also offers
+skinned constraints, unused here. Capsule lengths are initialized once and
+poses updated as static transforms, without swept velocity or friction
+matching. No background updates or settings sharing are safe for this probe.
+The two optional ablations are --native-rates (axial loss plus velocity cap)
+and --native-folds (worn bend angles and a bounded chord interval sampled
+once per tick). Neither enforces a unilateral bound inside Jolt iterations.
+
+Build outside the game using [Jolt 5.6.0](https://github.com/jrouwe/JoltPhysics/tree/e77f175595e64cb44218cc9d9d56fc365ad0e36a)
+and [godot-cpp](https://github.com/godotengine/godot-cpp/tree/7d69bf214ce5f4bd2a75ce9047f606bdd536e679)
+as Jolt/ and cpp/ respectively. Both are MIT. Keep both copyright notices
+and licenses with any build. Linux commands tested with GCC and SCons 4.9.1,
+single precision. Set PROJECT to the absolute checkout path.
+
+```bash
+mkdir -p obj
+find Jolt -name '*.cpp' -print0 | xargs -0 -P3 -n1 bash -c 'g++ -I. -DJPH_OBJECT_STREAM -DNDEBUG -fvisibility=hidden -fPIC -std=c++17 -O2 -ffp-contract=off -pthread -c "$1" -o "obj/${1//\//_}.o"' _
+ar rcs libJolt.a obj/*.o
+echo '{"enabled_classes":["RefCounted","OS"]}' >profile.json
+(cd cpp && scons api_version=4.8 platform=linux target=template_debug arch=x86_64 build_profile="$PWD/../profile.json" -j3)
+g++ -Icpp/include -Icpp/gen/include -Icpp/gdextension -I. -DJPH_OBJECT_STREAM -DNDEBUG -DDEBUG_ENABLED -DDEBUG_METHODS_ENABLED -fvisibility=hidden -fPIC -std=c++17 -O2 -ffp-contract=off -pthread -shared "$PROJECT/tools/cloth/native/sleeve.cpp" cpp/bin/libgodot-cpp.linux.template_debug.x86_64.a libJolt.a -Wl,--exclude-libs,ALL -o sleeve.so
+```
+
+Only in the disposable test checkout, put the locally built sleeve.so
+and the following sleeve.gdextension side by side under res://study/ and
+run godot --headless --import. Use --native-sleeve. No runtime downloads.
+
+```ini
+[configuration]
+entry_symbol = "sleeve_init"
+compatibility_minimum = "4.8"
+[libraries]
+linux.debug.x86_64 = "res://study/sleeve.so"
+```
+
+Android would require separate NDK arm64-v8a and x86_64 builds of both
+libraries and matching bindings, consistent precision, STL and CPU flags,
+16 KB page support, verified packaging and on-device profiling. There is
+no supported route through Godot's private Jolt objects. This is not an
+Android implementation.
+
+## Physical mesh audit
+
+art/cloth/SleeveCut.blend contains the 11,530-vertex spread source with
+Sodetsuke, Sodeguchi, Furi, Sodeshita and Sodeyama groups per side. The
+reduced surface has 915 unique edges, 75 open boundary edges, 17 sewn and
+11 upper cuff supports. All 80 extra vertices are free. They touch 346
+triangles. Some material chords exceed the worn spacing by 6.22x, which
+a single equality spring cannot represent without unfolding. Near and far
+share the solver. Each outer/lining pair shares up to eight weights. The
+9,522 near and 1,547 far pairs retain separate rest positions. Check
+tools/cloth/audit_local.py against the spread source. Far material lengths
+are estimates, and matching weights alone do not guarantee thickness.
+
+art/cloth/TravelerCloth.blend hakama_ring has 216 sites and 1,128 links,
+zero faces. The first 24 sites follow the waist. The other 192 respond
+to gravity, airflow, return springs, two one-sided thigh planes, hip
+pressure and scabbard correction. The cyclic 24 by 9 network wraps both
+legs. There is no split between front and rear or left and right legs.
+Pleats, thickness, and inside/outside are in the displayed mesh. Four
+ring offsets drive each vertex, with no thigh bones. The draw surface has
+7,199 / 1,007 vertices and 14,398 / 2,014 triangles near / far. Retain the
+skirt network. A direct SoftBody3D conversion would need triangulation,
+rest pleat support, independent bending and the existing descent response.
+The mesh probe measures a 15 mm rest hem band in belt coordinates. Compare
+each LOD with itself because their decimated hem samples differ.

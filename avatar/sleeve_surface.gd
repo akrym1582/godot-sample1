@@ -19,6 +19,11 @@ var opening_boundary: bool
 var cut_study := false
 var local_folds := false
 var strain_rates := false
+const SoftProbe = preload("res://avatar/sleeve_soft_probe.gd")
+var probe: SoftProbe
+var coupled := false
+var audit: Callable
+var plane_offset := PackedFloat32Array()
 var motion := PackedVector3Array()
 var start_pose := PackedVector3Array()
 var hinges_by_side: Array = []
@@ -96,6 +101,10 @@ func _init(data: Dictionary, first_bind: int, opening_study := false) -> void:
 	previous.resize(rest.size())
 	strain_rates=local_folds and "--strain-rates" in OS.get_cmdline_user_args()
 	if strain_rates:
+		if "--stock-soft" in OS.get_cmdline_user_args() or "--native-sleeve" in OS.get_cmdline_user_args():
+			probe=SoftProbe.new()
+		coupled=not probe and "--coupled-sleeve" in OS.get_cmdline_user_args()
+		plane_offset.resize(rest.size())
 		motion.resize(rest.size())
 		start_pose.resize(rest.size())
 
@@ -236,8 +245,16 @@ func bind_mesh(near: bool, joints: PackedInt32Array, weights: PackedFloat32Array
 
 func tick(frames: Array[Transform3D], belt: Transform3D, cuff: Array[Transform3D], shoulders: Array[Vector3],
 		hands: Array[Transform3D], bind_shoulders: Array[Vector3], rate: float, move: Transform3D, down: Vector3, reset: bool,
-		draft: float, airflow: bool, skirt: Callable) -> void:
+		draft: float, airflow: bool, skirt: Callable, host: Node3D, world: Transform3D) -> void:
 	var began := Time.get_ticks_usec()
+	var velocity := Vector3.ZERO
+	if probe:
+		if not reset: velocity=world.basis*(-move.origin)/rate
+		world.origin=Vector3.ZERO
+		if not probe.initialized:
+			probe.attach(host,material_points,triangles,inverse_mass)
+			reset=true
+		probe.capsule(6,world*(belt*Vector3(0,.89,0)),world*(belt*Vector3(0,1.26,0)))
 	var inv := belt.affine_inverse()
 	if upper_contact.is_empty(): set_rest_contacts(bind_shoulders)
 	stable_down=down
@@ -322,6 +339,11 @@ func tick(frames: Array[Transform3D], belt: Transform3D, cuff: Array[Transform3D
 				for node in opening_nodes[side]:
 					target[node]=cuff[side]*material_rim[node]
 			fit_opening(opening_nodes[side],(wrist-elbow).normalized())
+		if probe:
+			probe.capsule(3*side,world*shoulder,world*elbow)
+			probe.capsule(3*side+1,world*elbow,world*wrist)
+			probe.capsule(3*side+2,world*wrist,world*hand)
+			continue
 		if strain_rates:
 			for i in range(part.x,part.y):
 				if inverse_mass[i]==0.:
@@ -405,9 +427,21 @@ func tick(frames: Array[Transform3D], belt: Transform3D, cuff: Array[Transform3D
 					var correction := guard-inward_component(guard,contact_normals[i])
 					pos[i]+=correction
 					previous[i]+=correction
+			if audit.is_valid() and side==0:
+				var saved := pos.duplicate()
+				var history := previous.duplicate()
+				solve_patch(side,part)
+				pos=saved
+				previous=history
+				audit.call("initial")
+			if coupled:
+				solve_patch(side,part)
+				continue
 			if intrinsic:
 				limit_material_area(face_ranges[side])
+			if audit.is_valid() and side==0: audit.call("area")
 			limit_extension(extension_limits[side])
+			if audit.is_valid() and side==0: audit.call("edge")
 			if local_folds:
 				# Contact projection cannot pay for itself by stretching
 				# the rim. Keep displacement tangent to the contact where
@@ -425,6 +459,8 @@ func tick(frames: Array[Transform3D], belt: Transform3D, cuff: Array[Transform3D
 					var change := projected-sep
 					pos[i]+=change
 					previous[i]+=change
+	if audit.is_valid(): audit.call("final")
+	if probe: probe.transfer(world,pos,target,reset,velocity,rate)
 	last_step=h
 	normals(pos,smooth_normals)
 	for i in rest.size():
@@ -711,3 +747,40 @@ func smooth_basis(points: PackedVector3Array, sums: PackedVector3Array, i: int) 
 	var n := sums[i].normalized()
 	var x := (points[int(basis_pair[i].x)]-points[i]).slide(n).normalized()
 	return Basis(x,n.cross(x),n) if n.length_squared()>.5 and x.length_squared()>.5 else basis(points,i)
+
+# Work on the same contact manifold for one substep. Recheck reach and
+# neighbours together rather than snapping a single point to a distant
+# intersection of a sphere and a nearly parallel contact plane.
+func solve_patch(side: int, part: Vector2i) -> void:
+	var links := extension_limits[side]
+	for i in range(part.x,part.y):
+		plane_offset[i]=pos[i].dot(contact_normals[i])
+	for sweep in 8:
+		if sweep==0 or sweep==3:
+			limit_material_area(face_ranges[side])
+		for i in range(part.x,part.y):
+			if inverse_mass[i]==0.: continue
+			var n := contact_normals[i]
+			var gap := plane_offset[i]-n.dot(pos[i])
+			var step := n*maxf(0.,gap)*.53
+			var arm := pos[i]+step-pos[anchors[i]]
+			if arm.length_squared()>reach[i]*reach[i]:
+				step+=(arm.limit_length(reach[i])-arm)*.87
+			pos[i]+=step
+			previous[i]+=step
+		for index in links.size():
+			var e := links[index if sweep%2==0 else links.size()-1-index]
+			var a := int(e.x)
+			var b := int(e.y)
+			var d := pos[b]-pos[a]
+			if d.length_squared()<=e.z*e.z: continue
+			var total := inverse_mass[a]+inverse_mass[b]
+			if total<=0.: continue
+			var push := d*((1.-e.z/d.length())/total)
+			var u := push*inverse_mass[a]
+			var v := push*inverse_mass[b]
+			pos[a]+=u
+			pos[b]-=v
+			previous[a]+=u*.78
+			previous[b]-=v*.78
+		if audit.is_valid(): audit.call("joint%d"%sweep)
