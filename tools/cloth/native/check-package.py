@@ -50,6 +50,17 @@ with zipfile.ZipFile(apk) as z, open(apk, "rb") as f:
         require(config["default"] == "traveler-pocket-d" and len(config["models"]) == 1 and
                 config["models"][0]["native_bag"], "single D model")
         require(z.read("assets/panel/bag.json") == pathlib.Path("panel/bag.json").read_bytes(), "bag topology payload")
+        record = json.loads(z.read("assets/panel/master.json"))
+        require(record == json.loads(pathlib.Path("panel/master.json").read_bytes()), "master provenance")
+        require(hashlib.sha256(z.read("assets/panel/bag.json")).hexdigest()
+                == record["outputs"]["tailored-d.json"], "wrong fitted sleeves")
+        require({name: config["models"][0][key] for name, key in
+                 (("Traveler.scn", "near"), ("TravelFar.scn", "far"))}
+                == {name: "res://panel/bodies/" + name for name in record["packed"]}, "body stage paths")
+        for name, expected in record["packed"].items():
+            require(hashlib.sha256(z.read("assets/panel/bodies/"+name)).hexdigest() == expected, name)
+        for name in ("Traveler", "TravelFar"):
+            require(f"assets/avatar/{name}.glb.import" in z.namelist(), "legacy bind reference")
         require(not any(x.startswith("assets/art/") or "traveler-continuous-study" in x for x in z.namelist()), "comparison assets present")
         command_line = z.read("assets/_cl_") if "assets/_cl_" in z.namelist() else b""
         require(b"--native-panel" not in command_line and b"--bag-trial" not in command_line, "solver needs flags")

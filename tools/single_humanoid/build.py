@@ -170,6 +170,9 @@ def write_trs(node, matrix):
 
 def bake(source,destination,profile):
     doc,binary = read_glb(source)
+    recorded = EYES.get(source.name)
+    if doc.get("meshes"):
+        validate_body_source(source, doc, binary, recorded)
     skin, = doc["skins"]
     nodes = doc["nodes"]
     old_ids = skin["joints"].copy()
@@ -230,9 +233,6 @@ def bake(source,destination,profile):
     slots = {name:i for i,name in enumerate(EXTRAS,start=80)}
     spans = {}
     if locked:
-        recorded = EYES.get(source.name)
-        if not recorded or hashlib.sha256(source.read_bytes()).hexdigest()!=recorded["sha256"]:
-            raise ValueError("Eye partition is pinned to the original Traveler GLB hash.")
         spans = recorded["eyes"]
     counts = redistribute(doc,binary,old_slots,slots,spans) if locked else {}
     if locked:
@@ -298,11 +298,33 @@ def bake(source,destination,profile):
     print(destination.name,len(new_ids),"bones",counts)
 
 
+def validate_body_source(source, doc, binary, recorded):
+    if recorded and hashlib.sha256(source.read_bytes()).hexdigest() == recorded["sha256"]:
+        return
+    reference = ROOT / "avatar" / source.name
+    if not recorded or hashlib.sha256(reference.read_bytes()).hexdigest() != recorded["sha256"]:
+        raise ValueError("Eye partition requires its pinned Traveler body reference.")
+    reference_doc, reference_binary = read_glb(reference)
+    if doc != reference_doc or len(binary) != len(reference_binary):
+        raise ValueError("Alternate body must retain the pinned Traveler GLB layout.")
+    surface = doc["meshes"][2]["primitives"][0]
+    color = doc["accessors"][surface["attributes"]["COLOR_0"]]
+    view = doc["bufferViews"][color["bufferView"]]
+    if color["componentType"] != 5123 or color["type"] != "VEC4" or view.get("byteStride", 8) != 8:
+        raise ValueError("Expected tightly packed 16-bit RGBA in the Traveler skin.")
+    start = view["byteOffset"] + color.get("byteOffset", 0)
+    end = start + color["count"] * 4 * 2
+    if binary[:start] != reference_binary[:start] or binary[end:] != reference_binary[end:]:
+        raise ValueError("Only skin vertex paint may change in an alternate body.")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--profile",type=Path,required=True)
     parser.add_argument("--out",type=Path,required=True)
     parser.add_argument("--clip",type=Path,action="append",default=[])
+    parser.add_argument("--body-source", type=Path, default=ROOT / "avatar",
+                        help="Folder with both bodies. Alternate exports may only change skin vertex paint.")
     args = parser.parse_args()
     profile = json.loads(args.profile.read_text())
     if set(profile)!=set(BODY)|set(EXTRAS):
@@ -310,7 +332,8 @@ def main():
     output = args.out.resolve()
     if output.is_relative_to(ROOT) and not output.is_relative_to(ROOT/"build"):
         raise ValueError("Use a new external directory or ignored build/.")
-    sources = [ROOT/"avatar"/name for name in ("TravelFar.glb","Traveler.glb","Actions.glb")]+args.clip
+    sources = [args.body_source / name for name in ("TravelFar.glb", "Traveler.glb")]
+    sources += [ROOT / "avatar" / "Actions.glb"] + args.clip
     if len({source.name for source in sources})!=len(sources):
         raise ValueError("Duplicate clip file name.")
     output.mkdir(parents=True,exist_ok=False)

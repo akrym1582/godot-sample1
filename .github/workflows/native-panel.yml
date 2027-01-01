@@ -3,6 +3,9 @@ on:
   pull_request:
     paths:
       - 'tools/cloth/native/**'
+      - 'art/Traveler-Game-Master.blend'
+      - 'art/game-master/**'
+      - 'tools/single_humanoid/**'
       - '.github/workflows/native-panel.yml'
 permissions:
   contents: read

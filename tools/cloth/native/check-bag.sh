@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 native=$(realpath "${1:?native build directory}")
+master=$(realpath "${2:-art/game-master}")
 stage=$(mktemp -d "$RUNNER_TEMP/bag.XXXXXXXX")
 git ls-files -z -- . ':!art' | tar --null -T - -cf - | tar -xf - -C "$stage"
-mkdir -p "$stage/art/cloth"
-cp art/cloth/{pocket,pocket-oriented,spread-cut}.json "$stage/art/cloth/"
-python3 tools/cloth/native/stage-bag.py "$stage" "$native"
+bash tools/cloth/native/check-master-export.sh "$master"
+python3 tools/cloth/native/stage-bag.py "$stage" "$native" "$master"
 cd "$stage"
+godot --headless --import
+godot --headless --fixed-fps 60 --script tests/tailored_bag_ui.gd
 export BAG_KEYSTORE="$stage.p12"
 export BAG_KEYPASS
 BAG_KEYPASS=$(openssl rand -hex 20)

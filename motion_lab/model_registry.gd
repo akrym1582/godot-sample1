@@ -93,6 +93,11 @@ static func error_for(data: Variant) -> String:
 			return id+": woven cloth requires the full free sleeve constraints"
 		for key in ["near","far","cloth_profile"]:
 			var path: Variant = model.get(key)
+			if model.get("native_bag", false) and key!="cloth_profile":
+				var body := "Traveler.scn" if key=="near" else "TravelFar.scn"
+				if id!="traveler-pocket-d" or path!="res://panel/bodies/"+body:
+					return id+": invalid native Traveler body "+key
+				continue
 			var prefix := "res://avatar/cloth/" if key=="cloth_profile" else "res://avatar/humanoid/"
 			if not path is String or path.get_base_dir()+"/"!=prefix or path.get_extension()!=("json" if key=="cloth_profile" else "scn"):
 				return id+": invalid packaged resource "+key
