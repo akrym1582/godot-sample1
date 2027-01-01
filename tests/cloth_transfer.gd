@@ -1,0 +1,87 @@
+extends "res://tests/underarm_probe.gd"
+## Inspect the actual draw buffers and solver poses, in garment coordinates.
+## Independent of backend. Binary records are little-endian float32 / int32.
+func dump(path: String, data: Array) -> void:
+	var f := FileAccess.open(path,FileAccess.WRITE)
+	for buffer in data:
+		var bytes: PackedByteArray=buffer.to_byte_array()
+		f.store_32(bytes.size())
+		f.store_buffer(bytes)
+
+func run() -> void:
+	var args := OS.get_cmdline_user_args()
+	var near := args[0]=="near"
+	var path := args[1]
+	var hz := int(args[2])
+	Engine.physics_ticks_per_second=hz
+	var game=start_game(Registry.read().models[8],near)
+	await frames(hz/3)
+	var hud=game.controls
+	var tube=game.model.tube
+	var coat=game.model.coat
+	var s=coat.continuous
+	check(game.model.close==near and s.local_folds and s.strain_rates,"study LOD and material")
+	check(s.coupled==args.has("--coupled-sleeve"),"projection mode")
+	check((s.probe!=null)==(args.has("--stock-soft") or args.has("--native-sleeve")),"solver selection")
+	if s.probe:
+		check(s.probe.native==args.has("--native-sleeve") and s.probe.pins.size()==28,"backend and pins")
+		if not s.probe.native:
+			check(s.probe.body.get_point_count()==330 and s.probe.capsules.size()==7,"live stock proxy")
+	var skirt=tube.mesh.mesh.surface_get_arrays(0)
+	var blouse=coat.mesh.mesh.surface_get_arrays(0)
+	var bindings := PackedInt32Array()
+	for entry in s.binding[args[0]]:
+		bindings.append(int(entry[0]))
+		bindings.append(int(entry[1]))
+	check(tube.rest.size()==216 and tube.edges.size()==1128,"single ring network")
+	check(s.triangles.size()==1755 and s.rest.size()==330,"paired panels")
+	dump(path+".mesh",[tube.rest,tube.edges,skirt[0],skirt[10],skirt[11],skirt[12],s.rest,
+		s.material_points,s.triangles,s.inverse_mass,s.pin_sites,bindings,blouse[0],blouse[10],
+		blouse[11],blouse[12],PackedInt32Array([s.start])])
+	var center: Vector2=hud.center()
+	if not hud.automatic:
+		var mode: Vector2=hud.mode_button().get_center()
+		touch(mode,true,4)
+		touch(mode,false,4)
+	var previous:=Time.get_ticks_usec()
+	var times:=PackedFloat32Array()
+	var peak:=0.
+	for tick in hz*7:
+		if tick==roundi(.25*hz): touch(center+Vector2.UP*42,true,1)
+		if tick==roundi(1.70*hz): drag(center+Vector2.UP*68,1)
+		if tick==roundi(3.8*hz): drag(center+Vector2.DOWN*68,1)
+		if tick in [roundi(4.17*hz),roundi(4.48*hz),roundi(4.64*hz)]:
+			touch(hud.jump_center(),true,2)
+			touch(hud.jump_center(),false,2)
+		if tick==roundi(5.18*hz): touch(center,false,1)
+		if args.has("--trace-309") and hz==90:
+			s.audit=trace.bind(s) if tick==309 else Callable()
+		await physics_frame
+		var now:=Time.get_ticks_usec()
+		times.append_array(PackedFloat32Array([tick,s.step_usec,now-previous,tube.draft]))
+		previous=now
+		if tick in [0,14,77,156,227,228,229,230,231,232,233,254,255,256,316,323,380,419] and hz==60:
+			dump(path+"."+str(tick),[tube.pos,s.pos])
+		for links in s.steps_by_side:
+			for link in links:
+				peak=maxf(peak,s.pos[int(link.x)].distance_to(s.pos[int(link.y)])/link.z)
+	dump(path+".time",[times])
+	if s.probe: check(s.probe.pin_error<.0001,"pin accuracy")
+	check(game.model.close==near,"LOD held")
+	check(peak<3.,"peak strain %.3f" % peak)
+	quit(int(failed))
+
+# Replay the same input at the previously observed overshoot, including
+# the original ordering. No trajectory feedback from the shadow solve.
+func trace(stage: String, s) -> void:
+	var extension:=0.
+	var residual:=0.
+	var gap:=0.
+	for edge in s.extension_limits[0]:
+		extension=maxf(extension,s.pos[int(edge.x)].distance_to(s.pos[int(edge.y)])-edge.z)
+	for i in 165:
+		if s.inverse_mass[i]==0.: continue
+		residual=maxf(residual,s.pos[i].distance_to(s.pos[s.anchors[i]])-s.reach[i])
+		gap=maxf(gap,s.plane_offset[i]-s.pos[i].dot(s.contact_normals[i]))
+	print("PATCH ",stage," mm ",s.pos[24].distance_to(s.pos[143])*1000.," max edge/reach/plane ",
+		Vector3(extension,residual,gap)*1000.," p24 ",s.pos[24]*1000.," p143 ",s.pos[143]*1000.)

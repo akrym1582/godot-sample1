@@ -3,7 +3,12 @@ extends "res://tests/motion_lab.gd"
 func enabled(coat) -> bool:
 	if coat.continuous==null or not coat.continuous.cut_study: return false
 	if coat.continuous.strain_rates!=OS.get_cmdline_user_args().has("--strain-rates"): return false
-	return coat.continuous.local_folds==OS.get_cmdline_user_args().has("--local-folds")
+	var args:=OS.get_cmdline_user_args()
+	var s=coat.continuous
+	if s.coupled!=args.has("--coupled-sleeve"): return false
+	if (s.probe!=null)!=(args.has("--native-sleeve") or args.has("--stock-soft")): return false
+	if s.probe and s.probe.native!=args.has("--native-sleeve"): return false
+	return s.local_folds==args.has("--local-folds")
 
 func run() -> void:
 	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
