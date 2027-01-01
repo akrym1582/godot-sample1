@@ -53,3 +53,22 @@ godot --headless --fixed-fps 60 --script tests/descent_cloth.gd -- \
 ```
 
 Single and double jump keep the skirt response and player trajectory. In the measured double jump, sleeve recovery residual fell from 23.85 mm to 0.86 mm at the same 14 mm test limit. This is a local comparison and does not test every fall height. Full face contacts are still missing in the follow-up, and the current software timing leaves little budget for additional collision tests. A production candidate needs to preserve the sleeve opening around the forearm throughout the sweep, as well as test contact against the actual rendered garment and keep the folds visually stable.
+
+## Sliding opening study
+
+To compare the next prototype in a desktop debug build, pass both `--continuous-sleeve-study` and `--sleeve-opening-study`, then select Rounded hem in Motion Lab or Game test. Passing only the continuous-study flag still uses the #56 solver. The regular app keeps its existing profiles.
+
+The current opening is oblique. Its marked vertices span roughly 152 and 168 mm along the two forearms in the evaluated rest pose. The exporter measures each route from the sewn line to that opening on both the original Blender surface and the reduced material graph. Shared axial movement of the opening is bounded to 44 mm toward the elbow and 14 mm toward the hand. When even that slide cannot respect the common available lengths, individual opening points yield to the material limits. The rest of the panel keeps its own gravity, momentum, material links and contact. The trial removes the wrist-relative downward guide and the arm-relative point tether from the loose material.
+
+The straight-line support distance alone exceeded the full-resolution pattern allowance by about 108 mm at the worst measured jump pose. The sampled walking pose was within the allowance. These are geometry limits of the present character, pose and cloth, including the existing numerical allowance. They are separate from the apparent length of the silhouette on screen. Adding a tighter attachment without reworking the cut can move the deformation to the short edges next to the collar.
+
+The full opening trial follows the forearm better in the reversal and the pocket falls more vertically during landing. The most stretched sampled proxy edge still grew from 39.8 to 145.1 mm. The desktop footage also shows the opening wrapping up over the forward hand and a brief shoulder gap. The trial remains a design comparison. An alternative that left the distal part of the rim unsupported increased the worst ratio to 4.28 and curled the lip into a visible pointed flap in the reversal.
+
+Existing desktop and Android regression workflows exercise the ordinary profiles and the original continuous study. The new option is evaluated separately with the existing fabric and descent tests without relaxed assertions:
+
+```sh
+godot --headless --fixed-fps 60 --script tests/sleeve_fabric.gd -- \
+  60 far 8 build/opening-study.jsonl --continuous-sleeve-study --sleeve-opening-study
+godot --headless --fixed-fps 60 --script tests/descent_cloth.gd -- \
+  --rounded --continuous-sleeve-study --sleeve-opening-study
+```

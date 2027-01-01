@@ -159,10 +159,18 @@ for side in range(2):
     roots = np.flatnonzero(fixed)
     nearest = roots[np.argmin(along[:, roots], axis=1)]
     reach = [[int(anchor), round(float(along[i, anchor]), 7)] for i, anchor in enumerate(nearest)]
+    # Check both the full pattern and reduced surface. A coarse edge can cut
+    # across a fold, and a coarse route can also take a longer way around it.
+    rim = np.flatnonzero(selected_mouth)
+    material_paths = dijkstra(graph(faces, p), directed=False, indices=selected[roots])[:, selected[rim]]
+    proxy_paths = along[np.ix_(roots, rim)]
+    rim_limits = np.minimum(material_paths, proxy_paths).T
+    opening = [[int(node), [[int(root), round(float(length), 7)] for root, length in zip(roots, limits)]]
+               for node, limits in zip(rim, rim_limits)]
     # Opposed points across the folded material need separation but no attraction.
     pairs_between_folds = [[i, j, round(min(float(length[i, j]) * 0.59, 0.017), 6)] for i in range(len(nodes)) for j in range(i + 1, len(nodes)) if 0.009 < length[i, j] < 0.057 and along[i, j] > 0.104]
     print('candidate local contacts', len(pairs_between_folds))
-    out['panels'].append({'reach': reach, 'separation': pairs_between_folds, 'rest': nodes.round(7).tolist(), 'triangles': tri.flatten().tolist(), 'pin_sites': np.where(fixed, pairs['near'][vertices[selected], 0], -1).tolist(), 'cuff': selected_mouth.astype(int).tolist(), 'native_sites': pairs['near'][vertices[selected], 0].tolist()})
+    out['panels'].append({'reach': reach, 'opening': opening, 'separation': pairs_between_folds, 'rest': nodes.round(7).tolist(), 'triangles': tri.flatten().tolist(), 'pin_sites': np.where(fixed, pairs['near'][vertices[selected], 0], -1).tolist(), 'cuff': selected_mouth.astype(int).tolist(), 'native_sites': pairs['near'][vertices[selected], 0].tolist()})
     print('side', side, 'nodes', len(nodes), 'triangles', len(tri), 'fixed', fixed.sum(), 'cuff', selected_mouth.sum(), 'edges', len(incidence), 'non-manifold', sum((v > 2 for v in incidence.values())))
     for lod, which in [('near', vertices), ('far', np.flatnonzero(global_to_local[fair_near] >= 0))]:
         local = np.arange(len(vertices)) if lod == 'near' else global_to_local[fair_near[which]]
