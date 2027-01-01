@@ -11,6 +11,9 @@ git ls-files -z -- . ':!art' | tar --null -T - -cf - | tar -xf - -C "$stage"
 # derived metric files belong in the disposable replay.
 mkdir -p "$stage/art/cloth"
 cp art/cloth/{intrinsic,spread-cut,local-folds}.json "$stage/art/cloth/"
+if [[ ${PANEL_VARIANT:-classic} == bag ]]; then
+    cp art/cloth/{pocket,pocket-oriented}.json "$stage/art/cloth/"
+fi
 cd "$stage"
 # Fresh local key for installation verification only. Never use a release key.
 export PANEL_PASS
@@ -36,6 +39,10 @@ EOF
 sed -i 's/include_filter="/include_filter="panel\/THIRD_PARTY.txt,art\/cloth\/*.json,/;s/org.islandlife.prototype"/org.islandlife.panelverify.arm"/;s/org.islandlife.ci"/org.islandlife.panelverify.x86"/;s/package\/name="IslandLife"/package\/name="Panel verification"/' export_presets.cfg
 # Android runs the same opt-in touch replay. Production filters/presets stay intact.
 sed -i 's/exclude_filter="tests\/\*,/exclude_filter="/;s/package\/signed=true/package\/signed=false\ncommand_line\/extra_args="--fixed-fps 60 -- near user:\/\/panel 60 --continuous-sleeve-study --sleeve-cut-study --intrinsic-study --local-folds --strain-rates --coupled-sleeve --swept-arm --arm-local --native-panel --fit-supports --sync-contact --jolt-folds"/' export_presets.cfg
+cp project.godot "$stage.project"
+if [[ ${PANEL_VARIANT:-classic} == bag ]]; then
+    sed -i 's/--jolt-folds"/--jolt-folds --pocket-sleeves --surface-fit --rim-contact --face-sweep --bag-trial --both-lods"/' export_presets.cfg
+fi
 # Export templates may discard command-line script overrides (Godot
 # main/main.cpp, OVERRIDE_PATH_ENABLED). Use a real project MainLoop in
 # the staging copy only. Its base runs the original touch replay.
@@ -58,23 +65,35 @@ godot --headless --script tests/write_notices.gd
 # Exercise the staged resources and native class before signing either ABI.
 args=$(sed -n 's/^command_line\/extra_args="\(.*\)"$/\1/p' export_presets.cfg | sort -u)
 read -r -a replay <<< "$args"
-timeout 180 godot --headless --resolution 540x960 "${replay[@]}" >replay.log 2>&1 || { tail -40 replay.log;exit 1; }
+timeout 360 godot --headless --resolution 540x960 "${replay[@]}" >replay.log 2>&1 || { tail -40 replay.log;exit 1; }
 grep -E 'NATIVE panel-|PANEL_REPLAY_' replay.log
 grep -q PANEL_BOOT replay.log
 grep -q "PANEL_MOTION peak .* reversed true launches 2 air true landed_stopped true" replay.log
 grep -q PANEL_REPLAY_PASS replay.log
 if grep -Eq 'SCRIPT ERROR|^ERROR:' replay.log;then exit 1;fi
+package_pair() {
 for abi in arm64-v8a x86_64;do
     preset=Android
     if [[ $abi == x86_64 ]];then preset="Android CI";fi
-    apk="$stage-$abi.apk"
+    apk="$stage$1-$abi.apk"
     godot --headless --export-debug "$preset" "$stage-raw.apk" >"$abi.log" 2>&1 || { tail -40 "$abi.log";exit 1; }
     "$tools/zipalign" -f -P 16 4 "$stage-raw.apk" "$stage-aligned.apk"
     "$tools/apksigner" sign --ks "$stage.p12" --ks-pass env:PANEL_PASS --out "$apk" "$stage-aligned.apk"
     "$tools/apksigner" verify --verbose --print-certs "$apk"
     "$tools/zipalign" -c -P 16 -v 4 "$apk" >"$abi.align"
     tail -1 "$abi.align"
-    "$tools/aapt" dump badging "$apk" | sed -n '/^package:/p; /^native-code:/p'
-    python3 tools/cloth/native/check-package.py "$apk" "$abi" "$root/$abi/libpanel.so"
+    "$tools/aapt" dump badging "$apk" | sed -n '/^package:/p; /^native-code:/p; /sdkVersion:/p; /targetSdkVersion:/p'
+    python3 tools/cloth/native/check-package.py "$apk" "$abi" "$root/$abi/libpanel.so" "$2"
     sha256sum "$apk"
 done
+}
+package_pair "" replay
+if [[ ${PANEL_VARIANT:-classic} == bag ]]; then
+    # Normal UI launch with no fixed rendering rate, no replay main loop.
+    cp "$stage.project" project.godot
+    unlink panel/replay.gd
+    unlink panel/empty.tscn
+    sed -i 's/--fixed-fps 60 -- near user:\/\/panel 60 /-- /;s/ --both-lods//;s/exclude_filter="/exclude_filter="tests\/*,/;s/panelverify/bagverify/g;s/^version\/code=.*/version\/code=35/;s/^version\/name=.*/version\/name="0.34-verify"/' export_presets.cfg
+    godot --headless --import >ui-import.log 2>&1
+    package_pair "-ui" ui
+fi

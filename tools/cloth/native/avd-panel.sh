@@ -48,7 +48,11 @@ adb logcat >"$log" &
 reader=$!
 trap 'kill "$reader" "$pid" || true' EXIT
 adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n org.islandlife.panelverify.x86/com.godot.game.GodotAppLauncher
-for i in {1..120};do
+# One classic run has 420 input ticks. D runs 2 x (420 + 612) ticks,
+# including actual SwiftShader draws. Keep every step and all assertions.
+polls=120
+if [[ ${PANEL_VARIANT:-classic} == bag ]];then polls=720;fi
+for ((i=0;i<polls;i++));do
     sleep 2
     kill -0 "$reader"
     if grep -q 'PANEL_REPLAY_' "$log";then break;fi
@@ -57,7 +61,23 @@ done
 grep -Ei 'godot|crash|PANEL_REPLAY_|NATIVE panel-|FATAL EXCEPTION' "$log" | grep -vE 'IslandLife frame|Motion Lab frame' | tail -100
 grep -E 'PANEL_MOTION|PANEL_BOOT|PANEL_REPLAY_|NATIVE panel-' "$log"
 grep -q 'PANEL_MOTION peak .* reversed true launches 2 air true landed_stopped true' "$log"
-for side in 0 1;do grep -q "NATIVE panel-jph-dihedral-v1 side $side steps" "$log"; done
+if [[ ${PANEL_VARIANT:-classic} == bag ]]; then
+    test "$(grep -c 'PANEL_MOTION peak .* reversed true launches 2 air true landed_stopped true' "$log")" -eq 2
+    grep -E 'BAG_LOD |BAG_REST ' "$log"
+    for lod in near far;do grep -q "BAG_LOD $lod " "$log";done
+    for side in 0 1;do
+        test "$(grep -c "NATIVE panel-sweep-v1 side $side steps " "$log")" -eq 2
+        test "$(grep -c "BAG_REST 2 side $side " "$log")" -eq 2
+    done
+else
+    for side in 0 1;do grep -q "NATIVE panel-jph-dihedral-v1 side $side steps" "$log"; done
+fi
 grep -q 'PANEL_BOOT Android' "$log"
 grep -q 'PANEL_REPLAY_PASS' "$log"
 if grep -Eq 'SCRIPT ERROR|PANEL_REPLAY_FAIL|Fatal signal|FATAL EXCEPTION|E godot *: ERROR:' "$log";then exit 1;fi
+
+if [[ ${PANEL_VARIANT:-classic} == bag ]]; then
+    adb shell am force-stop org.islandlife.panelverify.x86
+    adb install "${1%-x86_64.apk}-ui-x86_64.apk"
+    PYTHONPATH=scripts python3 -u tools/cloth/native/bag-home.py org.islandlife.bagverify.x86
+fi

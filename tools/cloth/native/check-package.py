@@ -7,7 +7,8 @@ import subprocess
 import sys
 import zipfile
 
-apk, abi, source = sys.argv[1:]
+apk, abi, source = sys.argv[1:4]
+ui = sys.argv[4:] == ["ui"]
 machine = {"arm64-v8a": 183, "x86_64": 62}[abi]
 
 
@@ -35,15 +36,27 @@ with zipfile.ZipFile(apk) as z, open(apk, "rb") as f:
     require({p.split("/")[1] for p in libs} == {abi}, libs)
     plugin = f"lib/{abi}/libpanel.so"
     require(libs.count(plugin) == 1 and len(libs) == len(set(libs)), libs)
-    require("assets/panel/THIRD_PARTY.txt" in z.namelist(), "notices missing")
+    notice = pathlib.Path("tools/cloth/native/THIRD_PARTY.txt").read_bytes()
+    require(z.read("assets/panel/THIRD_PARTY.txt")==notice, "notices mismatch")
+    require(notice in z.read("assets/GodotNotices.txt"), "missing in-app notice")
     require(b"sleeve_init" in z.read("assets/panel/sleeve.gdextension"), "descriptor missing")
     require(b"panel/sleeve.gdextension" in z.read("assets/.godot/extension_list.cfg"), "not registered")
     for name in ("intrinsic", "spread-cut", "local-folds"):
         resource = f"art/cloth/{name}.json"
         require(z.read(f"assets/{resource}") == pathlib.Path(resource).read_bytes(), resource)
     require(not any(entry.endswith(".blend") for entry in z.namelist()), "unexpected Blender source")
-    require(b"PanelReplay" in z.read("assets/project.binary") and
-            b"PanelReplay" in z.read("assets/.godot/global_script_class_cache.cfg"), "replay boot missing")
+    if ui:
+        require(b"PanelReplay" not in z.read("assets/project.binary") and
+                b"--fixed-fps" not in z.read("assets/_cl_"), "test override in UI")
+    else:
+        require(b"PanelReplay" in z.read("assets/project.binary") and
+                b"PanelReplay" in z.read("assets/.godot/global_script_class_cache.cfg"), "replay boot missing")
+    if ui or pathlib.Path("art/cloth/pocket.json").exists():
+        for name in ("pocket","pocket-oriented"):
+            path = f"art/cloth/{name}.json"
+            require(z.read("assets/"+path)==pathlib.Path(path).read_bytes(),path)
+        for flag in (b"--bag-trial", b"--pocket-sleeves", b"--surface-fit", b"--rim-contact", b"--face-sweep"):
+            require(flag in z.read("assets/_cl_"),str(flag))
     require(b"--native-panel" in z.read("assets/_cl_") and
             b"--jolt-folds" in z.read("assets/_cl_"), "missing replay arguments")
     for path in libs:

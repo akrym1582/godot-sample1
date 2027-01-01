@@ -10,6 +10,12 @@ jobs:
   panel:
     if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        panel: [classic, bag]
+    env:
+      PANEL_VARIANT: ${{ matrix.panel }}
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v6
@@ -30,4 +36,4 @@ jobs:
       - name: Check disposable signed packages and replay on API 35
         run: |
           bash tools/cloth/native/check-export.sh "$RUNNER_TEMP/native"
-          bash tools/cloth/native/avd-panel.sh "$RUNNER_TEMP"/native/verify.*-x86_64.apk
+          bash tools/cloth/native/avd-panel.sh "$RUNNER_TEMP"/native/verify.????????-x86_64.apk

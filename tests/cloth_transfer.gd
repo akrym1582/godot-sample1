@@ -10,11 +10,26 @@ func dump(path: String, data: Array) -> void:
 
 func run() -> void:
 	var args := OS.get_cmdline_user_args()
+	var both:=args.has("--both-lods")
+	await replay(args)
+	if both and not failed:
+		var old:=current_scene
+		root.remove_child(old)
+		old.free()
+		await process_frame
+		args[0]="far"
+		args[1]+="-far"
+		await replay(args)
+	if args.has("--native-panel"): print("PANEL_REPLAY_FAIL" if failed else "PANEL_REPLAY_PASS")
+	quit(int(failed))
+
+func replay(args: PackedStringArray) -> void:
 	var near := args[0]=="near"
 	var path := args[1]
 	var hz := int(args[2])
 	Engine.physics_ticks_per_second=hz
-	var game=start_game(Registry.read().models[8],near)
+	var trial:=args.has("--bag-trial")
+	var game=start_game(Registry.default_model() if trial else Registry.read().models[8],near)
 	await frames(hz/3)
 	var hud=game.controls
 	var tube=game.model.tube
@@ -166,8 +181,55 @@ func run() -> void:
 	if s.probe: check(s.probe.pin_error<.0001,"pin accuracy")
 	check(game.model.close==near,"LOD held")
 	check(peak<3.,"peak strain %.3f" % peak)
-	if s.native_enabled: print("PANEL_REPLAY_FAIL" if failed else "PANEL_REPLAY_PASS")
-	quit(int(failed))
+	if trial:
+		var costs:=PackedFloat32Array()
+		for i in range(1,times.size(),4): costs.append(times[i])
+		costs.sort()
+		print("BAG_LOD ",args[0]," p95_us ",costs[int(costs.size()*.95)]," peak ",peak," panel ",game.model.panel_status())
+		await recover_bag(game,s,hud,to_view,center)
+
+func recover_bag(game,s,hud,to_view: Transform2D,center: Vector2) -> void:
+	# Keep the live simulation and its history through two more round trips.
+	# Return to the same heading, then sample the idle pose in belt coordinates.
+	var reference: PackedVector3Array
+	var normals: Array[Vector3]=[]
+	for cycle in 3:
+		if cycle:
+			touch(to_view*(center+Vector2.UP*68),true,1)
+			for tick in 126:
+				if tick==53: drag(to_view*(center+Vector2.DOWN*68),1)
+				if tick in [65,83]:
+					touch(to_view*hud.jump_center(),true,2)
+					touch(to_view*hud.jump_center(),false,2)
+				if tick==100: touch(to_view*center,false,1)
+				await physics_frame
+				if tick in [67,85]: check(game.player.velocity.y>3.,"recovery jump impulse")
+		for tick in 120: await physics_frame
+		check(game.player.is_on_floor() and game.player.velocity.length()<.05,"restored stationary player")
+		if cycle==0: reference=s.pos.duplicate()
+		for side in 2:
+			var span: Vector2i=s.active_range[side]
+			var error:=0.
+			var strain:=0.
+			var drop:=0.
+			var hem:=0
+			var up: Vector3=game.model.coat.prev.basis.inverse()*Vector3.UP
+			for i in range(span.x,span.y):
+				error+=s.pos[i].distance_squared_to(reference[i])
+				if s.rest[i].y<.68:
+					drop+=(s.pos[s.anchors[i]]-s.pos[i]).dot(up)
+					hem+=1
+			var area:=Vector3.ZERO
+			var ring: PackedInt32Array=s.rim_loops[side]
+			for j in ring.size():
+				area+=s.pos[ring[j]].cross(s.pos[ring[(j+1)%ring.size()]])*.5
+			for link in s.steps_by_side[side]:
+				strain=maxf(strain,s.pos[int(link.x)].distance_to(s.pos[int(link.y)])/link.z)
+			if cycle==0: normals.append(area.normalized())
+			var rms:=sqrt(error/(span.y-span.x))
+			print("BAG_REST ",cycle," side ",side," rms_mm ",rms*1000.," drop_mm ",drop*1000./maxi(1,hem)," area_cm2 ",area*10000.," strain ",strain)
+			check(is_finite(rms) and drop>0. and area.length()>.0001 and strain<3.,"hanging finite panel with open cuff")
+			check(area.dot(normals[side])>0. and rms<.12 and strain<1.6,"no persistent inversion or runaway stretch")
 
 # Replay the same input at the previously observed overshoot, including
 # the original ordering. No trajectory feedback from the shadow solve.

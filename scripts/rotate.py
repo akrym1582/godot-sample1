@@ -589,15 +589,16 @@ def run():
         raise RuntimeError(", ".join(failures))
 
 
-try:
-    run()
-except Exception:
-    print([line for line in shell("dumpsys","window","displays").splitlines()
-           if any(k in line for k in ("Rotation","Orientation","Sensor","mCurrentFocus"))][-45:])
-    if pid:
-        process_log = adb("logcat","-d","--pid="+pid,"-v","brief").decode(errors="replace")
-        print("\n".join(line[:350] for line in process_log.splitlines()
-                        if "IslandLife frame" not in line)[-3500:])
-    lines = adb("logcat","-d","-v","brief").decode(errors="replace").splitlines()
-    print("\n".join(r[:700] for r in lines if any(key in r.lower() for key in ("godot","androidruntime","configuration","relaunch")))[-5000:])
-    raise
+if __name__ == "__main__":
+    try:
+        run()
+    except Exception:
+        print([line for line in shell("dumpsys","window","displays").splitlines()
+               if any(k in line for k in ("Rotation","Orientation","Sensor","mCurrentFocus"))][-45:])
+        if pid:
+            process_log = adb("logcat","-d","--pid="+pid,"-v","brief").decode(errors="replace")
+            print("\n".join(line[:350] for line in process_log.splitlines()
+                            if "IslandLife frame" not in line)[-3500:])
+        lines = adb("logcat","-d","-v","brief").decode(errors="replace").splitlines()
+        print("\n".join(r[:700] for r in lines if any(key in r.lower() for key in ("godot","androidruntime","configuration","relaunch")))[-5000:])
+        raise

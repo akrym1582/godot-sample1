@@ -47,6 +47,8 @@ static func compose() -> String:
 		Engine.get_license_text(),
 		"COMPONENTS AND COPYRIGHTS"
 	])
+	if FileAccess.file_exists("res://panel/THIRD_PARTY.txt"):
+		lines.append(FileAccess.get_file_as_string("res://panel/THIRD_PARTY.txt"))
 	for component: Dictionary in Engine.get_copyright_info():
 		lines.append("\n" + component.name)
 		for part: Dictionary in component.parts:
