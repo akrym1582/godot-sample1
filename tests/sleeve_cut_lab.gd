@@ -1,7 +1,8 @@
 extends "res://tests/motion_lab.gd"
 
 func enabled(coat) -> bool:
-	return coat.continuous!=null and coat.continuous.cut_study
+	if coat.continuous==null or not coat.continuous.cut_study: return false
+	return coat.continuous.local_folds==OS.get_cmdline_user_args().has("--local-folds")
 
 func run() -> void:
 	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))

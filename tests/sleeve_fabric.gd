@@ -164,7 +164,7 @@ func check_intrinsic(study) -> void:
 	var points: PackedVector3Array = study.material_points
 	var areas: PackedFloat32Array = study.material_area
 	var triangles: PackedInt32Array = study.triangles
-	var valid := points.size()==250 and areas.size()*3==triangles.size()
+	var valid := points.size()==(330 if OS.get_cmdline_user_args().has("--local-folds") else 250) and areas.size()*3==triangles.size()
 	if valid:
 		for i in areas.size():
 			var a := points[triangles[3*i]]
@@ -191,6 +191,23 @@ func report_cuff(coat: Coat, e: Array, tick: int) -> void:
 	print("CUFF_MM_MM2 ",tick," ",1000.*a.distance_to(b)," ",
 		(b-a).cross(c-a).length()*500000.," ",(b-a).cross(d-a).length()*500000.)
 
+# Optional raw samples in the paired Blender binding order. Both faces
+# use the actual rendered joints and weights, including far decimation.
+func sample_surface(coat: Coat, near: bool, out: FileAccess) -> void:
+	var mesh := coat.mesh.mesh.surface_get_arrays(0)
+	var points: PackedVector3Array = mesh[Mesh.ARRAY_VERTEX]
+	var ids: PackedInt32Array = mesh[Mesh.ARRAY_BONES]
+	var weights: PackedFloat32Array = mesh[Mesh.ARRAY_WEIGHTS]
+	var sample := PackedVector3Array()
+	for record in coat.continuous.binding["near" if near else "far"]:
+		for j in 2:
+			var vertex := int(record[j])
+			var result := Vector3.ZERO
+			for i in range(8*vertex,8*vertex+8):
+				if weights[i]>0.: result+=(coat.frames[ids[i]]*points[vertex])*weights[i]
+			sample.append(result)
+	out.store_buffer(sample.to_byte_array())
+
 func run() -> void:
 	var argv := OS.get_cmdline_user_args()
 	if argv.size()<4:
@@ -216,12 +233,20 @@ func run() -> void:
 	var continuous := argv.has("--continuous-sleeve-study")
 	check((coat.continuous!=null)==continuous,"continuous material surface follows the selected debug mode")
 	if continuous:
-		check(coat.continuous.rest.size()==250,"uses the authored local proxy")
+		check(coat.continuous.rest.size()==(330 if argv.has("--local-folds") else 250),"uses the authored local proxy")
 		if argv.has("--sleeve-cut-study"):
 			var study = coat.continuous
 			check(study.cut_study,"loaded the spread cut")
 			check(study.intrinsic==argv.has("--intrinsic-study"),"correct sleeve material mode")
 			if study.intrinsic: check_intrinsic(study)
+			check(study.local_folds==argv.has("--local-folds"),"selected the requested physical resolution")
+			if study.local_folds:
+				var valid: bool = study.triangles.size()==585*3
+				for span: Vector2i in study.active_range:
+					valid=valid and span.y-span.x==165
+					for i in range(span.x+125,span.y):
+						valid=valid and study.inverse_mass[i]>0. and study.pin_sites[i]<0 and not study.cuff_sites[i]
+				check(valid,"all eighty added sites are free physical samples")
 			for side in 2:
 				var nodes: PackedInt32Array = study.opening_nodes[side]
 				check(nodes.size()==[6,5][side],"upper opening support count for side %d" % side)
@@ -254,6 +279,10 @@ func run() -> void:
 	var center: Vector2 = hud.center()
 	var maximum_stretch := 0.
 	var top_speed := 0.
+	var raw: FileAccess
+	if hz==60 and continuous and argv.has("--paired-trace"):
+		raw=FileAccess.open(argv[3]+".pairs",FileAccess.WRITE)
+		check(raw!=null,"can store the native sleeve trace")
 	var continuous_peak := 0.
 	if not hud.automatic:
 		var mode: Vector2 = hud.mode_button().get_center()
@@ -283,6 +312,8 @@ func run() -> void:
 				for link: Vector3 in links:
 					var length := coat.continuous.pos[int(link.x)].distance_to(coat.continuous.pos[int(link.y)])
 					continuous_peak=maxf(continuous_peak,length/link.z)
+		if raw and tick in [0,14,77,156,227,228,229,233,254,255,256,257,316,380,419]:
+			sample_surface(coat,near,raw)
 		if hz==60 and not near and argv.has("--sleeve-cut-study") and tick in [0,14,77,156,228,233,254,255,256,316,380,419]:
 			report_cuff(coat,selected[2][181],tick)
 		if tick%maxi(1,hz/30)==0:

@@ -16,6 +16,7 @@ var source_weights: Array[PackedFloat32Array] = []
 var cuff_sites := PackedByteArray()
 var opening_boundary: bool
 var cut_study := false
+var local_folds := false
 var intrinsic := false
 var material_points := PackedVector3Array()
 var material_area := PackedFloat32Array()
@@ -97,6 +98,7 @@ func add_panel(panel: Dictionary) -> void:
 	cut_study=panel.has("cut")
 	intrinsic=cut_study and panel.cut.has("metric")
 	var metric: Dictionary = panel.cut.metric if intrinsic else (panel.cut if cut_study else panel)
+	local_folds=metric.has("hinges")
 	if intrinsic:
 		for v in metric.material: material_points.append(Vector3(v[0],v[1],v[2]))
 		material_area.append_array(PackedFloat32Array(metric.area))
@@ -110,7 +112,8 @@ func add_panel(panel: Dictionary) -> void:
 		rest.append(Vector3(p[0],p[1],p[2]))
 		pin_sites.append(int(panel.pin_sites[idx]))
 		cuff_sites.append(int(panel.cuff[idx]))
-		inverse_mass.append(0.0 if pin_sites[-1]>=0 else 1.0)
+		var mobility := float(metric.mobility[idx]) if local_folds else 1.0
+		inverse_mass.append(0.0 if pin_sites[-1]>=0 else mobility)
 		var depth := maxf(0.,.823-rest[-1].y)
 		hang_depth.append(depth)
 		hang_gain.append(smoothstep(.035,.135,depth))
@@ -157,7 +160,10 @@ func add_panel(panel: Dictionary) -> void:
 			var edge := Vector2i(mini(k,u),maxi(k,u))
 			if sharing.has(edge):
 				var other: int = sharing[edge]
-				panel_bends.append(Vector3(v,other,material_length(v,other)))
+				var bend_length := material_length(v,other)
+				if local_folds:
+					bend_length=metric.hinges[panel_bends.size()]
+				panel_bends.append(Vector3(v,other,bend_length))
 			else:
 				sharing[edge]=v
 				var chord := material_length(k,u)
@@ -201,6 +207,12 @@ func bind_mesh(near: bool, joints: PackedInt32Array, weights: PackedFloat32Array
 			verts[int(entry[0])]+=shift
 			verts[int(entry[1])]+=shift
 			pair+=1
+		if local_folds:
+			for vertex in [int(entry[0]),int(entry[1])]:
+				for slot in 8:
+					joints[vertex*8+slot]=start+int(entry[2+slot])
+					weights[vertex*8+slot]=float(entry[10+slot])/WEIGHT_MAX
+			continue
 		var index := PackedInt32Array([start+int(entry[2]),start+int(entry[3]),start+int(entry[4])])
 		var w0 := float(entry[5])/WEIGHT_MAX
 		var w1 := float(entry[6])/WEIGHT_MAX
@@ -300,7 +312,9 @@ func tick(frames: Array[Transform3D], belt: Transform3D, cuff: Array[Transform3D
 				var probe := inv*pos[i]
 				skirt_width[i]=skirt.call(probe,side) if probe.y>.66 and probe.y<1.005 and absf(probe.z)<.31 else 0.
 			for sweep in 8:
-				if intrinsic:
+				if local_folds:
+					local_edges(side_edges,folded_by_side[side],sweep%2==0)
+				elif intrinsic:
 					folded_edges(side_edges,folded_by_side[side],sweep%2==0)
 				else:
 					for index in side_edges.size():
@@ -344,6 +358,23 @@ func tick(frames: Array[Transform3D], belt: Transform3D, cuff: Array[Transform3D
 			if intrinsic:
 				limit_material_area(face_ranges[side])
 			limit_extension(extension_limits[side])
+			if local_folds:
+				# Contact projection cannot pay for itself by stretching
+				# the rim. Keep displacement tangent to the contact where
+				# the tangent plane intersects the material reach ball.
+				for i in range(part.x,part.y):
+					if inverse_mass[i]==0.: continue
+					var sep := pos[i]-pos[anchors[i]]
+					var radius := reach[i]
+					if sep.length_squared()<=radius*radius: continue
+					var normal := contact_normals[i]
+					var depth := maxf(0.,sep.dot(normal))
+					var projected := sep.limit_length(radius)
+					if depth>0. and depth<radius:
+						projected=normal*depth+sep.slide(normal).limit_length(sqrt(radius*radius-depth*depth))
+					var change := projected-sep
+					pos[i]+=change
+					previous[i]+=change
 	last_step=h
 	normals(pos,smooth_normals)
 	for i in rest.size():
@@ -380,6 +411,26 @@ func limit_material_area(span: Vector2i) -> void:
 # Sub-grid folds store slack. A straight coarse chord can shorten to the
 # dressed chord without forcing the whole pocket open. Only the spread
 # triangle supplies the upper bound. Cross-fold bending remains dressed.
+# In the denser study reuse the displacement for the actual projection.
+# Keep the same sweep order, slack interval and zero-mass anchors.
+func local_edges(edges: PackedVector3Array, folded: PackedFloat32Array, forward: bool) -> void:
+	for j in edges.size():
+		var i := j if forward else edges.size()-1-j
+		var e := edges[i]
+		var a := int(e.x)
+		var b := int(e.y)
+		var d := pos[b]-pos[a]
+		var d2 := d.length_squared()
+		var bound := e.z
+		if d2<=bound*bound:
+			bound=folded[i]
+			if d2>=bound*bound: continue
+		var mobility := inverse_mass[a]+inverse_mass[b]
+		if mobility==0. or d2<.00000001: continue
+		var push := d*((1.-bound/d.length())/mobility)
+		pos[a]+=push*inverse_mass[a]
+		pos[b]-=push*inverse_mass[b]
+
 func folded_edges(edges: PackedVector3Array, folded: PackedFloat32Array, forward: bool) -> void:
 	for j in edges.size():
 		var i := j if forward else edges.size()-1-j
@@ -481,7 +532,8 @@ func edge_contact(a: int, b: int, start_point: Vector3, end_point: Vector3, radi
 	if mobility<.001:
 		return
 	normal/=distance
-	var displacement := normal*minf(.010,(radius-distance)*.52/mobility)
+	var cap := .010/maxf(1.,maxf(w0,w1)) if local_folds else .010
+	var displacement := normal*minf(cap,(radius-distance)*.52/mobility)
 	var u := displacement*w0
 	var v := displacement*w1
 	pos[a]+=u
@@ -548,6 +600,12 @@ func contact(i: int, shoulder: Vector3, elbow: Vector3, wrist: Vector3, hand: Ve
 	if hand_bounds.has_point(p): p=outside(p,wrist,hand,.044)
 	var local := inv*p
 	if local.y>.58 and local.y<1.42:
+		# Reject a clear point before the skirt ellipse and segmented
+		# scabbard. Use the existing saya broad phase, not a smaller hull.
+		if local_folds and p==pos[i]:
+			var outside_body := local.x*(1. if side==0 else -1.)>maxf(.160,skirt_width[i]*.91)
+			if outside_body and (side==1 or local.x>.38 or local.y<.70 or local.y>1.24 or local.z>.43 or local.z<-.78):
+				return
 		var width := lerpf(.160,.126,smoothstep(.86,1.28,local.y))
 		var x := width*sqrt(maxf(0.,1.-pow(local.z/.172,2.)))
 		x=maxf(x,skirt_width[i]*.91)
