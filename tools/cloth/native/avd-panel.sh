@@ -41,15 +41,22 @@ adb shell dumpsys window | grep -i 'mCurrentFocus=.*launcher3'
 adb shell wm size
 adb shell wm density
 adb logcat -c
-adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n org.islandlife.panelverify.x86/com.godot.game.GodotAppLauncher
+# Capture from launch, including the one-shot backend marker, even if
+# SwiftShader or another component turns over the ring buffer.
 log="$RUNNER_TEMP/panel.log"
+adb logcat >"$log" &
+reader=$!
+trap 'kill "$reader" "$pid" || true' EXIT
+adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n org.islandlife.panelverify.x86/com.godot.game.GodotAppLauncher
 for i in {1..120};do
     sleep 2
-    adb logcat -d >"$log"
+    kill -0 "$reader"
     if grep -q 'PANEL_REPLAY_' "$log";then break;fi
-    if grep -qE 'Fatal signal|FATAL EXCEPTION|SCRIPT ERROR|Force quitting Godot instance' "$log";then break;fi
+    if grep -qE 'Motion Lab frame|Fatal signal|FATAL EXCEPTION|SCRIPT ERROR|Force quitting Godot instance' "$log";then break;fi
 done
-grep -Ei 'godot|crash|PANEL_REPLAY_|NATIVE panel-|FATAL EXCEPTION' "$log" | tail -80
+grep -Ei 'godot|crash|PANEL_REPLAY_|NATIVE panel-|FATAL EXCEPTION' "$log" | grep -vE 'IslandLife frame|Motion Lab frame' | tail -100
+grep -E 'PANEL_BOOT|PANEL_REPLAY_|NATIVE panel-' "$log"
 for side in 0 1;do grep -q "NATIVE panel-jph-dihedral-v1 side $side steps" "$log"; done
+grep -q 'PANEL_BOOT Android' "$log"
 grep -q 'PANEL_REPLAY_PASS' "$log"
 if grep -Eq 'SCRIPT ERROR|PANEL_REPLAY_FAIL|Fatal signal|FATAL EXCEPTION|E godot *: ERROR:' "$log";then exit 1;fi

@@ -35,7 +35,24 @@ android.debug.x86_64 = "res://panel/x86_64/libpanel.so"
 EOF
 sed -i 's/include_filter="/include_filter="panel\/THIRD_PARTY.txt,art\/cloth\/*.json,/;s/org.islandlife.prototype"/org.islandlife.panelverify.arm"/;s/org.islandlife.ci"/org.islandlife.panelverify.x86"/;s/package\/name="IslandLife"/package\/name="Panel verification"/' export_presets.cfg
 # Android runs the same opt-in touch replay. Production filters/presets stay intact.
-sed -i 's/exclude_filter="tests\/\*,/exclude_filter="/;s/package\/signed=true/package\/signed=false\ncommand_line\/extra_args="--fixed-fps 60 --script res:\/\/tests\/cloth_transfer.gd -- near user:\/\/panel 60 --continuous-sleeve-study --sleeve-cut-study --intrinsic-study --local-folds --strain-rates --coupled-sleeve --swept-arm --arm-local --native-panel --fit-supports --sync-contact --jolt-folds"/' export_presets.cfg
+sed -i 's/exclude_filter="tests\/\*,/exclude_filter="/;s/package\/signed=true/package\/signed=false\ncommand_line\/extra_args="--fixed-fps 60 -- near user:\/\/panel 60 --continuous-sleeve-study --sleeve-cut-study --intrinsic-study --local-folds --strain-rates --coupled-sleeve --swept-arm --arm-local --native-panel --fit-supports --sync-contact --jolt-folds"/' export_presets.cfg
+# Export templates may discard command-line script overrides (Godot
+# main/main.cpp, OVERRIDE_PATH_ENABLED). Use a real project MainLoop in
+# the staging copy only. Its base runs the original touch replay.
+cat >panel/replay.gd <<'EOF'
+class_name PanelReplay
+extends "res://tests/cloth_transfer.gd"
+
+func _initialize() -> void:
+	print("PANEL_BOOT ",OS.get_name())
+	super._initialize()
+EOF
+cat >panel/empty.tscn <<'EOF'
+[gd_scene format=3]
+
+[node name="ReplayHost" type="Node"]
+EOF
+sed -i '/^run\/main_scene=/c\run/main_scene="res://panel/empty.tscn"\nrun/main_loop_type="PanelReplay"' project.godot
 godot --headless --import >import.log 2>&1
 godot --headless --script tests/write_notices.gd
 # Exercise the staged resources and native class before signing either ABI.
@@ -43,6 +60,7 @@ args=$(sed -n 's/^command_line\/extra_args="\(.*\)"$/\1/p' export_presets.cfg | 
 read -r -a replay <<< "$args"
 timeout 180 godot --headless "${replay[@]}" >replay.log 2>&1 || { tail -40 replay.log;exit 1; }
 grep -E 'NATIVE panel-|PANEL_REPLAY_' replay.log
+grep -q PANEL_BOOT replay.log
 grep -q PANEL_REPLAY_PASS replay.log
 if grep -Eq 'SCRIPT ERROR|^ERROR:' replay.log;then exit 1;fi
 for abi in arm64-v8a x86_64;do

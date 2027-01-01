@@ -42,6 +42,8 @@ with zipfile.ZipFile(apk) as z, open(apk, "rb") as f:
         resource = f"art/cloth/{name}.json"
         require(z.read(f"assets/{resource}") == pathlib.Path(resource).read_bytes(), resource)
     require(not any(entry.endswith(".blend") for entry in z.namelist()), "unexpected Blender source")
+    require(b"PanelReplay" in z.read("assets/project.binary") and
+            b"PanelReplay" in z.read("assets/.godot/global_script_class_cache.cfg"), "replay boot missing")
     require(b"--native-panel" in z.read("assets/_cl_") and
             b"--jolt-folds" in z.read("assets/_cl_"), "missing replay arguments")
     for path in libs:
