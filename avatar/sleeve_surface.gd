@@ -19,6 +19,8 @@ var opening_boundary: bool
 var cut_study := false
 var local_folds := false
 var strain_rates := false
+var coupled := false
+var plane_offset := PackedFloat32Array()
 var motion := PackedVector3Array()
 var start_pose := PackedVector3Array()
 var hinges_by_side: Array = []
@@ -96,6 +98,8 @@ func _init(data: Dictionary, first_bind: int, opening_study := false) -> void:
 	previous.resize(rest.size())
 	strain_rates=local_folds and "--strain-rates" in OS.get_cmdline_user_args()
 	if strain_rates:
+		coupled="--coupled-sleeve" in OS.get_cmdline_user_args()
+		plane_offset.resize(rest.size())
 		motion.resize(rest.size())
 		start_pose.resize(rest.size())
 
@@ -405,6 +409,9 @@ func tick(frames: Array[Transform3D], belt: Transform3D, cuff: Array[Transform3D
 					var correction := guard-inward_component(guard,contact_normals[i])
 					pos[i]+=correction
 					previous[i]+=correction
+			if coupled:
+				solve_patch(side,part)
+				continue
 			if intrinsic:
 				limit_material_area(face_ranges[side])
 			limit_extension(extension_limits[side])
@@ -711,3 +718,39 @@ func smooth_basis(points: PackedVector3Array, sums: PackedVector3Array, i: int) 
 	var n := sums[i].normalized()
 	var x := (points[int(basis_pair[i].x)]-points[i]).slide(n).normalized()
 	return Basis(x,n.cross(x),n) if n.length_squared()>.5 and x.length_squared()>.5 else basis(points,i)
+
+# Work on the same contact manifold for one substep. Recheck reach and
+# neighbours together rather than snapping a single point to a distant
+# intersection of a sphere and a nearly parallel contact plane.
+func solve_patch(side: int, part: Vector2i) -> void:
+	var links := extension_limits[side]
+	for i in range(part.x,part.y):
+		plane_offset[i]=pos[i].dot(contact_normals[i])
+	for sweep in 8:
+		if sweep==0 or sweep==3:
+			limit_material_area(face_ranges[side])
+		for i in range(part.x,part.y):
+			if inverse_mass[i]==0.: continue
+			var n := contact_normals[i]
+			var gap := plane_offset[i]-n.dot(pos[i])
+			var step := n*maxf(0.,gap)*.53
+			var arm := pos[i]+step-pos[anchors[i]]
+			if arm.length_squared()>reach[i]*reach[i]:
+				step+=(arm.limit_length(reach[i])-arm)*.87
+			pos[i]+=step
+			previous[i]+=step
+		for index in links.size():
+			var e := links[index if sweep%2==0 else links.size()-1-index]
+			var a := int(e.x)
+			var b := int(e.y)
+			var d := pos[b]-pos[a]
+			if d.length_squared()<=e.z*e.z: continue
+			var total := inverse_mass[a]+inverse_mass[b]
+			if total<=0.: continue
+			var push := d*((1.-e.z/d.length())/total)
+			var u := push*inverse_mass[a]
+			var v := push*inverse_mass[b]
+			pos[a]+=u
+			pos[b]-=v
+			previous[a]+=u*.78
+			previous[b]-=v*.78
