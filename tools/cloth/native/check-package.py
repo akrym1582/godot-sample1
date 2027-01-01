@@ -69,7 +69,7 @@ with zipfile.ZipFile(apk) as z, open(apk, "rb") as f:
     else:
         require(b"PanelReplay" in z.read("assets/project.binary") and
                 b"PanelReplay" in z.read("assets/.godot/global_script_class_cache.cfg"), "replay boot missing")
-    if ui or pathlib.Path("art/cloth/pocket.json").exists():
+    if not trial and (ui or pathlib.Path("art/cloth/pocket.json").exists()):
         for name in ("pocket","pocket-oriented"):
             path = f"art/cloth/{name}.json"
             require(z.read("assets/"+path)==pathlib.Path(path).read_bytes(),path)

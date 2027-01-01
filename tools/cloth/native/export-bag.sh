@@ -26,7 +26,7 @@ run --export-debug "$preset" "$tmp/raw.apk"
 "$tools/zipalign" -f -P 16 4 "$tmp/raw.apk" "$tmp/aligned.apk"
 "$tools/apksigner" sign --ks "$BAG_KEYSTORE" --ks-pass env:BAG_KEYPASS --key-pass env:BAG_KEYPASS --out "$apk" "$tmp/aligned.apk"
 "$tools/apksigner" verify --verbose --print-certs "$apk"
-"$tools/zipalign" -c -P 16 4 "$apk" >"$tmp/align.log"
+"$tools/zipalign" -c -P 16 -v 4 "$apk" >"$tmp/align.log"
 tail -1 "$tmp/align.log"
 "$tools/aapt" dump badging "$apk" | sed -n '/^package:/p; /^native-code:/p; /^sdkVersion:/p; /^targetSdkVersion:/p'
 python3 tools/cloth/native/check-package.py "$apk" "$abi" "panel/$abi/libpanel.so" "${3:-trial}"
