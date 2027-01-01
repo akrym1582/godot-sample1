@@ -142,3 +142,10 @@ material edge ratio rose from 1.510 to 1.557. The comparison keeps the
 stock runtime and all three flags for research. The best stable local
 change is small enough in the settled view that it is not a replacement
 for improved distribution of length and folds across the upper panel.
+
+The contact-only replay also passed at fixed main-loop cadences of
+30 and 90 FPS with physics held at 60 Hz, on both LODs. Each replay
+reached 11 m/s, reversed, jumped twice, and settled, with peak material
+edge ratio 1.512 in all four samples. These are headless PC timing
+checks. Changing the production physics rate itself to 30 or 90 Hz was
+rejected by the existing model-registry guard.
