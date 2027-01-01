@@ -23,6 +23,7 @@ class SleevePanel : public RefCounted {
     V blade[11], normals[N], planes[N], contact[N];
     float radii[11]{};
     PackedVector2Array arm_taper;
+    Floats crown_contact;
     float free_fold=1.f;
 
     float arm_radius(int segment,float t) const {
@@ -32,12 +33,15 @@ class SleevePanel : public RefCounted {
     bool free_point(int i) const {
         return mass[i] && weight[i]<.18f && std::find(rim.begin(),rim.end(),i)==rim.end();
     }
-    V arm_outside(V p,V a,V b,int segment) const {
-        if(arm_taper.is_empty()) return outside(p,a,b,segment==0?.060f:.047f);
+    float upper_radius(float t) const { return .052f-.009f*t; }
+    float crown_blend(int i) const { return crown_contact.is_empty()?0.f:crown_contact[i]; }
+    V arm_outside(V p,V a,V b,int segment,int site) const {
+        float share=segment==0?crown_blend(site):0.f;
+        if(arm_taper.is_empty() && share==0.f) return outside(p,a,b,segment==0?.060f:.047f);
         V axis=b-a;
         float t=std::clamp((p-a).dot(axis)/std::max(1.e-9f,axis.length_squared()),0.f,1.f);
         V d=p-a-axis*t;
-        float n=d.length(), r=arm_radius(segment,t);
+        float n=d.length(), r=arm_taper.is_empty()?.060f+(upper_radius(t)-.060f)*share:arm_radius(segment,t);
         return n>=r || n<1.e-5f?p:p+d*((r-n)/n);
     }
     bool valid(int i) const { return i>=first && i<end; }
@@ -256,8 +260,8 @@ class SleevePanel : public RefCounted {
         for(int i=first;i<end;i++) if(mass[i]) {
             V p=x[i];
             if(weight[i]>0) p+=normals[i]*std::max(0.f,(planes[i]-p).dot(normals[i]))*weight[i]*.80f;
-            p=arm_outside(p,limb[0],limb[1],0);
-            p=arm_outside(p,limb[1],limb[2],1);
+            p=arm_outside(p,limb[0],limb[1],0,i);
+            p=arm_outside(p,limb[1],limb[2],1,i);
             p=outside(p,limb[2],limb[3],.044f);
             V l=inv.xform(p);
             if(l.y>.58f && l.y<1.42f) {
@@ -301,6 +305,8 @@ class SleevePanel : public RefCounted {
             t=std::clamp((ab*s-ad)/aa,0.f,1.f);
         }
         if(!arm_taper.is_empty()) radius=arm_radius(segment,s)+.004f;
+        else if(segment==0) radius+=(upper_radius(s)+.004f-radius)
+            *(crown_blend(a)*(1.f-t)+crown_blend(b)*t);
         JPH::Vec3 d=w+u*t-v*s;
         float length=d.Length();
         if(length>=radius || length<.0001f) return;
@@ -321,11 +327,12 @@ class SleevePanel : public RefCounted {
             bool upper_arm=x[i].distance_squared_to(a)<x[i].distance_squared_to(b);
             V radial=x[i]-(upper_arm?a:b);
             float limit=upper_arm?.074f:.059f;
-            if(!arm_taper.is_empty()) {
+            float crown=upper_arm?crown_blend(i):0.f;
+            if(!arm_taper.is_empty() || crown>0.f) {
                 int segment=upper_arm?0:1;
                 V axis=limb[segment+1]-limb[segment];
                 float t=std::clamp((x[i]-limb[segment]).dot(axis)/std::max(1.e-9f,axis.length_squared()),0.f,1.f);
-                limit=arm_radius(segment,t)+.008f;
+                limit=arm_taper.is_empty()?limit+(upper_radius(t)+.004f-limit)*crown:arm_radius(segment,t)+.008f;
             }
             float amount=std::clamp(limit-radial.dot(normals[i]),0.f,.021f);
             x[i]+=normals[i]*amount;old[i]+=normals[i]*amount;
@@ -474,6 +481,9 @@ public:
         configured=true;
         sweep=data.get("sweep",false);
         arm_taper = data.get("arm_taper", PackedVector2Array());
+        crown_contact = data.get("crown_contact", Floats());
+        if(!crown_contact.is_empty() && crown_contact.size()!=N) return false;
+        for(float v:crown_contact) if(!(v>=0.f && v<=1.f)) return false;
         free_fold = data.get("free_fold", 1.f);
         if((!arm_taper.is_empty() && arm_taper.size()!=2) || !(free_fold>0.f && free_fold<=1.f)) return false;
         for(int i=0;i<arm_taper.size();i++) {

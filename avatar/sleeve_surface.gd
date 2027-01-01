@@ -33,6 +33,10 @@ const ARM_TAPER := [Vector2(.052,.043),Vector2(.042,.033)]
 var arm_fit := false
 var loose_fold := false
 var rest_arm_radius := PackedFloat32Array()
+var upper_fit := false
+var upper_drape := false
+var crown_contact := PackedFloat32Array()
+var worn := PackedVector3Array()
 var sync_contact := false
 var prior_limbs := [PackedVector3Array(), PackedVector3Array()]
 var prior_axes := PackedVector3Array()
@@ -107,6 +111,8 @@ func _init(data: Dictionary, first_bind: int, opening_study := false, native_bag
 	var args := OS.get_cmdline_user_args()
 	arm_fit = packaged_bag and args.has("--fitted-sleeve-arm")
 	loose_fold = packaged_bag and args.has("--relaxed-sleeve-fold")
+	upper_fit = packaged_bag and args.has("--fitted-upper-sleeve")
+	upper_drape = packaged_bag and args.has("--upper-sleeve-predrape")
 	start = first_bind
 	opening_boundary = opening_study
 	binding = {"near": data.near, "far": data.far}
@@ -322,12 +328,22 @@ func tick(frames: Array[Transform3D], belt: Transform3D, cuff: Array[Transform3D
 				return
 			for k in active_range.size():
 				var kernel=ClassDB.instantiate("SleevePanel")
+				var folded := folded_by_side[k]
+				if upper_drape:
+					folded=folded.duplicate()
+					for i in folded.size():
+						var link: Vector3=steps_by_side[k][i]
+						var a:=int(link.x)
+						var b:=int(link.y)
+						if crown_contact[a]>0. and crown_contact[b]>0.:
+							folded[i]=minf(folded[i],worn[a].distance_to(worn[b]))
 				var ok:bool=kernel.configure({"sweep":sweep_faces,"rim":rim_loops[k],"part":active_range[k],"span":face_ranges[k],"side":k,
 					"arm_taper":PackedVector2Array(ARM_TAPER) if arm_fit else PackedVector2Array(),
 					"free_fold":.35 if loose_fold else 1.,
+					"crown_contact":crown_contact if upper_fit else PackedFloat32Array(),
 					"reconcile":not packaged_bag and OS.get_cmdline_user_args().has("--reconcile-history"),
-					"spread":material_points,"worn":rest,"softness":1.5 if jolt_folds else 0.,
-					"mass":inverse_mass,"reach":reach,"weight":arm_weight,"folded":folded_by_side[k],
+					"spread":material_points,"worn":worn if upper_drape else rest,"softness":1.5 if jolt_folds else 0.,
+					"mass":inverse_mass,"reach":reach,"weight":arm_weight,"folded":folded,
 					"areas":material_area,"radii":PackedFloat32Array(Saya.RADII),"blade":PackedVector3Array(Saya.POINTS),
 					"anchors":anchors,"tri":triangles,"edges":steps_by_side[k],"hinges":hinges_by_side[k],
 					"bends":bends_by_side[k],"gaps":gap_by_side[k]})
@@ -421,6 +437,8 @@ func tick(frames: Array[Transform3D], belt: Transform3D, cuff: Array[Transform3D
 				arm_normal[i]=driver.basis*rest_contact_normal[i]
 				var clearance := .071 if upper_contact[i] else .057
 				if arm_fit: clearance=rest_arm_radius[i]+.008
+				if upper_fit:
+					clearance=lerpf(clearance,rest_arm_radius[i]+.004,crown_contact[i])
 				arm_plane[i]=center+arm_normal[i]*clearance
 				if sweep_arm:
 					# Relative location of the previous arm surface after the
@@ -442,11 +460,13 @@ func tick(frames: Array[Transform3D], belt: Transform3D, cuff: Array[Transform3D
 			if reset:
 				# Start close to the authored standing drape and the current
 				# cuff. The cloth can relax away from this initial estimate.
-				pos[i]=(belt*rest[i]).lerp(target[i],.35 if cuff_sites[i] else .06)
+				var starting := worn[i] if upper_drape else rest[i]
+				pos[i]=(belt*starting).lerp(target[i],.35 if cuff_sites[i] else .06)
 				if inverse_mass[i]==0.:
 					pos[i]=target[i]
 				elif arm_weight[i]>.25 and not source_joints[i].is_empty():
 					pos[i]=arm_target[i]
+					if upper_drape: pos[i]+=arm.basis*(worn[i]-rest[i])
 				previous[i]=pos[i]
 			else:
 				pos[i]=move*pos[i]
@@ -755,6 +775,8 @@ func fit_opening(nodes: PackedInt32Array, axis: Vector3) -> void:
 func set_rest_contacts(shoulders: Array[Vector3]) -> void:
 	upper_contact.resize(rest.size())
 	rest_arm_radius.resize(rest.size())
+	crown_contact.resize(rest.size())
+	if upper_drape: worn=rest.duplicate()
 	for side in active_range.size():
 		var elbow: Vector3 = Cuff.ELBOW[side]
 		var wrist: Vector3 = Cuff.WRIST[side]
@@ -766,13 +788,24 @@ func set_rest_contacts(shoulders: Array[Vector3]) -> void:
 			var radial := rest[i]-rest_contact_center[i]
 			arm_weight[i]=1.-smoothstep(.092,.163,radial.length())
 			rest_contact_normal[i]=radial.normalized()
-			if arm_fit:
+			if arm_fit or upper_fit or upper_drape:
 				var near_end := shoulders[side] if upper_contact[i] else elbow
 				var far_end := elbow if upper_contact[i] else wrist
 				var axis: Vector3 = far_end-near_end
 				var along := clampf((rest_contact_center[i]-near_end).dot(axis)/axis.length_squared(),0.,1.)
 				var taper: Vector2 = ARM_TAPER[0 if upper_contact[i] else 1]
 				rest_arm_radius[i]=lerpf(taper.x,taper.y,along)
+				if (upper_fit or upper_drape) and upper_contact[i] and pin_sites[i]<0 and cuff_sites[i]==0:
+					var lateral := radial.x*(1. if side==0 else -1.)
+					var radius:=radial.length()
+					# Keep the sewn shoulder and full cuff profile. Only the
+					# exterior upper arm is inside this resting contact band.
+					var axial_room := smoothstep(.10,.27,along)*(1.-smoothstep(.88,1.,along))
+					var outer := smoothstep(.012,.034,lateral)*(1.-smoothstep(.070,.104,radius))
+					crown_contact[i]=axial_room*outer
+					if upper_drape:
+						var desired := maxf(rest_arm_radius[i]+.005,radius*.72)
+						worn[i]-=radial.normalized()*maxf(0.,radius-desired)*crown_contact[i]
 
 func limit_extension(links: PackedVector3Array) -> void:
 	for sweep in 6:
