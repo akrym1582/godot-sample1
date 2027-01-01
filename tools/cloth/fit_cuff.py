@@ -51,7 +51,7 @@ def smooth(lower, upper, x):
     return q*q*(3-2*q)
 
 
-def fit(panel, side, fraction, upper_inset):
+def fit(panel, side, fraction, upper_inset, crown_inset):
     cut = panel["cut"]
     metric = cut["metric"]
     folded = np.array(panel["rest"],dtype=float)
@@ -107,6 +107,25 @@ def fit(panel, side, fraction, upper_inset):
     m_radius = material-material_shoulder-np.outer((material-material_shoulder)@direction,direction)
     m_norm = np.linalg.norm(m_radius,axis=1)
     edited -= m_radius*(upper_inset*weight/np.maximum(m_norm,.045))[:,None]
+    if crown_inset:
+        # Take ease out of the marked sleeve mountain between the shoulder
+        # attachment and elbow. The lower bag and wrist facing keep their cut.
+        crown_weight = np.zeros(len(folded))
+        longitudinal = [0., .48, 1., 1., .58, .18, 0., 0., 0.]
+        for row, tension in zip(panel["rings"], longitudinal):
+            for column, node in enumerate(row):
+                if node>=0:
+                    band = 1.-smooth(0,7,abs(column-10))
+                    crown_weight[node] = max(crown_weight[node],tension*band)
+        crown_weight[(zones>0) | (np.asarray(panel["pin_sites"])>=0)] = 0.
+        axial = (dressed-shoulder) @ upper
+        current = dressed-shoulder-np.outer(axial,upper)
+        radius = np.linalg.norm(current,axis=1)
+        amount = np.minimum(crown_inset*crown_weight,np.maximum(0.,radius-.044))
+        shift = -current*(amount/np.maximum(radius,.00001))[:,None]
+        new_folded += shift
+        dressed += shift
+        edited -= m_radius*(amount/np.maximum(m_norm,.045))[:,None]
 
     es = edges_for(faces)
     lengths = np.linalg.norm(edited[es[:,0]]-edited[es[:,1]],axis=1)
@@ -155,15 +174,20 @@ def main():
     parser.add_argument("destination",type=Path)
     parser.add_argument("--take-in",type=float,required=True)
     parser.add_argument("--upper-inset-mm",type=float,default=0.)
+    parser.add_argument("--crown-inset-mm",type=float,default=0.)
     args=parser.parse_args()
     if not 0.<args.take_in<=.12:
         parser.error("Take-in must be a fraction between 0 and .12.")
     if not 0.<=args.upper_inset_mm<=15.:
         parser.error("Use a local upper inset between 0 and 15 mm.")
+    if not 0.<=args.crown_inset_mm<=20.:
+        parser.error("Use a crown inset between 0 and 20 mm.")
     data=json.loads(args.source.read_text())
     for side,panel in enumerate(data["panels"]):
-        fit(panel,side,args.take_in,args.upper_inset_mm*.001)
+        fit(panel,side,args.take_in,args.upper_inset_mm*.001,args.crown_inset_mm*.001)
     data["cut_revision"]={"method":"cuff-facing-local-v1","take_in":args.take_in,"upper_inset_mm":args.upper_inset_mm}
+    if args.crown_inset_mm:
+        data["cut_revision"]["crown_inset_mm"] = args.crown_inset_mm
     args.destination.write_text(json.dumps(data,separators=(",",":"))+"\n")
 
 

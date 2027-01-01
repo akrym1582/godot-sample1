@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from inspect_transfer import records
 
 TICKS = (149, 203, 218, 246, 254, 260, 267, 291, 342)
-MODES = ("d", "plane", "fit", "moderate", "shaft", "base", "light", "mild", "strong", "tailored")
+MODES = ("d", "plane", "fit", "moderate", "shaft", "base", "light", "mild", "strong", "tailored", "crown")
 
 
 def unit(vector):

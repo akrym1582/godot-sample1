@@ -83,3 +83,31 @@ tools/tanmono/cut.py OUTPUT --cuff-takein .07. That flat-pattern
 experiment still has fit problems and is not an input to the D
 runtime study. The 91-joint authoring master and its export round trip
 are a separate deliverable.
+
+## Sleeve crown take-up
+
+The optional `--cuff-fit-crown` study keeps the 12 cuff sites and shoulder
+seam from Tailored. It moves the upper fabric around its marked top fold,
+tapering out along the panel and around the arm. The bottom pocket is
+outside the adjustment. The 14 mm input moves 29 sites per sleeve by
+more than 1 mm, with an 11.2 mm largest shift after tapering. Reproduce it
+with the Tailored generator command above plus `--crown-inset-mm 14`.
+
+Using identical poses in the 60 Hz D native touch replay, the dressed
+near upper-arm outward clearance at rest changed from 39.3 to 37.2 mm
+(median). In four walk, raised arm and bent-arm samples, the upper-arm
+95th percentile went from 77.5 to 68.1 mm near and 75.5 to 66.0 mm far.
+The live cuff's projected perimeter median was 386.3 vs 383.2 mm and
+its projected area was 99.1 vs 99.3 cm². These are projection
+measurements of the deformed opening. The two static cuff patterns
+are identical.
+
+The repeated 11 m/s starts, reversals and double jumps pass the native
+replay checks in both LODs. Maximum measured native edge/rest ratio is
+1.555 vs 1.506 for Tailored. A sleeve remains higher after the final
+rest, with its measured drop changing from 284.2 to 248.2 mm. The face
+audit after reversal finds 11 outer sleeve triangles intersecting
+the forearm at ticks 232 and 233 near and six at 233 far. Tailored
+has zero forearm intersections in the 19 sampled ticks. Captured
+motion shows a briefly less even fold at the turn; the crown fit
+is a comparison, gated on restoring coverage and recovery.
