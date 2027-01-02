@@ -305,3 +305,27 @@ another reduction of overall radius. Diagnose roll ticks 32 and 40
 against the moving elbow, wrist and mouth before accepting any new cut.
 The paired research contract SHA-256 is
 `a108089f15777c43e21b3bf2168b96c1f20f5bdbcf104c48f1d2654f36a4dcac`.
+
+### Forward roll follow-up
+
+The current D and matched fold were viewed at front, oblique and rear
+angles with the same corrected hand motion. At tick 32 the new near
+contacts lie on the right forearm, mainly around upper cage sites 101,
+81 and 86. The proxy itself intersects eight faces at that instant,
+up from two. Skin is briefly visible through the cloth wall away from
+the cuff; the issue is also present on stock D. At tick 40 the near
+forearm totals match, with hand contacts just beyond the opening still
+higher in the new variant. At tick 209, two seconds after playback
+ends, neither the material proxy nor the rendered outer surface has a
+sampled arm or hand intersection in either LOD. The visible pouch hangs
+again. Some rearward pointed shape remains during the island reversal.
+
+An asymmetric elbow relief pass is available with `--elbow-ease`.
+It restores some space in right upper-arm ring stations 2–5 and
+rebuilds both cages and paired display offsets. The control, matched
+fold and local relief were replayed on the same Forward roll at 60 Hz.
+At tick 32 the near visible forearm counts were 42, 67 and 104. The
+far counts were 15, 15 and 38. The local relief failed the comparison
+despite returning to zero two seconds after the clip. The review
+candidate stays the original matched fold without the relief flag.
+Runtime defaults do not use these research assets.
