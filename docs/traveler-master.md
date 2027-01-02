@@ -297,3 +297,48 @@ validation. Both LODs played KayKit Short Jump and UAL Chest Open at
 60 Hz with the native D sleeve. The same 30 finger bones showed the
 same measured articulation range on both Far meshes. No Android
 device or mobile performance run was made.
+
+### Adult fitting form from reference sections
+
+This authoring candidate uses the CC0 MPFB inputs above. The script samples
+cross-sections around the reference's joint landmarks, then fits them to
+Traveler's existing stature, bind and proportions. A second pass smooths
+the shoulder-to-arm and hip-to-thigh transitions. It leaves the accepted
+hand and head vertices and all skin weights untouched. The MPFB tights
+helper is shown in the comparison separately, registered to the same
+joint positions. No MPFB geometry is stored in the fitting master.
+
+```sh
+blender -b /tmp/Traveler-Hand-Fit.blend --disable-autoexec --python-exit-code 1 \
+  -P tools/single_humanoid/refit_adult_body.py -- \
+  /tmp/base.obj /tmp/asian-female-young.target.gz /tmp/Traveler-Adult-Form.blend
+xvfb-run -a blender -b /tmp/Traveler-Adult-Form.blend --disable-autoexec \
+  --python-exit-code 1 -P tools/single_humanoid/review_adult_form.py -- \
+  /tmp/Traveler-Hand-Fit.blend /tmp/base.obj /tmp/asian-female-young.target.gz \
+  /tmp/traveler-adult-review
+bash tools/single_humanoid/export-master.sh /tmp/Traveler-Adult-Form.blend \
+  /tmp/traveler-adult-export
+```
+
+The candidate is a closed shell of 24,098 vertices with no nonmanifold
+edges. 8,783 vertices move more than 5 mm, with a maximum change of
+23.21 mm. The same 91 bones and weights drive the shell in bind, Walk,
+raised arms, and crouch. The head and hands had zero measured displacement.
+In crouch, the 95th-percentile edge extension is 2.49 mm, from 2.55 mm.
+
+In the static triangle-pair screen, torso garment overlap changed as follows.
+
+| Pose | Near, previous → new | Far, previous → new |
+| --- | ---: | ---: |
+| Bind | 864 → 885 | 759 → 610 |
+| Walk | 806 → 983 | 719 → 667 |
+| Raised arms | 1,282 → 1,214 | 1,020 → 747 |
+| Crouch | 689 → 808 | 103 → 168 |
+
+The shoulder and waist transitions are smoother in the matched suit renders.
+The stylized shoulder and pelvis contours are still visible, and near Walk
+and crouch have more garment pairs. The overlap screen counts intersections,
+including existing seams, and measures neither depth nor cloth recovery.
+This form stays in the authoring collection as a comparison. It is not
+registered as a game skin or as a collider. A clean export from this master
+reproduces the 0.36 Near/Far GLBs, Actions GLB and Tailored D JSON byte for byte.
