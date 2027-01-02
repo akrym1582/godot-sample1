@@ -97,6 +97,13 @@ var binding: Dictionary
 var start: int
 var last_step := 0.0
 var step_usec := 0
+# Set only by the offline comparison harness. Points use the actor frame.
+var research_guide := PackedVector3Array()
+var research_baked := false
+var research_gain := 0.
+var research_free_only := false
+var research_wind := Vector3.ZERO
+var research_floor := Plane()
 
 func _init(data: Dictionary, first_bind: int, opening_study := false, native_bag := false) -> void:
 	packaged_bag = native_bag
@@ -297,6 +304,7 @@ func tick(frames: Array[Transform3D], belt: Transform3D, cuff: Array[Transform3D
 		hands: Array[Transform3D], bind_shoulders: Array[Vector3], rate: float, move: Transform3D, down: Vector3, reset: bool,
 		draft: float, airflow: bool, skirt: Callable, host: Node3D, world: Transform3D, palm_tips:=PackedVector3Array()) -> void:
 	var began := Time.get_ticks_usec()
+	var cache_only := research_baked and research_guide.size()==rest.size()
 	var velocity := Vector3.ZERO
 	if probe:
 		if not reset: velocity=world.basis*(-move.origin)/rate
@@ -467,6 +475,8 @@ func tick(frames: Array[Transform3D], belt: Transform3D, cuff: Array[Transform3D
 			support_error=maxf(support_error,band[1])
 			adjusted_error=maxf(adjusted_error,band[2])
 			support_shift=maxf(support_shift,band[3])
+		if cache_only:
+			continue
 		if sync_contact:
 			end_normal=arm_normal.duplicate()
 			end_plane=arm_plane.duplicate()
@@ -502,6 +512,7 @@ func tick(frames: Array[Transform3D], belt: Transform3D, cuff: Array[Transform3D
 			var step_ratio := h/maxf(h*.5,step_before)
 			if native_enabled:
 				var air:=carrier
+				if research_wind!=Vector3.ZERO: air-=world.basis.inverse()*research_wind*h
 				if not airflow and draft>0.: air-=down*maxf(0.,carrier.dot(down))
 				var limb_start := PackedVector3Array()
 				if sweep_faces:
@@ -515,6 +526,24 @@ func tick(frames: Array[Transform3D], belt: Transform3D, cuff: Array[Transform3D
 					"back":1 if sync_contact else passes-substep,"reset":reset,"stretch":stretch_loss,"bend":bend_loss})
 				pos=prediction[0]
 				previous=prediction[1]
+				if research_gain>0. and research_guide.size()==rest.size() and not reset:
+					for i in range(part.x,part.y):
+						if inverse_mass[i]==0.: continue
+						if research_free_only and (arm_weight[i]>.10 or cuff_sites[i]): continue
+						var offset := research_guide[i]-pos[i]
+						var influence := 1.-smoothstep(.04,.11,offset.length())
+						pos[i]+=(offset*(research_gain*influence*h2)).limit_length(1.5*h2)
+				if research_floor.normal!=Vector3.ZERO:
+					var local_normal := world.basis.inverse()*research_floor.normal
+					for i in range(part.x,part.y):
+						if inverse_mass[i]==0.: continue
+						var clearance := research_floor.distance_to(world*pos[i])
+						if clearance>=.003: continue
+						var push := local_normal*minf(.018,.003-clearance)
+						pos[i]+=push
+						previous[i]+=push
+						var inward := minf(0.,(pos[i]-previous[i]).dot(local_normal))
+						previous[i]+=local_normal*inward
 			else:
 				if strain_rates:
 					for i in range(part.x,part.y):
@@ -641,10 +670,17 @@ func tick(frames: Array[Transform3D], belt: Transform3D, cuff: Array[Transform3D
 					var change := projected-sep
 					pos[i]+=change
 					previous[i]+=change
+	if cache_only:
+		pos=research_guide.duplicate()
+		previous=pos.duplicate()
 	if sync_contact: prior_belt=belt
 	if audit.is_valid(): audit.call("final")
 	if probe: probe.transfer(world,pos,target,reset,velocity,rate)
 	last_step=h
+	update_surface_frames(frames,belt)
+	step_usec=Time.get_ticks_usec()-began
+
+func update_surface_frames(frames: Array[Transform3D], belt: Transform3D) -> void:
 	normals(pos,smooth_normals)
 	var columns := PackedVector3Array()
 	if not fitted_bind.is_empty():
@@ -659,7 +695,6 @@ func tick(frames: Array[Transform3D], belt: Transform3D, cuff: Array[Transform3D
 			patch=smooth_basis(pos,smooth_normals,i)*rest_smooth[i]
 		var turn := patch if patch.determinant()>.5 else belt.basis
 		frames[start+i]=Transform3D(turn,pos[i]-turn*(rest[i]+cut_offset[i] if cut_study else rest[i]))
-	step_usec=Time.get_ticks_usec()-began
 
 # Folded faces may occupy less area in space, but cannot gain material.
 # Use the gradients of twice the triangle area, respecting fixed seams.
