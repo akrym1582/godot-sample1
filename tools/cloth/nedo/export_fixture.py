@@ -30,6 +30,8 @@ def main():
     parser.add_argument("output", type=Path)
     parser.add_argument("--clip", default="Female1Turn")
     parser.add_argument("--region", choices=("sleeves","hakama"), default="sleeves")
+    parser.add_argument("--one-sleeve", action="store_true")
+    parser.add_argument("--motion-scale", type=float, default=1.)
     args = parser.parse_args()
     driver = read_json(args.drivers)
     frames = driver["clips"][args.clip]
@@ -40,6 +42,18 @@ def main():
     panels = read_json(args.cloth)["panels"]
     surface = ([p for panel in panels for p in panel["cut"]["metric"]["material"]]
                if sleeve else driver["hakama_rest"])
+    if args.one_sleeve:
+        if not sleeve:
+            parser.error("--one-sleeve requires sleeves")
+        length=len(panels[0]["rest"])
+        start,surface=start[:length],surface[:length]
+        pins=[i for i in pins if i<length]
+        faces=[indices[i:i+3] for i in range(0,len(indices),3)]
+        indices=[i for face in faces if max(face)<length for i in face]
+    if not 0.<=args.motion_scale<=1.:
+        parser.error("--motion-scale must be between zero and one")
+    def mix(a,b):
+        return [x+(y-x)*args.motion_scale for x,y in zip(a,b)]
     pin_set = set(pins)
     with args.output.open("w") as stream:
         def line(*x):
@@ -50,17 +64,23 @@ def main():
         for j in range(0,len(indices),3):
             a,b,c = indices[j:j+3]
             line(a,b,c,*pattern(surface[a],surface[b],surface[c]))
+        pin_field="pins" if sleeve else "hakama"
+        limb_field="arms" if sleeve else "legs"
+        radii = (.043,.032,.026) if sleeve else (.075,.055)
+        def capsules(frame):
+            groups=frame[limb_field][:1] if args.one_sleeve else frame[limb_field]
+            result=[(limb[i],limb[i+1],r) for limb in groups for i,r in enumerate(radii)]
+            if sleeve:
+                result.append((*frame["torso"],.119))
+            return result
+        first=frames[0]
+        initial_capsules=capsules(first)
         for frame in frames:
             for i in pins:
-                line(*frame["pins" if sleeve else "hakama"][i])
-            groups = frame["arms" if sleeve else "legs"]
-            radii = (.043,.032,.026) if sleeve else (.075,.055)
-            capsules = [(limb[i],limb[i+1],r) for limb in groups for i,r in enumerate(radii)]
-            if sleeve:
-                capsules.append((*frame["torso"],.119))
-            line(len(capsules))
-            for a,b,r in capsules:
-                line(*a,*b,r)
+                line(*mix(first[pin_field][i],frame[pin_field][i]))
+            line(len(initial_capsules))
+            for (a,b,r),(a0,b0,_) in zip(capsules(frame),initial_capsules):
+                line(*mix(a0,a),*mix(b0,b),r)
 
 if __name__ == "__main__":
     main()

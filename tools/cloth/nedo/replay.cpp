@@ -39,8 +39,8 @@ static RigidTransform transform(const Vec3 &a, const Vec3 &b) {
 }
 
 int main(int argc, char **argv) {
-  if (argc != 6) {
-    std::cerr << "replay fixture weights iterations wind output\n";
+  if (argc != 6 && argc != 10) {
+    std::cerr << "replay fixture weights iterations wind output [off|self|body|both hz steps seed-pins]\n";
     return 2;
   }
   std::ifstream input(argv[1]);
@@ -81,12 +81,24 @@ int main(int argc, char **argv) {
     std::cerr << "Invalid checkpoint archive or material model\n";
     return 1;
   }
+  const std::string mode=argc==10 ? argv[6] : "both";
+  if (mode!="off" && mode!="self" && mode!="body" && mode!="both") return 2;
+  const bool body_enabled=mode=="body" || mode=="both";
+  const int hz=argc==10 ? std::atoi(argv[7]) : 60;
+  const int limit=argc==10 ? std::atoi(argv[8]) : 0;
+  if (hz<fps || hz%fps!=0 || limit<0) return 2;
+  const bool align_pins=argc==10 && std::atoi(argv[9])!=0;
   SolverConfig config;
+  config.self_collision=mode=="self" || mode=="both";
+
   config.iterations=std::atoi(argv[3]);
   config.damping_rate=2.F;
   PhysicsParams physics;
-  physics.dt=1.F/60.F;
+  physics.dt=1.F/static_cast<float>(hz);
   ClothSolver solver(model,weights,physics,config);
+  if (align_pins) {
+    for (int i=0;i<pins;i++) initial[solver.pin_indices()[i]]=take[0].pins[i];
+  }
   solver.reset(initial,std::vector<Vec3>(vertices));
   bool wind=std::atoi(argv[4]) != 0;
   std::ofstream output(argv[5]);
@@ -95,9 +107,14 @@ int main(int argc, char **argv) {
   size_t hits=0;
   auto past=initial;
   std::vector<Collider> colliders;
-  for(int k=0;k<2*frames-1;k++) {
-    const Frame &a=take[k/2], &b=take[std::min(k/2+1,frames-1)];
-    const float t=(k%2)*.5F;
+  const int substeps=hz/fps;
+  const int duration=(frames-1)*substeps+1;
+  const int steps=limit ? std::min(duration,limit) : duration;
+  int first_pin_error=-1;
+  size_t total_truncation=0;
+  for(int k=0;k<steps;k++) {
+    const Frame &a=take[k/substeps], &b=take[std::min(k/substeps+1,frames-1)];
+    const float t=static_cast<float>(k%substeps)/static_cast<float>(substeps);
     std::vector<Vec3> targets;
     for(int i=0;i<pins;i++) targets.push_back(a.pins[i]*(1.F-t)+b.pins[i]*t);
     colliders.resize(a.capsules.size()+1);
@@ -116,13 +133,14 @@ int main(int argc, char **argv) {
     }
     StepControl control;
     control.pin_targets=&targets;
-    control.colliders=&colliders;
+    if (body_enabled) control.colliders=&colliders;
     solver.physics().external_acceleration=(wind && k>16 && k<2*frames-35) ? Vec3{3.F,0.F,1.5F} : Vec3{};
     const auto begin=std::chrono::steady_clock::now();
-    solver.step(control);
+    const auto step=solver.step(control);
+    total_truncation+=step.truncated_vertices;
     times.push_back(std::chrono::duration<float,std::milli>(std::chrono::steady_clock::now()-begin).count());
     const auto &positions=solver.positions();
-    if (k==2*frames-32) past=positions;
+    if (k==std::max(0,steps-1-hz/2)) past=positions;
     for(size_t i=0;i<positions.size();i++) {
       if (!std::isfinite(positions[i].x) || !std::isfinite(positions[i].y) || !std::isfinite(positions[i].z)) {
         std::cerr << "NeDO non-finite at " << k << "\n";
@@ -135,21 +153,40 @@ int main(int argc, char **argv) {
         penetration=std::max(penetration,depth);
       }
       output << positions[i].x << ' ' << positions[i].y << ' ' << positions[i].z << '\n';
-      if(k==2*frames-2) {
+      if(k==steps-1) {
         const auto difference=length(positions[i]-past[i]);
         motion+=difference*difference;
       }
     }
-    for(int i=0;i<pins;i++) pinned_error=std::max(pinned_error,length(positions[solver.pin_indices()[i]]-targets[i]));
+    for(int i=0;i<pins;i++) {
+      const auto id=solver.pin_indices()[i];
+      const float error=length(positions[id]-targets[i]);
+      pinned_error=std::max(pinned_error,error);
+      if (first_pin_error<0 && error>.001F) {
+        first_pin_error=k;
+        float distance=1e6F;
+        int collider=-1;
+        for (size_t j=0;j<colliders.size();j++) {
+          const auto &c=colliders[j];
+          const float d=closest_surface(c,c.current,targets[i]).signed_distance;
+          if (d<distance) { distance=d; collider=static_cast<int>(j); }
+        }
+        std::cout<<"PIN_FIRST step="<<k<<" t="<<k*physics.dt<<" id="<<id
+                 <<" collider="<<collider<<" target_distance_mm="<<distance*1000
+                 <<" error_mm="<<error*1000<<" truncations="<<step.truncated_vertices
+                 <<" target="<<targets[i].x<<','<<targets[i].y<<','<<targets[i].z
+                 <<" output="<<positions[id].x<<','<<positions[id].y<<','<<positions[id].z<<"\n";
+      }
+    }
     for(size_t i=0;i<model.edges.size();i++) {
       const auto edge=model.edges[i];
       extension=std::max(extension,length(positions[edge[0]]-positions[edge[1]])/model.rest_edge_length[i]);
     }
   }
   std::sort(times.begin(),times.end());
-  std::cout<<"NEDO_CPU_PASS nodes="<<vertices<<" fps=60 frames="<<times.size()<<" iterations="<<config.iterations
+  std::cout<<"NEDO_CPU_PASS nodes="<<vertices<<" hz="<<hz<<" contact="<<mode<<" frames="<<times.size()<<" iterations="<<config.iterations
            <<" wind="<<wind<<" p95_ms="<<times[times.size()*95/100]
            <<" max_edge="<<extension<<" max_penetration_mm="<<penetration*1000
-           <<" penetrated_samples="<<hits<<" pin_error_mm="<<pinned_error*1000
+           <<" truncated_vertices="<<total_truncation<<" penetrated_samples="<<hits<<" pin_error_mm="<<pinned_error*1000
            <<" final_half_second_rms_mm="<<std::sqrt(motion/vertices)*1000<<"\n";
 }
