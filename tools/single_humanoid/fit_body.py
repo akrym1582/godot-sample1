@@ -69,6 +69,25 @@ def register(xyz, weight, names, anchors, toe_targets, rig, mesh):
     # translations keep the source hand and torso cross sections free of an
     # arbitrary bone-roll rotation.
     fitted = xyz + weight @ difference
+    for side in ["Left", "Right"]:
+        def palm_frame(joints):
+            wrist = joints[side + "Hand"]
+            length = joints[side + "MiddleProximal"] - wrist
+            length /= np.linalg.norm(length)
+            radial = joints[side + "IndexProximal"] - joints[side + "LittleProximal"]
+            radial -= length*np.dot(radial, length)
+            radial /= np.linalg.norm(radial)
+            return wrist, np.column_stack((length, radial, np.cross(length, radial)))
+
+        origin, old_frame = palm_frame(anchors)
+        destination, new_frame = palm_frame(game)
+        local = (xyz-origin) @ old_frame
+        palm = destination + local @ new_frame.T
+        parts = ("Hand", "Index", "Middle", "Ring", "Little", "Thumb")
+        hand_groups = [i for i, name in enumerate(names)
+                       if name.startswith(side) and name.removeprefix(side).startswith(parts)]
+        hand_region = weight[:, hand_groups].sum(axis=1)*blend(local[:, 0], -.048, .020)
+        fitted += hand_region[:, None]*(palm-fitted)
 
     def move(source, target, amount):
         src, dst = indices[source], indices[target]
@@ -158,6 +177,7 @@ def register(xyz, weight, names, anchors, toe_targets, rig, mesh):
     adjacent = csr_matrix((1/np.bincount(a)[a], (a,b)), shape=(len(fitted),len(fitted)))
     shoulder = blend(z, 1.260, 1.347)*(1-blend(z, 1.441, 1.502))
     hip = blend(z, .827, .919)*(1-blend(z, 1.036, 1.134))
+    hip *= 1-blend(abs(fitted[:, 0]-game["Hips"][0]), .173, .216)
     mix = (.6*np.maximum(shoulder,hip))[:, None]
     for _ in range(16):
         weight += mix*(adjacent@weight-weight)
