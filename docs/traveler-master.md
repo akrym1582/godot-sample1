@@ -360,7 +360,7 @@ describe the pose and landmarks.
 | Yuki via the shoulder, left / right | 66.0 / 65.4 | 66.0 / 65.3 |
 | Chest section | 86.9 | 87.5 |
 | Waist section | 44.0 | 45.1 |
-| Hip section | 86.2 | 83.9 |
+| Hip section | 89.3 | 90.7 |
 
 The approximately 45 cm waist at this stature shows that the original
 stylized proportions still dominate the midsection. Use these measurements

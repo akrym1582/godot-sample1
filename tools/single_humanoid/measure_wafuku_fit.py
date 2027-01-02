@@ -94,7 +94,7 @@ def fitting_measurements(obj, rig):
     for name, limits, choose in (
         ("chest", (1.23, 1.37), max),
         ("waist", (1.08, 1.22), min),
-        ("hip", (.93, 1.05), max),
+        ("hip", (.84, 1.06), max),
     ):
         candidates = [(cross_section(neutral, triangles, z), z)
                       for z in np.linspace(*limits, 25) + 1e-6]
