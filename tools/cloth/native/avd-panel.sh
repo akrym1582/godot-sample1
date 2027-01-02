@@ -79,10 +79,13 @@ if grep -Eq 'SCRIPT ERROR|PANEL_REPLAY_FAIL|Fatal signal|FATAL EXCEPTION|E godot
 if [[ ${PANEL_VARIANT:-classic} != classic ]]; then
     adb shell am force-stop org.islandlife.panelverify.x86
     if [[ ${PANEL_VARIANT:-classic} == trial ]]; then
-        for probe in kaykit_jump face_android; do
+        for probe in kaykit_jump face_android hand_review; do
             case "$probe" in
                 kaykit_jump) marker=KAYKIT_REPLAY; evidence=SHORT_JUMP; limit=410; filename=kaykit-api35;;
                 face_android) marker=FACE_ANDROID; evidence=FACE_EXPRESSIONS; limit=120; filename=face-api35;;
+                # This probe draws 1,920 frames across both LODs and both
+                # comparison orders on SwiftShader.
+                hand_review) marker=HAND_REVIEW; evidence=HAND_REVIEW; limit=340; filename=hand-review-api35;;
             esac
             adb install -r "${1%-x86_64.apk}-$probe-x86_64.apk"
             adb logcat -c
@@ -98,7 +101,15 @@ if [[ ${PANEL_VARIANT:-classic} != classic ]]; then
             done
             grep -E "$marker|$evidence|FACE_MESH|SCRIPT ERROR|Fatal signal" "$probe_log"
             grep -q "${marker}_PASS Android" "$probe_log"
-            test "$(grep -c "$evidence " "$probe_log")" = 2
+            if [[ $probe == hand_review ]]; then
+                test "$(grep -c 'HAND_REVIEW {' "$probe_log")" = 16
+                app=org.islandlife.panelverify.x86
+                for shot in $(adb shell "run-as $app ls files" | tr -d '\r' | grep '^hand-review-.*\.jpg$'); do
+                    adb exec-out run-as "$app" cat "files/$shot" > "$RUNNER_TEMP/$shot"
+                done
+            else
+                test "$(grep -c "$evidence " "$probe_log")" = 2
+            fi
             if grep -Eq "${marker}_FAIL|SCRIPT ERROR|Fatal signal|FATAL EXCEPTION|E/godot.*ERROR:" "$probe_log"; then exit 1; fi
             kill "$probe_reader"
             trap 'kill "$reader" "$pid" || true' EXIT

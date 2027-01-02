@@ -300,6 +300,7 @@
     },
     {
       "id": "KayJump",
+      "passive_wrists": true,
       "label": "KayKit short jump",
       "category": "Jump / Land",
       "loop": false,
@@ -511,6 +512,7 @@
     },
     {
       "id": "KayRun",
+      "passive_wrists": true,
       "label": "KayKit stylized run",
       "category": "Run / Dash",
       "loop": true,
@@ -945,6 +947,7 @@
     },
     {
       "id": "Kay11_Dodge_Backward",
+      "passive_wrists": true,
       "label": "Backstep dodge",
       "category": "Dodge / Parkour",
       "source": "Rig_Medium_MovementAdvanced.glb",
@@ -959,6 +962,7 @@
     },
     {
       "id": "Kay11_Dodge_Forward",
+      "passive_wrists": true,
       "label": "Forward dodge",
       "category": "Dodge / Parkour",
       "source": "Rig_Medium_MovementAdvanced.glb",
@@ -973,6 +977,7 @@
     },
     {
       "id": "Kay11_Dodge_Left",
+      "passive_wrists": true,
       "label": "Side dodge left",
       "category": "Dodge / Parkour",
       "source": "Rig_Medium_MovementAdvanced.glb",
@@ -987,6 +992,7 @@
     },
     {
       "id": "Kay11_Running_Strafe_Left",
+      "passive_wrists": true,
       "label": "Run strafe left",
       "category": "Run / Dash",
       "source": "Rig_Medium_MovementAdvanced.glb",
@@ -1001,6 +1007,7 @@
     },
     {
       "id": "Kay11_Running_Strafe_Right",
+      "passive_wrists": true,
       "label": "Run strafe right",
       "category": "Run / Dash",
       "source": "Rig_Medium_MovementAdvanced.glb",
@@ -1029,6 +1036,7 @@
     },
     {
       "id": "Kay11_Jump_Full_Long",
+      "passive_wrists": true,
       "label": "Long jump",
       "category": "Jump / Land",
       "source": "Rig_Medium_MovementBasic.glb",

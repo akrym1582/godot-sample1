@@ -55,6 +55,14 @@ func verify_short_jump(stage, near: bool) -> void:
 	var end := ceili(duration*60.)
 	var surface = stage.actor.coat.continuous
 	var native_start: Array = stage.actor.panel_status()
+	check(stage.passive_wrists,"short jump uses the passive wrist policy in Motion Lab")
+	stage.passive_wrists=false
+	stage.clock=duration
+	stage.sample_joints()
+	for side in ["L","R"]:
+		var raw: Dictionary=stage.wrist_profile.measure(side)
+		check(rad_to_deg(raw.flex)>40.,"donor landing motion is retained in the bank")
+	stage.passive_wrists=true
 	var settled := PackedVector3Array()
 	for tick in range(1,end+121):
 		stage.clock=minf(duration,tick/60.)
@@ -72,7 +80,7 @@ func verify_short_jump(stage, near: bool) -> void:
 				if tick==end: landing.append(rad_to_deg((wrist-elbow).angle_to(knuckle-wrist)))
 		if tick%10==0: await process_frame
 	var native_end: Array = stage.actor.panel_status()
-	check(landing.size()==2 and landing.min()>40. and landing.max()<58. and rotation_range.Left>20. and rotation_range.Right>20.,"short jump donor movement and landing angles")
+	check(landing.size()==2 and landing.min()>18. and landing.max()<33. and rotation_range.Left>20. and rotation_range.Right>20.,"short jump keeps movement and relaxes the held landing")
 	check(verify_native(stage.actor,near) and mini(native_end[1]-native_start[1],native_end[3]-native_start[3])>=end+119,
 		"native short jump through two seconds of settling")
 	var worst := 0.
@@ -111,10 +119,17 @@ func run() -> void:
 			for track in stage.clip.get_track_count():
 				if stage.clip.track_get_path(track).get_subname(0) in [&"HandL",&"HandR"]: wrist_tracks+=1
 			check(stage.clip.get_track_count()==16 and wrist_tracks==2,"both hand tracks with no fabricated fingers")
+			check(stage.passive_wrists==bool(entry.get("passive_wrists",false)),"authored gesture or passive wrist policy")
 			for phase in [.20,.58,1.0]:
 				stage.clock=float(stage.clip.length)*phase
 				stage.draw_pose(1./60.)
 				check(check_rest_fingers(stage.actor.rig) and verify_native(stage.actor,near),"finger reset and native sleeve after clip switch")
+				if stage.passive_wrists:
+					for side in ["L","R"]:
+						var joint: Dictionary=stage.wrist_profile.measure(side)
+						check(joint.flex<deg_to_rad(24.1) and joint.flex>deg_to_rad(-33.1)
+							and absf(joint.deviation)<deg_to_rad(21.1)
+							and absf(joint.twist)<deg_to_rad(40.1),"continuous passive forearm-relative wrist envelope")
 			if entry.id=="KayJump":
 				select_motion(lab,entry.id)
 				stage.playing=false

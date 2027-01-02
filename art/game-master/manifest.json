@@ -98,7 +98,7 @@
     "Jaw"
   ],
   "source": "Traveler-Game-Master.blend",
-  "source_sha256": "32eb4d257021a82d901ac0cdaf1f6ce10d60240169146ad4af4d1166d2b49aba",
+  "source_sha256": "a74d50143ccceeebac07f57ecd6c59d91192592ef6e477b5263c657861147791",
   "lod": {
     "Near": "Traveler.glb",
     "Far": "TravelFar.glb"
@@ -107,7 +107,7 @@
   "cloth_profile": "Tailored D • opt in",
   "outputs": {
     "Traveler.glb": "f73ab36dbc51c1f7bc11dfb3e76e2d0cc84ddaae72c89fbab92d7f0aba6d4958",
-    "TravelFar.glb": "569bd752cd90d3ed101da62a0aee84caeae3b9d1899370822b98023a69650213",
+    "TravelFar.glb": "cbe0cb379609b290290cd5a8252b522146ead4809195259a98efbc9bfb0bb2bb",
     "Actions.glb": "5e17c5f1928a86ce35269e0c35a6ba6435cfcc84b56f136f866ee977f4a73ede",
     "tailored-d.json": "a108089f15777c43e21b3bf2168b96c1f20f5bdbcf104c48f1d2654f36a4dcac"
   }
