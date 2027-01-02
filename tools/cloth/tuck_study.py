@@ -65,7 +65,7 @@ def recut(p, material, worn, free, faces, a, b):
     return x
 
 
-def pattern(p, side, take, trim, guard):
+def pattern(p, side, take, trim, guard, elbow_ease=False):
     c = p["cut"]
     metric = c["metric"]
     material = np.array(metric["material"])
@@ -86,6 +86,14 @@ def pattern(p, side, take, trim, guard):
             i = row[j]
             if i >= 0 and p["pin_sites"][i] < 0 and not p["cuff"][i]:
                 mask[i] = factor * smooth(0.045, 0.08, r[i]) * (1 - smooth(0.12, 0.185, r[i]))
+    if elbow_ease and side == 0:
+        # Restore room on the inside of the fold adjacent to the right
+        # forearm. Keep shoulder, rear pouch and cuff stations unchanged.
+        for station, factor in ((2, 0.85), (3, 0.45), (4, 0.65), (5, 0.85)):
+            for column in (5, 6, 8, 10):
+                i = p["rings"][station][column]
+                if i >= 0:
+                    mask[i] *= factor
     ideal = worn - radial * (mask * take / np.maximum(r, 0.05))[:, None]
 
     def lengths(x):
@@ -185,12 +193,13 @@ if __name__ == "__main__":
     parser.add_argument("--trim", action="store_true")
     parser.add_argument("--guard", action="store_true")
     parser.add_argument("--pair", action="store_true")
+    parser.add_argument("--elbow-ease", action="store_true")
     args = parser.parse_args()
     assert args.source.resolve() != args.output.resolve() and 0 < args.take_mm <= 30
     data = json.loads(args.source.read_text())
     original = np.vstack([p["rest"] for p in data["panels"]])
     for side, panel in enumerate(data["panels"]):
-        pattern(panel, side, args.take_mm / 1000, args.trim, args.guard)
+        pattern(panel, side, args.take_mm / 1000, args.trim, args.guard, args.elbow_ease)
     if args.pair:
         pair_offsets(data, np.vstack([p["rest"] for p in data["panels"]]) - original)
     args.output.write_text(json.dumps(data, separators=(",", ":")) + "\n")
