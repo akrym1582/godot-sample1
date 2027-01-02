@@ -1,50 +1,99 @@
 extends "res://tests/motion_lab.gd"
-## The donor animates the weighted hand beyond its static wrist pivot.
-## Run through catalog selection and check the final 91-bone skeleton.
+## Use the normal catalog through clip switches and the final 91-bone rig.
+
+func select_motion(lab, id: String) -> bool:
+	for i in lab.visible_clips.size():
+		if lab.visible_clips[i].id==id:
+			lab.select_index(i)
+			return true
+	return false
+
+func check_rest_fingers(rig: Skeleton3D) -> bool:
+	for i in rig.get_bone_count():
+		var name := rig.get_bone_name(i)
+		if "Phalanx" in name or name.contains("Proximal") or name.contains("Intermediate") or name.contains("Distal") or name.contains("Metacarpal"):
+			var rest := rig.get_bone_rest(i).basis.get_rotation_quaternion()
+			if absf(rest.dot(rig.get_bone_pose_rotation(i)))<.99999:
+				return false
+	return true
+
+func verify_native(actor, near: bool) -> bool:
+	var status: Array = actor.panel_status()
+	return actor.close==near and actor.rig.get_bone_count()==91 and status.size()==5 and status[0]=="panel-sweep-v1" and status[2]==status[0] and mini(status[1],status[3])>0 and status[4]==60
+
+func verify_short_jump(stage, near: bool) -> void:
+	var rig: Skeleton3D = stage.actor.rig
+	var landing := []
+	var first := {}
+	var rotation_range := {"Left":0., "Right":0.}
+	var duration: float = stage.clip.length
+	var end := ceili(duration*60.)
+	var surface = stage.actor.coat.continuous
+	var native_start: Array = stage.actor.panel_status()
+	var settled := PackedVector3Array()
+	for tick in range(1,end+121):
+		stage.clock=minf(duration,tick/60.)
+		stage.draw_pose(1./60.)
+		if tick==end+60: settled=surface.pos.duplicate()
+		if tick<=end:
+			for side in ["Left","Right"]:
+				var hand := rig.find_bone(side+"Hand")
+				var wrist := rig.get_bone_global_pose(hand).origin
+				var elbow := rig.get_bone_global_pose(rig.find_bone(side+"LowerArm")).origin
+				var knuckle := rig.get_bone_global_pose(rig.find_bone(side+"MiddleProximal")).origin
+				var rotation := rig.get_bone_pose_rotation(hand)
+				if tick==1: first[side]=rotation
+				rotation_range[side]=maxf(rotation_range[side],rad_to_deg(rotation.angle_to(first[side])))
+				if tick==end: landing.append(rad_to_deg((wrist-elbow).angle_to(knuckle-wrist)))
+		if tick%10==0: await process_frame
+	var native_end: Array = stage.actor.panel_status()
+	check(landing.size()==2 and landing.min()>40. and landing.max()<58. and rotation_range.Left>20. and rotation_range.Right>20.,"short jump donor movement and landing angles")
+	check(verify_native(stage.actor,near) and mini(native_end[1]-native_start[1],native_end[3]-native_start[3])>=end+119,
+		"native short jump through two seconds of settling")
+	var worst := 0.
+	for side in 2:
+		var span: Vector2i = surface.active_range[side]
+		var ring: PackedInt32Array = surface.rim_loops[side]
+		var area := Vector3.ZERO
+		for j in ring.size(): area+=surface.pos[ring[j]].cross(surface.pos[ring[(j+1)%ring.size()]])*.5
+		var delta := 0.
+		for i in range(span.x,span.y): delta+=surface.pos[i].distance_squared_to(settled[i])
+		var rms := sqrt(delta/(span.y-span.x))
+		check(is_finite(rms) and rms<.12 and area.is_finite() and area.length()>.0001,"settled pouch and open cuff")
+		worst=maxf(worst,rms)
+	print("SHORT_JUMP near=",near," landing=",landing," swing=",rotation_range," settled_max_mm=",worst*1000.," native=",native_end)
 
 func run() -> void:
-	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
+	change_scene_to_file("res://motion_lab/boot.tscn")
 	await scene_changed
 	var lab = current_scene.lab
 	await wait_layout()
 	var stage = lab.stage
-	for i in lab.visible_clips.size():
-		if lab.visible_clips[i].id=="KayJump":
-			lab.select_index(i)
-			break
-	check(lab.selected.id=="KayJump" and not stage.jump_hands,"short jump uses its baked wrist pose")
-	stage.playing=false
-	var wrist_tracks := 0
-	for track in stage.clip.get_track_count():
-		var joint: StringName = stage.clip.track_get_path(track).get_subname(0)
-		if joint in [&"HandL",&"HandR"]:
-			wrist_tracks+=1
-	check(stage.clip.get_track_count()==16 and wrist_tracks==2,"body and both wrist tracks without invented fingers")
 	for near in [true,false]:
 		stage.near_view=near
 		stage.update_view()
-		var rig: Skeleton3D = stage.actor.rig
-		var landing := []
-		var first := {}
-		var rotation_range := {"Left":0., "Right":0.}
-		for tick in 71:
-			stage.clock=minf(float(stage.clip.length),tick/60.)
-			stage.sample_joints()
-			for side in ["Left","Right"]:
-				var hand := rig.find_bone(side+"Hand")
-				var wrist := rig.get_bone_global_pose(hand).origin
-				var rotation := rig.get_bone_pose_rotation(hand)
-				if tick==0: first[side]=rotation
-				rotation_range[side]=maxf(rotation_range[side],rad_to_deg(rotation.angle_to(first[side])))
-				var elbow := rig.get_bone_global_pose(rig.find_bone(side+"LowerArm")).origin
-				var knuckle := rig.get_bone_global_pose(rig.find_bone(side+"MiddleProximal")).origin
-				if tick==70: landing.append(rad_to_deg((wrist-elbow).angle_to(knuckle-wrist)))
+		check(select_motion(lab,"UAL1_Roll"),"start switch from an articulated finger clip")
+		stage.playing=false
+		stage.clock=float(stage.clip.length)*.4
 		stage.draw_pose(1./60.)
-		var native: Array = stage.actor.panel_status()
-		check(stage.actor.close==near and rig.get_bone_count()==91 and landing.size()==2
-			and landing.min()>40. and landing.max()<58.
-			and rotation_range.Left>20. and rotation_range.Right>20.,
-			"source hand swing retained across 71 samples, landing %s degrees, swing %s, near %s" %[landing,rotation_range,near])
-		check(native.size()==5 and native[0]=="panel-sweep-v1" and native[2]==native[0]
-			and mini(native[1],native[3])>0,"native sleeves run with the rebaked hands")
+		var tested := 0
+		for entry: Dictionary in lab.catalog.clips:
+			if lab.catalog.sources[entry.source].kind!="KayKit": continue
+			check(select_motion(lab,entry.id),"select KayKit clip "+entry.id)
+			stage.playing=false
+			var wrist_tracks := 0
+			for track in stage.clip.get_track_count():
+				if stage.clip.track_get_path(track).get_subname(0) in [&"HandL",&"HandR"]: wrist_tracks+=1
+			check(stage.clip.get_track_count()==16 and wrist_tracks==2,"both hand tracks with no fabricated fingers")
+			for phase in [.20,.58,1.0]:
+				stage.clock=float(stage.clip.length)*phase
+				stage.draw_pose(1./60.)
+				check(check_rest_fingers(stage.actor.rig) and verify_native(stage.actor,near),"finger reset and native sleeve after clip switch")
+			if entry.id=="KayJump":
+				select_motion(lab,entry.id)
+				stage.playing=false
+				await verify_short_jump(stage,near)
+			tested+=1
+		check(tested==17,"checked all KayKit clips at this LOD")
+	print("KAYKIT_REPLAY_", "FAIL " if failed else "PASS ",OS.get_name())
 	quit(int(failed))

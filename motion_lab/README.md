@@ -58,28 +58,30 @@ or forearm triangle intersections on both LODs. The roll still had
 transient forearm intersections in motion. No garment parameters were
 changed between the two comparisons.
 
-### KayKit short jump hand chain
+### KayKit wrist and hand chain
 
-The pinned Knight GLB has a static `wrist.l/r` pivot followed by an
-animated and skin-weighted `hand.l/r`. It has no articulated finger
-channels. The original import mapped the pivot alone and transferred its
-global axes independently of the direction-aligned forearm. Both shipped
-0.34 and 0.35 therefore held a bend of about 82°/81° at landing. The
-donor's weighted hand axis is about 47°/48° to the forearm at landing.
+All seventeen catalog clips from the Knight and the five KayKit
+Rig Medium animation bundles use forearm → wrist pivot → weighted hand.
+The equipment socket is downstream and the rig has no articulated finger
+tracks. The KayKit profile now declares the weighted end of each chain.
+The retargeter validates both direct chains and combines their rotations
+in the donor forearm frame before conversion. The target wrist pivot
+and finger rest are preserved. Missing rotation keys use the donor bind
+transform through Blender pose evaluation. Quaternius and KinemIQ use
+their articulated hand chains and retain the existing finger mapper.
 
-The catalog enables `--kaykit-split-hands` for this clip. The mode
-validates the two donor chains and maps the combined local rotation in
-each forearm frame, keeping the Traveler's wrist pivot and rig. The
-corrected landing measures about 46°/51° and the hands still swing
-throughout the jump. No other clip opts in. The model's finger rest is
-unchanged. For a targeted update to the same bank, rebake the selected
-source and transfer only the two Hand rotation tracks, keeping existing
-key times. The general bank builder reads the same option from the
-catalog. The normal UI gate checks the swing and landing in both LODs.
+An audit sampled both hands at 81 normalized times for each KayKit
+clip. Donor and converted relative hand motion agreed within 0.01° in
+angular distance from the first sample. The 0.35 bank versus this
+update differed only in the 34 KayKit hand rotation tracks. The exact
+short-jump landing changes from about 82°/81° to 46°/51° of forearm-to-hand
+bend. The donor weighted hand is about 47°/48° at landing. The normal UI
+test selects all KayKit clips in both LODs, switches from an articulated
+clip, and holds the short jump for two seconds with live native sleeves.
 
-The shipped 0.35 package contained the new sleeve assets. The silhouette
-difference is small in this particular arms-out pose. The upper cage
-span in the standing frame after two extra seconds at rest was about
-984 → 960 mm around 1.20 m high. Once playback intentionally freezes
-costume simulation with the pose. The extra hold was a diagnostic only.
-The hand correction does not replace cloth data or change the solver.
+The shipped 0.35 APK contained the new sleeve assets. For the arms-out
+short-jump landing, cage width around 1.20 m high after an additional
+two seconds of simulation changed from about 984 to 960 mm in the
+0.34/0.35 comparison. Normal Once playback freezes costume simulation
+with the held pose. The extra hold was only for diagnosis. The KayKit
+update changes no cloth assets, capture phase or physics parameters.

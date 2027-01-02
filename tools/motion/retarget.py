@@ -276,14 +276,19 @@ def bake(args, profile_data, source, action, source_map, rig, target_map):
     # KayKit separates the wrist pivot and the weighted hand. Collapse
     # the two rotations in the forearm frame, while keeping the wrist pivot.
     hand_chain = {}
-    if args.kaykit_split_hands:
-        for side, suffix in zip(SIDES, ("l", "r")):
+    hand_chain_end = profile_data.get("hand_chain_end", {})
+    if hand_chain_end:
+        if hand_chain_end.keys() != {side+"Hand" for side in SIDES}:
+            fail("A split hand profile must specify both weighted hands.")
+        if args.fingers:
+            fail("A split hand profile cannot discard articulated finger tracks.")
+        for side in SIDES:
             hand = side+"Hand"
             arm = side+"LowerArm"
             wrist = source.pose.bones[source_map[hand]]
-            weighted = source.pose.bones.get("hand."+suffix)
+            weighted = source.pose.bones.get(hand_chain_end[hand])
             if weighted is None or weighted.parent != wrist or wrist.parent.name != source_map[arm]:
-                fail("Expected KayKit forearm, wrist and weighted hand chain at "+side)
+                fail("Expected direct forearm, wrist and weighted hand chain at "+side)
             forearm = wrist.parent
             rest_relative = (forearm.bone.matrix_local.to_quaternion().inverted()
                              @ weighted.bone.matrix_local.to_quaternion())
@@ -454,8 +459,6 @@ def main():
     parser.add_argument("--scale",type=float,help="Explicit source Blender world units to target metres.")
     parser.add_argument("--height-offset",type=float,default=0.,help="Static vertical pelvis correction in target metres.")
     parser.add_argument("--fingers",action="store_true")
-    parser.add_argument("--kaykit-split-hands", action="store_true",
-                        help="Collapse each KayKit wrist/weighted-hand chain in the forearm frame.")
     parser.add_argument("--planar",choices=["detrend","lock"],default="detrend")
     parser.add_argument("--root-yaw",choices=["extract","keep"],default="extract")
     parser.add_argument("--trajectory",action="store_true")
@@ -463,8 +466,6 @@ def main():
     args = parser.parse_args(sys.argv[sys.argv.index("--")+1:])
     if bpy.app.version != (4,3,2):
         fail("Use Blender 4.3.2 for reproducible conversion.")
-    if args.kaykit_split_hands and args.fingers:
-        fail("KayKit split hand mode does not map articulated finger tracks.")
     if args.crop and not all(math.isfinite(v) for v in args.crop):
         fail("Crop bounds must be finite.")
     if args.scale is not None and (not math.isfinite(args.scale) or args.scale<=0):
