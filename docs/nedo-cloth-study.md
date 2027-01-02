@@ -57,7 +57,10 @@ make the sleeve stable. The skirt held its pins in the calm take and still
 had excessive residual motion. The collider/calibration differences
 prevent an inference about the method's best achievable quality.
 
-Six targeted upstream fixture tests passed (573 assertions). The NeDO
+Six targeted upstream fixture tests passed (573 assertions). The full
+standalone build ran 129 test cases and passed 127. The deforming-mesh
+contact-normal comparison exceeded its tolerance (0.000303 vs 0.0001)
+and the sphere drape ended with four self-intersections (expected zero). The NeDO
 positions were replayed through the normal near-detail D render mapping
 in Godot, with no CPU inference in the game process. CPU GDExtension,
 RenderingDevice, Android ABI and actual mobile performance remain open.
