@@ -38,3 +38,27 @@ jobs:
         run: |
           bash tools/cloth/native/check-bag.sh "$RUNNER_TEMP/islandlife/native"
           bash scripts/avd.sh "$RUNNER_TEMP"/bag.????????-x86_64.apk
+  android-fold:
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.head_ref == 'codex/sleeve-ease-study'
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - run: APK=true bash scripts/install-ci.sh
+      - name: Prepare the driver and compare both signed panels on API 35
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'ndk;27.3.13750724'
+          XDG_CACHE_HOME="$RUNNER_TEMP" bash scripts/prepare-d.sh android
+          bash tools/cloth/native/check-tuck.sh "$RUNNER_TEMP/islandlife/native"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fold-api35-logs
+          path: ${{ runner.temp }}/tuck-*.log
+          retention-days: 7

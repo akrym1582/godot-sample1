@@ -31,6 +31,39 @@ adb shell settings put system user_rotation 0
 adb shell settings put secure immersive_mode_confirmations confirmed
 adb shell input keyevent 82
 adb shell wm dismiss-keyguard
+if [[ ${PANEL_VARIANT:-classic} == tuck ]]; then
+    package=org.islandlife.panelverify.x86
+    test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = 35
+    for apk in "$1" "${2:?candidate x86_64 APK}"; do
+        name=$(basename "$apk" -x86_64.apk)
+        [[ $name == stock || $name == fold ]]
+        adb install -r "$apk"
+        adb shell am force-stop "$package"
+        adb logcat -c
+        log="$RUNNER_TEMP/tuck-$name.log"
+        adb logcat -v brief >"$log" &
+        reader=$!
+        trap 'kill "$reader" "$pid" 2>/dev/null || true' EXIT
+        adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n "$package/com.godot.game.GodotAppLauncher"
+        for _ in {1..600}; do
+            if grep -qE 'TUCK_ANDROID_|Fatal signal|FATAL EXCEPTION|SCRIPT ERROR' "$log"; then break; fi
+            kill -0 "$reader"
+            sleep 2
+        done
+        grep -E 'godot|FATAL EXCEPTION|Fatal signal' "$log" | tail -160
+        grep -q 'TUCK_PACK Android' "$log"
+        grep -q 'TUCK_ANDROID_PASS' "$log"
+        test "$(grep -c 'PANEL_MOTION peak .* reversed true launches 2 air true landed_stopped true' "$log")" = 2
+        test "$(grep -c 'TUCK_SINGLE near=.* impulses=1 ' "$log")" = 2
+        test "$(grep -c 'TUCK_ROLL near=.* tracks=30 ' "$log")" = 4
+        if grep -qE 'TUCK_ANDROID_FAIL|Fatal signal|FATAL EXCEPTION|SCRIPT ERROR|E godot *: ERROR:' "$log"; then exit 1; fi
+        kill "$reader"
+        trap 'kill "$pid" 2>/dev/null || true' EXIT
+        adb uninstall "$package"
+    done
+    exit
+fi
+
 adb install "$1"
 adb shell am wait-for-broadcast-idle
 for i in {1..30}; do
