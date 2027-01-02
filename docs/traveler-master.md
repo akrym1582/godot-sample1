@@ -161,3 +161,45 @@ There are still boot face intersections in the near/far bind screens.
 The former shell's collision-free boot score came from its misaligned
 stance. Treat the registered form as a fitting prototype before replacing
 a runtime collider or visible skin.
+
+### Adult proportions and hand articulation review
+
+The anatomy pass keeps the established Traveler's stature, head and approved
+91-bone bind. It shapes the fitting suit across the rib cage, waist, pelvis
+and upper thighs. The hand pass uses the corresponding Near game skin as a
+local size and weight reference: each digit has its own surface search, and
+the wrist displacement fades into the forearm. The palm keeps support at the
+base of the thumb. This only affects the closed fitting shell.
+
+Use the previous `Traveler-Fitting-Master.blend` as the reference when
+rendering the comparison. The Blender review shows matched neutral, open
+hand, relaxed hand, grip, crouch and raised-arm poses. The original crouch
+is included separately so its presentation angle is not confused with
+skin deformation. The staged test forearm distributes axial roll before
+aligning the hand. Palm, dorsal and lateral views share the same scale.
+
+```sh
+blender -b art/Traveler-Game-Master.blend --disable-autoexec --python-exit-code 1 \
+  -P tools/single_humanoid/fit_body.py -- art/Traveler.blend \
+  /tmp/Traveler-Anatomy-Review.blend
+blender -b /tmp/Traveler-Anatomy-Review.blend --disable-autoexec --python-exit-code 1 \
+  -P tools/single_humanoid/review_anatomy.py -- \
+  /tmp/Traveler-Fitting-Master.blend /tmp/traveler-anatomy-review
+```
+
+Use `--skip-views` for just the mesh and pose checks. Run Workbench under
+Xvfb when the host requires a display. The garment overlap numbers are
+triangle-pair screens against the committed Near/Far surfaces in bind, not
+penetration depths or a cloth-simulation result. Keep those checks separate
+from the isolated Motion Lab wrist policy and its clip/finger replay.
+
+The authored candidate is 1.728 m tall and retains one closed mesh and all
+30 digit groups. The median gap to the corresponding Near hand patches went
+from 1.50/1.60 mm to 0.87/0.87 mm (left/right). The crouch review changes
+the palm-to-forearm angle from 13.42° to 4.37° with the pose setup alone.
+In bind the torso triangle-pair count rose from 721 to 932 Near and 608
+to 774 Far. Clothing evaluation in the crouch gave 259 to 254 Near and 155
+to 144 Far. These mixed results keep this revision a fitting reference,
+pending garment fit and deep-grip refinement. A staged export from the
+candidate yields the same Near/Far GLBs, Actions GLB, and Tailored D JSON
+as the approved 0.36 source.

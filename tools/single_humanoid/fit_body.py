@@ -261,6 +261,14 @@ def main():
     names = [bone.name for bone in rig.data.bones]
     xyz = points(source)
     fitted, weight = register(xyz, weights(source, names), names, anchors, toes, rig.data, source.data)
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from fit_anatomy import refine_hands, sculpt_torso, soften_feet
+    joints = {bone.name: np.array(bone.head_local) for bone in rig.data.bones}
+    sculpt_torso(fitted, weight, names, joints)
+    soften_feet(fitted, weight, names, joints)
+    skin = bpy.data.objects["02 | Near game surfaces • Skin"]
+    hand_review = refine_hands(fitted, weight, names, joints, source.data,
+                               skin.data, points(skin), weights(skin, names))
     collection = bpy.data.collections.new(COLLECTION)
     bpy.context.scene.collection.children.link(collection)
     obj = source.copy()
@@ -304,6 +312,7 @@ def main():
     metrics["source_sha256"] = hashlib.sha256(master.read_bytes()).hexdigest()
     metrics["legacy_sha256"] = hashlib.sha256(args.legacy.read_bytes()).hexdigest()
     metrics["deforming_groups"] = len(obj.vertex_groups)-1
+    metrics["hand_surface"] = hand_review
     metrics["height_m"] = float(np.ptp(fitted[:, 2]))
     metrics["unweighted"] = int(sum(not v.groups for v in obj.data.vertices))
     text = bpy.data.texts.new("Traveler • Fit body build")
