@@ -273,10 +273,34 @@ def bake(args, profile_data, source, action, source_map, rig, target_map):
         tweak = Euler(tuple(math.radians(x) for x in degrees),"XYZ").to_quaternion()
         correction[key] = source_rest.inverted() @ swing @ target_rest[key].to_quaternion() @ tweak
 
-    poses, path, headings = [], [], []
+    # KayKit separates the wrist pivot and the weighted hand. Collapse
+    # the two rotations in the forearm frame, while keeping the wrist pivot.
+    hand_chain = {}
+    hand_chain_end = profile_data.get("hand_chain_end", {})
+    if hand_chain_end:
+        if hand_chain_end.keys() != {side+"Hand" for side in SIDES}:
+            fail("A split hand profile must specify both weighted hands.")
+        if args.fingers:
+            fail("A split hand profile cannot discard articulated finger tracks.")
+        for side in SIDES:
+            hand = side+"Hand"
+            arm = side+"LowerArm"
+            wrist = source.pose.bones[source_map[hand]]
+            weighted = source.pose.bones.get(hand_chain_end[hand])
+            if weighted is None or weighted.parent != wrist or wrist.parent.name != source_map[arm]:
+                fail("Expected direct forearm, wrist and weighted hand chain at "+side)
+            forearm = wrist.parent
+            rest_relative = (forearm.bone.matrix_local.to_quaternion().inverted()
+                             @ weighted.bone.matrix_local.to_quaternion())
+            hand_chain[hand] = (forearm, weighted, rest_relative, correction[arm])
+    poses, path, headings, hand_deltas = [], [], [], []
     for i in range(count+1):
         frame_set(scene, start+(end-start)*i/count)
         objq = armature_basis(source.matrix_world)
+        hand_deltas.append({})
+        for key, (forearm, weighted, rest_relative, frame) in hand_chain.items():
+            relative = forearm.matrix.to_quaternion().inverted() @ weighted.matrix.to_quaternion()
+            hand_deltas[-1][key] = frame.inverted() @ relative @ rest_relative.inverted() @ frame
         sampled = {key: axis @ objq @ source.pose.bones[name].matrix.to_quaternion()
                    for key,name in source_map.items()}
         poses.append({key: (sampled[key]@correction[key]).normalized() for key in mapped})
@@ -320,6 +344,8 @@ def bake(args, profile_data, source, action, source_map, rig, target_map):
             if parent:
                 rest_local = parent.bone.matrix_local.to_quaternion().inverted() @ rest_local
             rotation = (rest_local.inverted() @ parent_world.inverted() @ inverse_yaw @ targets[key]).normalized()
+            if key in hand_chain:
+                rotation = (rest_local.inverted() @ hand_deltas[i][key] @ rest_local).normalized()
             if key in previous and rotation.dot(previous[key])<0:
                 rotation.negate()
             bone.rotation_quaternion = rotation
@@ -327,7 +353,7 @@ def bake(args, profile_data, source, action, source_map, rig, target_map):
             previous[key] = rotation.copy()
             if i == 0:
                 first[key] = rotation.copy()
-            world[name] = inverse_yaw @ targets[key]
+            world[name] = parent_world @ rest_local @ rotation if key in hand_chain else inverse_yaw @ targets[key]
         bpy.context.view_layer.update()
         for name in mapped.values():
             bone = rig.pose.bones[name]

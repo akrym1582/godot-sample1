@@ -18,6 +18,7 @@
     "RightLowerLeg": "lowerleg.r",
     "RightFoot": "foot.r"
   },
+  "hand_chain_end": {"LeftHand": "hand.l", "RightHand": "hand.r"},
   "forward": "-Y",
   "alignment": "direction"
 }

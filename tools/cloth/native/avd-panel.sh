@@ -78,6 +78,27 @@ if grep -Eq 'SCRIPT ERROR|PANEL_REPLAY_FAIL|Fatal signal|FATAL EXCEPTION|E godot
 
 if [[ ${PANEL_VARIANT:-classic} != classic ]]; then
     adb shell am force-stop org.islandlife.panelverify.x86
+    if [[ ${PANEL_VARIANT:-classic} == trial ]]; then
+        adb install -r "${1%-x86_64.apk}-kaykit-x86_64.apk"
+        adb logcat -c
+        kaylog="$RUNNER_TEMP/kaykit-api35.log"
+        adb logcat -v brief >"$kaylog" &
+        kayreader=$!
+        trap 'kill "$kayreader" "$reader" "$pid" 2>/dev/null || true' EXIT
+        adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n org.islandlife.panelverify.x86/com.godot.game.GodotAppLauncher
+        for _ in {1..410}; do
+            if grep -qE 'KAYKIT_REPLAY_(PASS|FAIL)|SCRIPT ERROR|Fatal signal|FATAL EXCEPTION' "$kaylog"; then break; fi
+            kill -0 "$kayreader"
+            sleep 2
+        done
+        grep -E 'KAYKIT_|SHORT_JUMP|SCRIPT ERROR|Fatal signal' "$kaylog"
+        grep -q 'KAYKIT_REPLAY_PASS Android' "$kaylog"
+        test "$(grep -c 'SHORT_JUMP ' "$kaylog")" = 2
+        if grep -Eq 'KAYKIT_REPLAY_FAIL|SCRIPT ERROR|Fatal signal|FATAL EXCEPTION|E/godot.*ERROR:' "$kaylog"; then exit 1; fi
+        kill "$kayreader"
+        trap 'kill "$reader" "$pid" || true' EXIT
+        adb shell am force-stop org.islandlife.panelverify.x86
+    fi
     adb install "${1%-x86_64.apk}-ui-x86_64.apk"
     if [[ ${PANEL_VARIANT:-classic} == trial ]]; then
         PYTHONPATH=scripts python3 -u tools/cloth/native/bag-home.py org.islandlife.motiontrial.ci

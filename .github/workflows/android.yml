@@ -43,5 +43,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: lab-input
-          path: ${{ runner.temp }}/lab-d-*.png
+          path: |
+            ${{ runner.temp }}/lab-d-*.png
+            ${{ runner.temp }}/kaykit-api35.log
           retention-days: 2
