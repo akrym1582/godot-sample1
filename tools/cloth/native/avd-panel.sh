@@ -78,7 +78,46 @@ if grep -Eq 'SCRIPT ERROR|PANEL_REPLAY_FAIL|Fatal signal|FATAL EXCEPTION|E godot
 
 if [[ ${PANEL_VARIANT:-classic} != classic ]]; then
     adb shell am force-stop org.islandlife.panelverify.x86
-    adb install "${1%-x86_64.apk}-ui-x86_64.apk"
+    if [[ ${PANEL_VARIANT:-classic} == trial ]]; then
+        for probe in kaykit_jump face_android; do
+            case "$probe" in
+                kaykit_jump) marker=KAYKIT_REPLAY; evidence=SHORT_JUMP; limit=410; filename=kaykit-api35;;
+                face_android) marker=FACE_ANDROID; evidence=FACE_EXPRESSIONS; limit=120; filename=face-api35;;
+            esac
+            adb install -r "${1%-x86_64.apk}-$probe-x86_64.apk"
+            adb logcat -c
+            probe_log="$RUNNER_TEMP/$filename.log"
+            adb logcat -v brief >"$probe_log" &
+            probe_reader=$!
+            trap 'kill "$probe_reader" "$reader" "$pid" 2>/dev/null || true' EXIT
+            adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n org.islandlife.panelverify.x86/com.godot.game.GodotAppLauncher
+            for ((i=0;i<limit;i++)); do
+                if grep -qE "${marker}_(PASS|FAIL)|SCRIPT ERROR|Fatal signal|FATAL EXCEPTION" "$probe_log"; then break; fi
+                kill -0 "$probe_reader"
+                sleep 2
+            done
+            grep -E "$marker|$evidence|FACE_MESH|SCRIPT ERROR|Fatal signal" "$probe_log"
+            grep -q "${marker}_PASS Android" "$probe_log"
+            test "$(grep -c "$evidence " "$probe_log")" = 2
+            if grep -Eq "${marker}_FAIL|SCRIPT ERROR|Fatal signal|FATAL EXCEPTION|E/godot.*ERROR:" "$probe_log"; then exit 1; fi
+            kill "$probe_reader"
+            trap 'kill "$reader" "$pid" || true' EXIT
+            adb shell am force-stop org.islandlife.panelverify.x86
+        done
+    fi
+    prior="${1%-x86_64.apk}-previous-x86_64.apk"
+    if [[ -f "$prior" ]]; then
+        app=org.islandlife.motiontrial.ci
+        adb install "$prior"
+        adb shell dumpsys package "$app" | grep 'versionCode=36'
+        adb shell "run-as $app sh -c 'printf kept > trial-upgrade-marker'"
+        adb install -r "${1%-x86_64.apk}-ui-x86_64.apk"
+        adb shell dumpsys package "$app" | grep 'versionCode=37'
+        test "$(adb shell "run-as $app cat trial-upgrade-marker" | tr -d '\r')" = kept
+        echo "TRIAL_UPGRADE_PASS 36 -> 37, app data retained"
+    else
+        adb install "${1%-x86_64.apk}-ui-x86_64.apk"
+    fi
     if [[ ${PANEL_VARIANT:-classic} == trial ]]; then
         PYTHONPATH=scripts python3 -u tools/cloth/native/bag-home.py org.islandlife.motiontrial.ci
     else

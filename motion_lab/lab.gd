@@ -10,7 +10,7 @@ const REFERENCES := {"Walk":"Walk","Run / Dash":"Run","Jump / Land":"Launch","Da
 const RATE := [.25,.5,1.,1.5]
 const CATALOG := "res://motion_lab/catalog.json"
 const WRIST_STUDIES := [&"Female1Flight", &"Female1Touchdown", &"Female1RunningJump",
-	&"KayJump", &"Kay11_Jump_Full_Long", &"UAL2_NinjaJump_Start", &"UAL2_NinjaJump_Land"]
+	&"UAL2_NinjaJump_Start", &"UAL2_NinjaJump_Land"]
 
 var stage := Stage.new()
 var safe := SafeFrame.new()
