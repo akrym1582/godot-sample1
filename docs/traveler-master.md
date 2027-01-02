@@ -111,3 +111,53 @@ Run the ordinary UI and Android package checks described in the
 [native sleeve instructions](../tools/cloth/native/README.md) for a
 new trial package. Paired transfer and skin checks must be rerun
 whenever the cloth topology is changed.
+
+## Register the full fitting body
+
+The production Skin parts supply visible rendered skin and stop within the
+boots and clothing. The embedded `04 | Closed fit form` is an earlier closed
+51-bone measurement envelope; its vertex groups were mapped to the game rig,
+but its vertex positions still reflect the old standing stance. Use the
+separate `07 | Registered fitting body` for authoring fit checks after
+generating it from the approved game master and original bind:
+
+```sh
+blender -b art/Traveler-Game-Master.blend -t 4 --disable-autoexec \
+  --python-exit-code 1 -P tools/single_humanoid/fit_body.py -- \
+  art/Traveler.blend /tmp/Traveler-Fitting-Master.blend
+blender -b /tmp/Traveler-Fitting-Master.blend -t 4 --disable-autoexec \
+  --python-exit-code 1 -P tools/single_humanoid/review_fit_body.py -- \
+  /tmp/traveler-fitting-review
+```
+
+Run the diagram command under Xvfb on hosts that require a display for
+Workbench. Add `--skip-views` after the output directory for numerical checks.
+The first command requires a new output path. In the output Blender file turn
+on collection 07 and hide the game surfaces to inspect the matte neutral
+shell. Both the original technical shell and registered copy are available
+for comparison. No display skin, garment, bone rest, inverse bind, action, or
+physical cage is edited. The approved rig deforms the shell with registered
+weights through the shoulders, chest, neck, palms, fingers, hips, knees and
+toe joints. The inferred body portions are a measurement and deformation
+reference; the surface has no individual toe joints and remains outside the
+runtime exporter and native collider set.
+
+Compare the shoulder and elbow in arm-up and bent poses, thigh and knee in
+the crouch, and heel, toe and boot placement from the side. The script uses
+actual Blender evaluation for the posed shell and also counts mesh-face
+overlaps against the exported near and far clothes at bind. It is a screening
+check: garment overlap includes seams, does not report depth, and does not
+validate dynamic clearance. A new garment or collision proxy still needs
+motion tests with the fitted body and the original D replay.
+
+The 0.36 source review produced one closed manifold shell (24,501 vertices,
+48,917 faces), with normalized skinning and all 30 finger weight groups.
+Horizontal ankle center error relative to the game bind dropped from
+119.3/86.1 mm to 2.8/2.2 mm. The Blender pose check covered arm lift, elbow
+bend, a crouch, the authored Walk and an isolated toe bend. There is still
+localized underarm and deep-crouch stretch. The largest increases in actual
+edge length were 14.2 mm in the arm test and 20.7 mm in the crouch.
+There are still boot face intersections in the near/far bind screens.
+The former shell's collision-free boot score came from its misaligned
+stance. Treat the registered form as a fitting prototype before replacing
+a runtime collider or visible skin.
