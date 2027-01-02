@@ -85,3 +85,40 @@ two seconds of simulation changed from about 984 to 960 mm in the
 0.34/0.35 comparison. Normal Once playback freezes costume simulation
 with the held pose. The extra hold was only for diagnosis. The KayKit
 update changes no cloth assets, capture phase or physics parameters.
+
+### Passive wrists on stylized motion
+
+The approved 0.36 motion bank preserves KayKit's source wrist and palm
+rotations. The donor is stylized. Its short jump ends with approximately
+45°/50° of palm-side flex in the Traveler's forearm frame, while the
+mid-clip wrist bends much farther. Motion Lab marks eight unsupported
+hand poses in the KayKit jump, running and dodge clips for a separate
+soft adjustment. The raw bank, floor alignment, garment, arms, 91-bone
+master and finger weights are unchanged. The policy is independent of
+playback speed and remains active on the Once endpoint.
+
+The correction calibrates both forearms from the bind wrist and knuckles,
+and measures flexion/extension, thumb-side deviation and palm twist
+about the hand. Smooth compression starts above the smaller working
+ranges, with no correction to finger joints. The values are a visual
+fit to a relaxed unladen hand. They are not clinical joint limits. The
+catalog leaves roll and its supporting hand, combat and intentional
+gesture poses alone. It also leaves KayKit Sneaking alone. An attempted
+passive treatment for Sneaking produced more sleeve/hand intersections
+at both display LODs.
+
+A matched 61-phase audit covered all 72 clips, including all 17 from
+KayKit. The eight policy clips differ only in the wrist correction.
+The other 64 gave identical measured wrist rotations at the sampled
+poses. The 0.36 short jump and this candidate produce about 46°/51°
+and 27°/26° total forearm-to-hand bend at landing. Direct anatomical
+measurement of palm-side flex changes from 44.5°/49.8° to 23.9°/24.0°.
+The native cuff replay still animates both hands through landing and
+allows the sleeve to settle. The visible spread of the upper sleeve
+also depends on the donor's arm pose, which remains unchanged.
+
+Five clips at two matched points each had no sampled forearm-face
+intersection in either LOD. The short jump's outer-sleeve triangles
+intersecting the hand at the sampled midpoint and landing changed
+from 99 to 23 near and 33 to 11 far. This sampled check measures
+intersecting faces and does not measure depth or detect every frame.
