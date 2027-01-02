@@ -78,6 +78,27 @@ if grep -Eq 'SCRIPT ERROR|PANEL_REPLAY_FAIL|Fatal signal|FATAL EXCEPTION|E godot
 
 if [[ ${PANEL_VARIANT:-classic} != classic ]]; then
     adb shell am force-stop org.islandlife.panelverify.x86
+    if [[ ${PANEL_VARIANT:-classic} == trial ]]; then
+        adb install -r "${1%-x86_64.apk}-face-x86_64.apk"
+        adb logcat -c
+        face_log="$RUNNER_TEMP/face-api35.log"
+        adb logcat -v brief >"$face_log" &
+        face_reader=$!
+        trap 'kill "$face_reader" "$reader" "$pid" 2>/dev/null || true' EXIT
+        adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n org.islandlife.panelverify.x86/com.godot.game.GodotAppLauncher
+        for _ in {1..120}; do
+            if grep -qE 'FACE_ANDROID_(PASS|FAIL)|SCRIPT ERROR|Fatal signal' "$face_log"; then break; fi
+            kill -0 "$face_reader"
+            sleep 2
+        done
+        grep -E 'FACE_|SCRIPT ERROR|Fatal signal' "$face_log"
+        grep -q 'FACE_ANDROID_PASS Android' "$face_log"
+        test "$(grep -c 'FACE_EXPRESSIONS near=' "$face_log")" = 2
+        if grep -Eq 'FACE_ANDROID_FAIL|SCRIPT ERROR|Fatal signal|FATAL EXCEPTION' "$face_log"; then exit 1; fi
+        kill "$face_reader"
+        trap 'kill "$reader" "$pid" || true' EXIT
+        adb shell am force-stop org.islandlife.panelverify.x86
+    fi
     adb install "${1%-x86_64.apk}-ui-x86_64.apk"
     if [[ ${PANEL_VARIANT:-classic} == trial ]]; then
         PYTHONPATH=scripts python3 -u tools/cloth/native/bag-home.py org.islandlife.motiontrial.ci
