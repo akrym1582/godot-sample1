@@ -162,5 +162,7 @@ godot --resolution 256x256 --path /path/to/physika/examples/vat/godot -- /tmp/sl
 The capsule geometry diagnostic found pins 0 and 5 inside the actual
 triangulated torso envelope in frame 9 by 7.89 and 1.30 mm. Neither
 arm envelope enclosed those pins at that frame. This is an identified
-inconsistency in the approximation. Physika's error is for prescribed
-surface conflict and does not identify the exact failing pair.
+inconsistency in the approximation. Removing the torso envelope still
+failed at frame 9, so those two enclosed pins are not sufficient to
+explain the abort. Removing all body colliders passed. Physika reports
+a prescribed-surface conflict and does not identify the exact failing pair.
