@@ -83,7 +83,9 @@ if [[ ${PANEL_VARIANT:-classic} != classic ]]; then
             case "$probe" in
                 kaykit_jump) marker=KAYKIT_REPLAY; evidence=SHORT_JUMP; limit=410; filename=kaykit-api35;;
                 face_android) marker=FACE_ANDROID; evidence=FACE_EXPRESSIONS; limit=120; filename=face-api35;;
-                hand_review) marker=HAND_REVIEW; evidence=HAND_REVIEW; limit=200; filename=hand-review-api35;;
+                # This probe draws 1,920 frames across both LODs and both
+                # comparison orders on SwiftShader.
+                hand_review) marker=HAND_REVIEW; evidence=HAND_REVIEW; limit=340; filename=hand-review-api35;;
             esac
             adb install -r "${1%-x86_64.apk}-$probe-x86_64.apk"
             adb logcat -c
