@@ -36,7 +36,9 @@ jobs:
           scripts/check.sh ui
       - name: Verify signed ARM64 and x86_64 packages and replay on API 35
         run: |
-          bash tools/cloth/native/check-bag.sh "$RUNNER_TEMP/islandlife/native"
+          prior=cc095b519b8a37a33d1cd5252e94811bacc4d0f4
+          git fetch --depth=1 origin "$prior"
+          PRIOR_TRIAL_COMMIT="$prior" bash tools/cloth/native/check-bag.sh "$RUNNER_TEMP/islandlife/native"
           bash scripts/avd.sh "$RUNNER_TEMP"/bag.????????-x86_64.apk
       - name: Keep isolated emulator input evidence
         if: always()
@@ -46,4 +48,5 @@ jobs:
           path: |
             ${{ runner.temp }}/lab-d-*.png
             ${{ runner.temp }}/kaykit-api35.log
+            ${{ runner.temp }}/face-api35.log
           retention-days: 2
