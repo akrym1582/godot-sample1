@@ -68,6 +68,13 @@ func _ready() -> void:
 	apply_category(0)
 	if OS.has_feature("avd"):
 		RenderingServer.frame_post_draw.connect(probe)
+		lod.button_down.connect(func(): print("Lab input LOD down"))
+		lod.pressed.connect(func(): print("Lab input LOD pressed near=",stage.near_view))
+
+func _input(event: InputEvent) -> void:
+	if OS.has_feature("avd") and event is InputEventScreenTouch:
+		print("Lab input touch ",event.index," down=",event.pressed," at=",event.position,
+			" lod=",lod.get_global_rect()," focus=",get_window().has_focus())
 
 func create_layout() -> void:
 	var background := ColorRect.new()

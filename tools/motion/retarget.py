@@ -11,7 +11,7 @@ import sys
 from urllib.parse import unquote, urlsplit
 
 import bpy
-from mathutils import Euler, Quaternion, Vector
+from mathutils import Euler, Matrix, Quaternion, Vector
 
 
 HERE = Path(__file__).resolve().parent
@@ -193,6 +193,22 @@ def xy(vector):
     return Vector((vector.x, vector.y, 0))
 
 
+def palm_basis(points, side):
+    """Use knuckle locations, independent of exporter bone roll."""
+    wrist = points[side+"Hand"]
+    index = points[side+"IndexProximal"]
+    little = points[side+"LittleProximal"]
+    length = (index+little)*.5-wrist
+    width = index-little
+    normal = width.cross(length)
+    if min(length.length, width.length) < 1e-5 or normal.length < 1e-8:
+        fail(f"Degenerate anatomical palm at {side}")
+    along = length.normalized()
+    normal.normalize()
+    across = along.cross(normal).normalized()
+    return Matrix((across, along, normal)).transposed().to_quaternion()
+
+
 def bake(args, profile_data, source, action, source_map, rig, target_map):
     scene = bpy.context.scene
     start, end = (args.crop or action.frame_range)
@@ -229,6 +245,14 @@ def bake(args, profile_data, source, action, source_map, rig, target_map):
     offsets = profile_data.get("rotation_offset_degrees",{})
     if not offsets.keys() <= mapped.keys():
         fail("Rotation offsets must refer to mapped target semantics.")
+    palm_alignment = {}
+    if profile_data.get("palm_alignment"):
+        for side in SIDES:
+            required = {side+joint for joint in ("Hand", "IndexProximal", "LittleProximal")}
+            if not required <= mapped.keys():
+                fail(f"Palm alignment needs the {side} hand and knuckle mappings; enable --fingers.")
+            palm_alignment[side] = palm_basis(rest,side) @ palm_basis(
+                {key: matrix.translation for key,matrix in target_rest.items()},side).inverted()
     for key, name in mapped.items():
         source_rest = axis @ orient @ source.data.bones[source_map[key]].matrix_local.to_quaternion()
         swing = Quaternion()
@@ -239,6 +263,10 @@ def bake(args, profile_data, source, action, source_map, rig, target_map):
             if min(a.length,b.length)<1e-7:
                 fail(f"Degenerate direction at {key}")
             swing = a.rotation_difference(b)
+        if key.endswith("Hand") or key not in BODY and key != "Root":
+            side = "Left" if key.startswith("Left") else "Right"
+            if side in palm_alignment:
+                swing = palm_alignment[side]
         degrees = offsets.get(key,(0,0,0))
         if len(degrees)!=3 or not all(math.isfinite(x) for x in degrees):
             fail(f"Expected three finite local XYZ degrees for {key}")
@@ -438,6 +466,15 @@ def main():
     target_map = resolve(rig,target_profile["bones"],target_profile["bones"],args.fingers,"-Y")
     source_map = resolve(source,profile_data["bones"],target_map,args.fingers,
                          args.forward or profile_data["forward"])
+    if profile_data.get("palm_alignment"):
+        required = {name for key,name in source_map.items() if key not in BODY and key != "Root"}
+        keyed = {curve.data_path for curve in action.fcurves if curve.data_path.endswith(
+            (".rotation_euler", ".rotation_quaternion", ".rotation_axis_angle"))}
+        missing = sorted(name for name in required if not any(
+            source.pose.bones[name].path_from_id() + "." + channel in keyed
+            for channel in ("rotation_euler", "rotation_quaternion", "rotation_axis_angle")))
+        if len(required) != 30 or missing:
+            fail(f"Expected all thirty source finger rotations, missing: {missing}")
     clip_name = action.name
     output, report, trajectory = bake(args,profile_data,source,action,source_map,rig,target_map)
     source_nodes = sorted(objects,key=lambda obj:len(obj.children_recursive),reverse=False)

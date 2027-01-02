@@ -49,5 +49,6 @@
     "RightLittleDistal": "pinky_03_r"
   },
   "forward": "-Y",
-  "alignment": "direction"
+  "alignment": "direction",
+  "palm_alignment": true
 }
