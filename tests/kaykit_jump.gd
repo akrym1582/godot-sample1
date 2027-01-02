@@ -1,5 +1,6 @@
 extends "res://tests/motion_lab.gd"
 ## Use the normal catalog through clip switches and the final 91-bone rig.
+const PACKER := preload("res://tools/motion/pack_lab.gd")
 
 func select_motion(lab, id: String) -> bool:
 	for i in lab.visible_clips.size():
@@ -7,6 +8,30 @@ func select_motion(lab, id: String) -> bool:
 			lab.select_index(i)
 			return true
 	return false
+
+func verify_articulated_fingers(lab, stage, near: bool) -> void:
+	check(select_motion(lab,"UAL2_Chest_Open"),"select authored-source grip")
+	stage.playing=false
+	var rig: Skeleton3D=stage.actor.rig
+	var fingers := 0
+	for track in stage.clip.get_track_count():
+		var bone: String=stage.clip.track_get_path(track).get_subname(0)
+		if PACKER.is_finger(bone) and stage.clip.track_get_type(track)==Animation.TYPE_ROTATION_3D:
+			fingers+=1
+	check(fingers==30,"all 30 source finger channels survive packaging")
+	var first := {}
+	var swing := 0.
+	for phase in [.05,.35,.65,.95]:
+		stage.clock=float(stage.clip.length)*phase
+		stage.draw_pose(1./60.)
+		for side in ["Left","Right"]:
+			for name in ["ThumbProximal","IndexProximal","MiddleProximal","RingProximal","LittleProximal"]:
+				var id := rig.find_bone(side+name)
+				var rotation := rig.get_bone_pose_rotation(id)
+				if phase==.05: first[id]=rotation
+				swing=maxf(swing,rad_to_deg(rotation.angle_to(first[id])))
+	check(swing>1. and verify_native(stage.actor,near),"articulated finger rotations reach the 91-bone rig")
+	print("KAYKIT_ARTICULATED near=",near," tracks=",fingers," swing_deg=",swing)
 
 func check_rest_fingers(rig: Skeleton3D) -> bool:
 	for i in rig.get_bone_count():
@@ -72,6 +97,7 @@ func run() -> void:
 	for near in [true,false]:
 		stage.near_view=near
 		stage.update_view()
+		verify_articulated_fingers(lab,stage,near)
 		check(select_motion(lab,"UAL1_Roll"),"start switch from an articulated finger clip")
 		stage.playing=false
 		stage.clock=float(stage.clip.length)*.4
