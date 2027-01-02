@@ -203,3 +203,97 @@ to 144 Far. These mixed results keep this revision a fitting reference,
 pending garment fit and deep-grip refinement. A staged export from the
 candidate yields the same Near/Far GLBs, Actions GLB, and Tailored D JSON
 as the approved 0.36 source.
+
+### Preserving fingers on the fitting form
+
+The voxel-fit hand and the game hand are distinct surfaces. The game Near
+surface has separate, continuous digit loops at bind. The former fitting
+surface lost the round finger tips, finger web shape and some wrist volume
+during reconstruction. The Far game surface carries the same bind but its
+coarser fingers can crease at a close grip. Compare these cases in the
+same pose before changing a bone, animation, or mesh.
+
+`graft_fit_hands.py` preserves the actual Near finger and palm geometry,
+with two different cut planes on the forearm. It aligns the seam by
+minimizing the spatial mismatch of its two perimeter curves, then rebuilds
+the connecting rings. It gently radiuses the shoulder and high hip and
+smooths weights along each fitting-copy digit's own edges, without mixing
+neighboring digits. The original parts, all 91 bone binds, and authored
+motions remain in the copy. The fitting surface is still authoring-only.
+
+```sh
+blender -b /tmp/Traveler-Anatomy-Review.blend --disable-autoexec --python-exit-code 1 \
+  -P tools/single_humanoid/graft_fit_hands.py -- /tmp/Traveler-Hand-Fit.blend
+blender -b /tmp/Traveler-Hand-Fit.blend --disable-autoexec --python-exit-code 1 \
+  -P tools/single_humanoid/review_hand_surfaces.py -- \
+  /tmp/Traveler-Anatomy-Review.blend /tmp/traveler-hand-review
+```
+
+The matched synthetic grip is a deformation test, not an imported clip.
+The review renders the game Near/Far, previous fitting form and graft
+using linear skinning. It also measures the preserve-volume difference
+and checks the linear result against the weighted bind matrices. Use
+`--skip-images` for numeric comparisons. Clothes results are static
+triangle-face pair counts, including at the fixed crouch pose. They do
+not run the native sleeve solver and do not qualify the form to replace
+runtime colliders.
+
+`prototype_far_hands.py` is a separate staging experiment. Start it on a
+copy of the approved game master, then use the normal master exporter.
+It rebuilds only the Far Skin's forearm seam, taking the palm and digits
+from Near. Near, the actions, and D cloth data are byte-identical after
+export. The Far Silk, Locks, and Blink arrays are likewise identical.
+This increases Far Skin from 6,689 to 11,001 triangles and is a quality
+comparison, pending a lower-cost Far representation and device testing.
+Do not substitute it for the registered Far scene in the default app.
+
+### External topology reference
+
+Blender Studio Human Base Meshes v1.4.1 was considered first. The
+[official mirror ZIP](https://mirror.blender.org/demo/asset-bundles/human-base-meshes/human-base-meshes-bundle-v1.4.1.zip)
+returned HTTP 403 in the environment, so no bundle assets were used.
+
+The reference actually inspected was MakeHuman Community MPFB
+[v2.0.18, d0a32e5](https://github.com/makehumancommunity/mpfb2/tree/d0a32e57a7f915cb2f2b95410e2117648c7bbb7e).
+The project's [license scope](https://github.com/makehumancommunity/mpfb2/blob/d0a32e57a7f915cb2f2b95410e2117648c7bbb7e/LICENSE.md)
+applies the [CC0 1.0 asset license](https://github.com/makehumancommunity/mpfb2/blob/d0a32e57a7f915cb2f2b95410e2117648c7bbb7e/LICENSE.ASSETS.md)
+to these model and target files. Attribution is recorded in the OBJ header.
+
+| Input | SHA-256 |
+| --- | --- |
+| [base.obj](https://raw.githubusercontent.com/makehumancommunity/mpfb2/d0a32e57a7f915cb2f2b95410e2117648c7bbb7e/src/mpfb/data/3dobjs/base.obj) | `8e761e6624b8f54536409135d1636da63b32486a90d4897f84e121d144f6fb4c` |
+| [asian-female-young.target.gz](https://raw.githubusercontent.com/makehumancommunity/mpfb2/d0a32e57a7f915cb2f2b95410e2117648c7bbb7e/src/mpfb/data/targets/macrodetails/asian-female-young.target.gz) | `ee17da733288434e5b6fa120497f1fa6e72bf7faad5d694b0431d7275139170d` |
+| LICENSE.ASSETS.md | `f6089cba01cb570a24712b41ab8a586ccd3cc5ef53dc266ca50b95c288956d2c` |
+
+`review_mpfb_reference.py` reads the OBJ and its young-adult female macro
+as data, aligns the hand landmarks to Traveler, and normalizes stature
+to 1.728 m. It renders only the isolated hand and its quad wireframe, and
+reports level-by-level body outline measurements as a shape reference.
+The observed finger bases, separate webs and wrist rings informed the
+review. The candidate uses Traveler geometry and includes no MPFB mesh,
+target, animation, or add-on code.
+
+On the matched grip, the fitting hand's longest digit-edge extension
+decreased from 3.98/3.88 mm to 2.88/2.71 mm (left/right, LBS, ignoring
+edges shorter than 0.5 mm at bind). The 95th-percentile extension
+decreased from 1.40/1.32 mm to 1.00/0.96 mm. The 90 mm forearm section
+has a 56.7 mm width in the graft and 57.1 mm on the game Near surface.
+A preserve-volume modifier cannot account for the original fit's
+missing silhouette detail. The Near DQ/LBS 95th-percentile difference
+in this grip was 0.21 mm and the previous voxel-fit wrist/hand
+difference was 0.92 mm.
+
+The static torso-band overlap screen improved in bind (932/774 to
+864/759 Near/Far) and the sampled authored walk (983/808 to 806/719).
+In the deep crouch it rose on Near (254 to 689) and fell on Far (144 to
+103). Splitting the screen detects the new pairs in the arm region,
+not on the fitted rib cage or pelvis. Real hand dimensions expose a
+different sleeve contact margin from the under-sized proxy. The
+candidate remains an authoring comparison.
+
+The staged Far prototype was loaded separately from the production model
+in the Godot Motion Lab using the normal scene registration and 91-bone
+validation. Both LODs played KayKit Short Jump and UAL Chest Open at
+60 Hz with the native D sleeve. The same 30 finger bones showed the
+same measured articulation range on both Far meshes. No Android
+device or mobile performance run was made.

@@ -97,7 +97,7 @@ def measure(obj, rig, base, names):
     return result
 
 
-def isolate_hand(body, rig, side, names):
+def isolate_hand(body, rig, side, names, margin=-.088):
     """Crop at the forearm in model space to keep the torso out of palm views."""
     joints = [i for i, name in enumerate(names) if name.startswith(side)
               and name.removeprefix(side).startswith(("LowerArm","Hand",*DIGITS))]
@@ -105,7 +105,7 @@ def isolate_hand(body, rig, side, names):
     vertices = evaluated(body)
     wrist = point(rig.pose.bones[side+"Hand"])
     along = (wrist-point(rig.pose.bones[side+"LowerArm"])).normalized()
-    mask = (skin[:,joints].sum(axis=1)>.5) & ((vertices-np.array(wrist)) @ np.array(along) > -.088)
+    mask = (skin[:,joints].sum(axis=1)>.5) & ((vertices-np.array(wrist)) @ np.array(along) > margin)
     mesh = bpy.data.meshes.new("Isolated hand review crop")
     faces = [tuple(face.vertices) for face in body.data.polygons if mask[list(face.vertices)].all()]
     mesh.from_pydata(vertices.tolist(),[],faces)
