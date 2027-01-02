@@ -164,3 +164,144 @@ sampled intersections for all clips and variants. The local-contact
 variant reduced continued resting motion for Forward roll, but
 increased it for the two gestures. These results separate the
 hand-retargeting benefit from changes to the upper-sleeve contact guide.
+
+## Folded upper sleeve on the original material — PC research only
+
+The starting point is the editable 91-bone master. Its paired display mesh
+uses bind positions that already include Tailored D's local fitting offsets.
+Changing only the 165-point folded cage on each side leaves a second,
+competing reference shape in that surface. The study keeps all intrinsic
+edges, triangle areas, supports, cuff geometry, opening, lower hem, material
+coordinates, skin weights, transfer IDs, gravity, damping and solver settings.
+It uses the earlier optional upper-arm contact taper. There are no new pins.
+
+The upper band uses 39 mobile points per sleeve. A least-squares fit trades
+off proximity to the arm, avoiding added tension, and retaining a folded
+chord. The 30 mm parameter is a maximum inward displacement of this guide,
+not a body measurement. Local backoff keeps both reference triangles'
+signed projected areas above 32% of the original (before rounding). This
+guard matters: without it three reference faces rotated past 90 degrees.
+The resulting fold chords, dihedrals and local spacing guides change. One
+section had 404 mm of material, a 309 mm dressed path and a 277 mm study
+path. These are open arcs between ring columns 5 and 15, not circumferences.
+Neither the shortening of a spatial chord nor the bend guide removes fabric.
+The optional trim experiment actually changes material lengths and cut area
+and lost up to 3.7% of longitudinal/diagonal length. Do not import that
+experiment as an unchanged-cut variant.
+
+For the matched test the eight skin coefficients, including the five
+far-view rebind overrides, carry the cage displacement into the reference
+position of each outer/lining pair. This is a change to the exported bind
+offsets in the cloth contract. The game GLBs themselves remain unchanged.
+The unmodified contract and source master stay in place.
+
+### Reproduce in a disposable checkout
+
+Use Blender 4.3.2, Godot 4.8, NumPy 2.3.5 and SciPy 1.17.0. To replicate
+the hand interaction, overlay only the corrected clips from PR 72 in both
+runs. The external motion resource SHA-256 was
+`d3f765a20d05a9f10bfb9b23df1741e1a1edb86f7b9d20c8cc034ca4af9cac64`.
+Keep the controls and experiment on the same bank.
+
+```bash
+set -eu
+git restore --source=3fb80c3acc737800b7d13635eeee096e900ef2b1 -- motion_lab/ExternalMotions.res motion_lab/catalog.json
+bash scripts/prepare-d.sh
+work=$(mktemp -d)
+mkdir "$work/control" "$work/fold"
+export OPENBLAS_NUM_THREADS=1
+python3 tools/cloth/tuck_study.py art/game-master/tailored-d.json "$work/panel.json" 30 --guard --pair
+blender -b art/Traveler-Game-Master.blend --disable-autoexec --python-exit-code 1 \
+  -P tools/cloth/tuck_master.py -- "$work/panel.json" "$work/Paired.blend" --paired
+bash tools/single_humanoid/export-master.sh "$work/Paired.blend" "$work/export"
+cmp "$work/panel.json" "$work/export/tailored-d.json"
+for file in Actions.glb Traveler.glb TravelFar.glb; do
+  cmp "art/game-master/$file" "$work/export/$file"
+done
+cp panel/bag.json "$work/stock.json"
+trap 'cp "$work/stock.json" panel/bag.json' EXIT
+for mode in control fold; do
+  flags=()
+  if [[ $mode == fold ]]; then
+    cp "$work/panel.json" panel/bag.json
+    flags+=(--fitted-upper-sleeve)
+  fi
+  dir="$work/$mode"
+  godot --headless --fixed-fps 60 --script tests/descent_cloth.gd -- "${flags[@]}"
+  godot --headless --fixed-fps 60 --script tests/cloth_transfer.gd -- near "$dir/replay" 60 --both-lods --face-audit "${flags[@]}"
+  blender -b -P tools/cloth/face_contacts.py -- "$dir/replay"
+  godot --fixed-fps 60 --script tests/tuck_sections.gd -- "$dir" "${flags[@]}"
+  godot --fixed-fps 60 --script tests/tuck_roll.gd -- "$dir" "${flags[@]}"
+  for lod in far near; do
+    mkdir "$dir/$lod"
+    if [[ $lod == near ]]; then flags+=(--near-single); fi
+    godot --fixed-fps 60 --script tests/tuck_motion.gd -- "$dir/$lod" res://panel/bodies res://panel/sleeve.gdextension "${flags[@]}"
+  done
+done
+python3 tools/cloth/tuck_audit.py "$work/control/replay" "$work/fold/replay"
+```
+
+The 342-tick video sequence takes every third tick at 20 fps. Near is a
+single jump, far a double jump. The independent seven-second replay tests
+the same double jump and reversal in both LODs. To isolate transfer, omit
+both `--pair` and `--paired`. To reproduce the smaller reference-only fold,
+use 18 instead of 30 and omit the contact flag.
+
+### Observations
+
+At fixed 60 Hz in the no-wind island pose, total drawn width in millimeters
+across both sleeves within 16 mm of each height was:
+
+| case | first 1.29 m | settled 1.29 | 1.20 | 1.11 | 1.02 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| D | 502 | 524 | 644 | 750 | 812 |
+| 18 mm fold only | 509 | 517 | 639 | 753 | 806 |
+| 18 mm trimmed pattern plus taper | 463 | 507 | 635 | 756 | 802 |
+| guarded 30 mm fold plus taper | 468 | 490 | 630 | 759 | 804 |
+| same physics, matched display | 458 | 479 | 593 | 735 | 800 |
+
+No sampled standing forearm intersections in either D or the matched
+version. At the cuff, the hand touched 24 vs 28 outer triangles. The
+19 near replay samples had 8 vs 0 forearm and 171 vs 41 hand occurrences.
+Nine hakama samples gave 1,991 vs 1,914, including an increase from 504
+to 579 at tick 233. The 420-tick peak material ratio increased from 1.510
+to 1.525. In the 19 sampled frames the p95 ratio was 1.064 vs 1.062.
+Against the original D display bind, the worst short edge was 1.19 mm
+to 25.85 vs 22.73 mm at tick 255. The number of exterior triangles
+below 10% of reference area increased from 390 to 440 of 352,754.
+This tiny display edge is not a measure of material extension.
+
+The single/double landing residuals were 10.35/5.04 mm for D and
+4.93/8.75 mm for the study. Hem lift and widening of the hakama were
+identical. After repeated reversal and jump recovery, the study had
+55/40 mm whole-panel RMS differences from its own first rest, with
+307/296 mm of vertical drop and both cuffs open. This is distinct
+from the incremental descent-force residual.
+
+In Motion Lab, the 40 poses per LOD of the three corrected hand clips
+gave 118 vs 123 near and 48 vs 46 far forearm occurrences. Roll tick 32
+had 42 vs 67 near. Near hand contacts outside the 25 mm rim neighborhood
+increased from 56 to 69, far from 11 to 24. All six final two-second
+samples had zero. Counts measure triangle occurrences, not exposed skin
+area or depth. The bend through the roll is still problematic, including
+contact through the cloth wall. A narrower static upper shape does not
+justify replacing D in the app. Android and real-time handset performance
+are untested for this fold.
+
+In sequential 420-tick PC headless runs without the extra contact audit,
+the logged sleeve-step p95 (near/far) was 12.74/14.84 ms for D and
+10.69/11.59 ms for the paired fold. Full observed inter-tick p95 was
+59.47/61.58 vs 41.17/49.32 ms. Shared machine load varied, so these
+observations give no evidence of a guaranteed speedup or a 60 fps
+budget. Both variants used 60 Hz simulation time, 570 native steps per
+side through each main sequence, reached 11 m/s and recovered.
+
+The rendered sequence shows a slightly closer upper sleeve, the free
+pouch extending briefly behind the arm at reversal (about 1.75 s), and
+a return to a downward hang after landing. The cuff and hanging panel
+do not become rigid. Some sharp edges and a point near the wrist remain.
+The next issue is folding and contact against a deeply flexed arm, not
+another reduction of overall radius. Diagnose roll ticks 32 and 40
+against the moving elbow, wrist and mouth before accepting any new cut.
+The paired research contract SHA-256 is
+`a108089f15777c43e21b3bf2168b96c1f20f5bdbcf104c48f1d2654f36a4dcac`.
