@@ -22,6 +22,20 @@ class SleevePanel : public RefCounted {
     float retention=0;
     V blade[11], normals[N], planes[N], contact[N];
     float radii[11]{};
+    Floats crown_contact;
+
+    static float upper_radius(float along) { return .052f-.009f*along; }
+    float crown_blend(int site) const { return crown_contact.is_empty()?0.f:crown_contact[site]; }
+    V upper_arm_outside(V p,V a,V b,int site) const {
+        float share=crown_blend(site);
+        if(share==0.f) return outside(p,a,b,.060f);
+        V axis=b-a;
+        float along=std::clamp((p-a).dot(axis)/std::max(1.e-9f,axis.length_squared()),0.f,1.f);
+        V d=p-a-axis*along;
+        float length=d.length();
+        float radius=.060f+(upper_radius(along)-.060f)*share;
+        return length>=radius || length<1.e-5f?p:p+d*((radius-length)/length);
+    }
     bool valid(int i) const { return i>=first && i<end; }
     bool links(const Points &src, std::vector<Link> &out, const Floats &lower={}) {
         for(int i=0;i<src.size();i++) {
@@ -238,7 +252,7 @@ class SleevePanel : public RefCounted {
         for(int i=first;i<end;i++) if(mass[i]) {
             V p=x[i];
             if(weight[i]>0) p+=normals[i]*std::max(0.f,(planes[i]-p).dot(normals[i]))*weight[i]*.80f;
-            p=outside(p,limb[0],limb[1],.060f);
+            p=upper_arm_outside(p,limb[0],limb[1],i);
             p=outside(p,limb[1],limb[2],.047f);
             p=outside(p,limb[2],limb[3],.044f);
             V l=inv.xform(p);
@@ -267,7 +281,7 @@ class SleevePanel : public RefCounted {
     }
     // Shortest vector between finite segments in Jolt's local space.
     // Degenerate chords have no contact mass along the chord.
-    void edge_hit(Link e,V *x,V *old,V start,V stop,float radius) {
+    void edge_hit(Link e,V *x,V *old,V start,V stop,float radius,bool upper_arm) {
         int a=e.a,b=e.b;
         V lo=x[a].min(x[b])-V(radius,radius,radius), hi=x[a].max(x[b])+V(radius,radius,radius);
         for(int i=0;i<3;i++) if(std::min(start[i],stop[i])>hi[i] || std::max(start[i],stop[i])<lo[i]) return;
@@ -281,6 +295,8 @@ class SleevePanel : public RefCounted {
             s=std::clamp(s,0.f,1.f);
             t=std::clamp((ab*s-ad)/aa,0.f,1.f);
         }
+        if(upper_arm) radius+=(upper_radius(s)+.004f-radius)
+            *(crown_blend(a)*(1.f-t)+crown_blend(b)*t);
         JPH::Vec3 d=w+u*t-v*s;
         float length=d.Length();
         if(length>=radius || length<.0001f) return;
@@ -300,13 +316,20 @@ class SleevePanel : public RefCounted {
             V a=axis_point(x[i],limb[0],limb[1]),b=axis_point(x[i],limb[1],limb[2]);
             bool upper_arm=x[i].distance_squared_to(a)<x[i].distance_squared_to(b);
             V radial=x[i]-(upper_arm?a:b);
-            float amount=std::clamp((upper_arm?.074f:.059f)-radial.dot(normals[i]),0.f,.021f);
+            float clearance=upper_arm?.074f:.059f;
+            float blend=upper_arm?crown_blend(i):0.f;
+            if(blend>0.f) {
+                V axis=limb[1]-limb[0];
+                float along=std::clamp((x[i]-limb[0]).dot(axis)/std::max(1.e-9f,axis.length_squared()),0.f,1.f);
+                clearance+=(upper_radius(along)+.004f-clearance)*blend;
+            }
+            float amount=std::clamp(clearance-radial.dot(normals[i]),0.f,.021f);
             x[i]+=normals[i]*amount;old[i]+=normals[i]*amount;
             if(amount>.001f) contact[i]=normals[i];
         }
         for(auto e:edges) {
-            edge_hit(e,x,old,limb[0],limb[1],.066f);
-            edge_hit(e,x,old,limb[1],limb[2],.052f);
+            edge_hit(e,x,old,limb[0],limb[1],.066f,true);
+            edge_hit(e,x,old,limb[1],limb[2],.052f,false);
         }
         if(!side) for(int i=first;i<end;i++) if(contact[i]!=V()) {
             V guard=belt.basis.xform(saya(inv.xform(x[i])));
@@ -445,6 +468,9 @@ public:
         if(configured) return false;
         configured=true;
         sweep=data.get("sweep",false);
+        crown_contact=data.get("crown_contact", Floats());
+        if(!crown_contact.is_empty() && crown_contact.size()!=N) return false;
+        for(float v:crown_contact) if(!(v>=0.f && v<=1.f)) return false;
         Vector2i part=data["part"], span=data["span"];
         side=int(data["side"]); first=part.x; end=part.y;
         Floats im=data["mass"], lengths=data["reach"], arm=data["weight"], fold=data["folded"], areas=data["areas"], rad=data["radii"];

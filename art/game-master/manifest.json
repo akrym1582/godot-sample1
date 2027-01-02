@@ -98,7 +98,7 @@
     "Jaw"
   ],
   "source": "Traveler-Game-Master.blend",
-  "source_sha256": "cf68f3b6c0fc8b1a7968d0224f65ae61291a7859ad80b8dc69cbeb2938b5a5f1",
+  "source_sha256": "daa2d69db468c9b76c60c0dc231b297adacb30ca2fe4cf155f35511042588772",
   "lod": {
     "Near": "Traveler.glb",
     "Far": "TravelFar.glb"
@@ -109,6 +109,6 @@
     "Traveler.glb": "106c1df432d17593564df9e6457471b293c5b7186aec7517f0541b943aafd665",
     "TravelFar.glb": "cf4009dca98bf473c0691b3115cba44fc7636d71b907f9b0260d480ba6c5536f",
     "Actions.glb": "5e17c5f1928a86ce35269e0c35a6ba6435cfcc84b56f136f866ee977f4a73ede",
-    "tailored-d.json": "86d5aed71e062b8c0a5fca7401780788aa613eba103d97715e910a6fb043a211"
+    "tailored-d.json": "a108089f15777c43e21b3bf2168b96c1f20f5bdbcf104c48f1d2654f36a4dcac"
   }
 }
