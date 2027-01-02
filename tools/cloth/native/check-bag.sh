@@ -2,6 +2,8 @@
 set -euo pipefail
 native=$(realpath "${1:?native build directory}")
 prior_base=${PRIOR_TRIAL_COMMIT:-}
+start_checkout=$PWD
+: "${HAND_CONTROL_COMMIT:?set the pinned Far control revision}"
 master=$(realpath "${2:-art/game-master}")
 stage=$(mktemp -d "$RUNNER_TEMP/bag.XXXXXXXX")
 git ls-files -z -- . ':!art' | tar --null -T - -cf - | tar -xf - -C "$stage"
@@ -47,7 +49,14 @@ bash tools/cloth/native/export-bag.sh x86_64 "$stage-x86_64.apk" trial-replay
 
 # Exercise both changes on the same API level and with the same disposable signer.
 sed -i 's@command_line/extra_args=.*@command_line/extra_args="--fixed-fps 60"@' export_presets.cfg
-for probe in kaykit_jump face_android; do
+for probe in kaykit_jump face_android hand_review; do
+    if [[ "$probe" == hand_review ]]; then
+        control=$(mktemp "$RUNNER_TEMP/far-control.XXXXXXXX.glb")
+        git -C "$start_checkout" show "$HAND_CONTROL_COMMIT:art/game-master/TravelFar.glb" > "$control"
+        godot --headless --script tests/pack_hand_control.gd -- "$control" res://panel/bodies/FarHandControl.scn
+        sed -i '/^command_line\/extra_args=/d' export_presets.cfg
+        rm "$control"
+    fi
     cat >panel/replay.gd <<EOF_PROBE
 class_name PanelReplay
 extends "res://tests/$probe.gd"
