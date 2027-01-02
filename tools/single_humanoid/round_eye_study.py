@@ -28,19 +28,19 @@ def warp(points):
     return result
 
 
-def edit(obj, permitted):
+def edit(obj, permitted, transform=warp):
     mesh=obj.data
     size=len(mesh.vertices)
     points=get_values(mesh.vertices,"co",(size,3))
     normals=get_values(mesh.vertices,"normal",(size,3))
     authored=get_values(mesh.attributes["GameNormal"].data,"vector",(size,3))
-    sample=warp(points)
+    sample=transform(points)
     sample[~permitted]=points[~permitted]
     if mesh.shape_keys:
         for name in ("Basis","Blink"):
             key=mesh.shape_keys.key_blocks[name]
             xyz=get_values(key.data,"co",(size,3))
-            result=warp(xyz)
+            result=transform(xyz)
             result[~permitted]=xyz[~permitted]
             key.data.foreach_set("co",result.ravel())
     mesh.vertices.foreach_set("co",sample.ravel())
@@ -53,7 +53,7 @@ def edit(obj, permitted):
             authored[i]=tuple(first.rotation_difference(last)@Vector(authored[i]))
     mesh.attributes["GameNormal"].data.foreach_set("vector",authored.ravel())
     mesh.normals_split_custom_set_from_vertices(authored.tolist())
-    print(obj.name,len(changed),"editable eyelid-zone vertices; movement max mm",
+    print(obj.name,len(changed),"edited vertices; maximum movement mm",
           float(np.linalg.norm(sample-points,axis=1).max()*1000))
 
 

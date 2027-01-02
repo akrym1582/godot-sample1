@@ -97,8 +97,8 @@
     "RightEye",
     "Jaw"
   ],
-  "source": "Traveler-Game-Master.blend",
-  "source_sha256": "daa2d69db468c9b76c60c0dc231b297adacb30ca2fe4cf155f35511042588772",
+  "source": "Traveler-Face-Polish.blend",
+  "source_sha256": "32eb4d257021a82d901ac0cdaf1f6ce10d60240169146ad4af4d1166d2b49aba",
   "lod": {
     "Near": "Traveler.glb",
     "Far": "TravelFar.glb"
@@ -106,8 +106,8 @@
   "fit_form": "editor-only",
   "cloth_profile": "Tailored D • opt in",
   "outputs": {
-    "Traveler.glb": "106c1df432d17593564df9e6457471b293c5b7186aec7517f0541b943aafd665",
-    "TravelFar.glb": "cf4009dca98bf473c0691b3115cba44fc7636d71b907f9b0260d480ba6c5536f",
+    "Traveler.glb": "f73ab36dbc51c1f7bc11dfb3e76e2d0cc84ddaae72c89fbab92d7f0aba6d4958",
+    "TravelFar.glb": "569bd752cd90d3ed101da62a0aee84caeae3b9d1899370822b98023a69650213",
     "Actions.glb": "5e17c5f1928a86ce35269e0c35a6ba6435cfcc84b56f136f866ee977f4a73ede",
     "tailored-d.json": "a108089f15777c43e21b3bf2168b96c1f20f5bdbcf104c48f1d2654f36a4dcac"
   }

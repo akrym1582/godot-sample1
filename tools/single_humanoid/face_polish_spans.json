@@ -1,0 +1,131 @@
+{
+  "Traveler": {
+    "Face  /  cheeks and jaw": [
+      2,
+      0,
+      15454
+    ],
+    "Lips  /  rouge": [
+      2,
+      16538,
+      3162
+    ],
+    "Lips  /  smile": [
+      2,
+      19700,
+      325
+    ],
+    "Lip dew": [
+      2,
+      20025,
+      120
+    ],
+    "Nostrils": [
+      2,
+      20145,
+      216
+    ],
+    "Brows  /  sable R": [
+      2,
+      20361,
+      444
+    ],
+    "Brows  /  sable L": [
+      2,
+      20805,
+      444
+    ],
+    "Eyes  /  carmine R": [
+      3,
+      0,
+      2187
+    ],
+    "Lids  /  vermilion R": [
+      3,
+      2187,
+      1458
+    ],
+    "Kohl  /  swept liner R": [
+      3,
+      3645,
+      1645
+    ],
+    "Eyes  /  carmine L": [
+      3,
+      5290,
+      2187
+    ],
+    "Lids  /  vermilion L": [
+      3,
+      7477,
+      1458
+    ],
+    "Kohl  /  swept liner L": [
+      3,
+      8935,
+      1645
+    ]
+  },
+  "TravelFar": {
+    "Face  /  cheeks and jaw": [
+      2,
+      0,
+      1856
+    ],
+    "Lips  /  rouge": [
+      2,
+      1989,
+      432
+    ],
+    "Lips  /  smile": [
+      2,
+      2421,
+      56
+    ],
+    "Nostrils": [
+      2,
+      2477,
+      23
+    ],
+    "Brows  /  sable R": [
+      2,
+      2500,
+      98
+    ],
+    "Brows  /  sable L": [
+      2,
+      2598,
+      98
+    ],
+    "Eyes  /  carmine R": [
+      3,
+      0,
+      242
+    ],
+    "Lids  /  vermilion R": [
+      3,
+      242,
+      193
+    ],
+    "Kohl  /  swept liner R": [
+      3,
+      435,
+      252
+    ],
+    "Eyes  /  carmine L": [
+      3,
+      687,
+      244
+    ],
+    "Lids  /  vermilion L": [
+      3,
+      931,
+      195
+    ],
+    "Kohl  /  swept liner L": [
+      3,
+      1126,
+      250
+    ]
+  }
+}
