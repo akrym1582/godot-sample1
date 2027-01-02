@@ -1,7 +1,8 @@
 extends "res://tests/tailored_bag_ui.gd"
 ## Exercise the staged face through the normal Motion Lab and island UI.
 const NEAR_SKIN_SHA := "40631f2f176936581c121550679d338a17d3e44e3b12208749101b496ff64b44"
-const FAR_SKIN_SHA := "183c3dff7d5b826db20bab0b21946aa79ec16a285dd02198b64f78a88688f566"
+# The Far check hashes the whole Skin, including the remeshed hands.
+const FAR_SKIN_SHA := "ae35b7edc6fec32bc79995fa9cd7a169071a27b454469b368fbce5472da407d5"
 
 func face_image(stage) -> Image:
 	await process_frame
