@@ -338,7 +338,81 @@ In the static triangle-pair screen, torso garment overlap changed as follows.
 The shoulder and waist transitions are smoother in the matched suit renders.
 The stylized shoulder and pelvis contours are still visible, and near Walk
 and crouch have more garment pairs. The overlap screen counts intersections,
-including existing seams, and measures neither depth nor cloth recovery.
-This form stays in the authoring collection as a comparison. It is not
-registered as a game skin or as a collider. A clean export from this master
-reproduces the 0.36 Near/Far GLBs, Actions GLB and Tailored D JSON byte for byte.
+including existing seams. The form stays in the authoring collection as a
+comparison. A clean export from this master reproduces the 0.36 Near/Far
+GLBs, Actions GLB and Tailored D JSON byte for byte.
+
+### Wafuku measurement and garment screen
+
+Use a separate pose with each arm straight and about 45° below horizontal.
+The body tool uses a marked point on the wrist mesh, the shoulder and the
+back of the base of the neck. It records both the shoulder route and the
+straight-line distance. Chest, waist and hip come from horizontal sections
+of the suit in neutral, and the neck-to-floor height is the back-length
+reference. These are virtual body measurements. The [Chikusen fitting guide](https://www.chikusen-onlinestore.jp/hpgen/HPB/categories/13791.html)
+and [Kawachiya measurement guide](https://www.gofuku-kawachiya.co.jp/onepoint/kimono_onepoint/onepoint0002.html)
+describe the pose and landmarks.
+
+| Body measurement | Previous, cm | Adult form, cm |
+| --- | ---: | ---: |
+| Stature | 172.8 | 172.8 |
+| Back neck to floor | 145.5 | 145.4 |
+| Yuki via the shoulder, left / right | 66.0 / 65.4 | 66.0 / 65.3 |
+| Chest section | 86.9 | 87.5 |
+| Waist section | 44.0 | 45.1 |
+| Hip section | 86.2 | 83.9 |
+
+The approximately 45 cm waist at this stature shows that the original
+stylized proportions still dominate the midsection. Use these measurements
+to compare the prototypes. A finished size requires checking the proportions
+and fit on the intended body.
+
+Body size, wearing ease, and seam allowances are separate measurements:
+
+- The independent outer-cut pattern declares a 40.0 cm bolt and a 516.5 cm
+  layout. Read `Migoro` as the bodice, `Sode` as the sleeve, `Okumi` as the
+  front overlap and `Eri` as the collar. The flat sleeve attachment
+  (`Sodetsuke`) is 42.0 cm per side, the shoulder-fold mark 21.0 cm and
+  the sleeve-bottom seam 38.9 cm. The staged pattern SHA-256 is
+  `3700c08270750ec9d9c2c7108ee9fe8606200b0f680cea0bc6760d7ae6bb2569`.
+- The later shorter-attachment experiment uses 41.16 / 41.86 cm of
+  attachment on the actual bodice edge, with the remainder open at the
+  underarm. Its test is separate from the live Tailored D layout. The
+  research seam lines and marks are recorded in `codex/tanmono-shorter-attachment`.
+- The raw blocks account for a nominal 1.0 cm turn in the cut-layout
+  convention. The collar additionally carries a 3.4 cm underside fold
+  in that prototype. Wearing ease remains unassigned pending the
+  measurements of a matched finished garment. Subtracting the body
+  circumference from a flat panel width does not measure ease.
+  The order of assembly follows the reference distinctions for the
+  bodice, overlap, collar and sleeves. [Ohhara Gakuen sewing guide](https://www.ohhara.ac.jp/course/sewing/)
+
+Run the dynamic garment screen from a prepared game checkout. The probe
+records four actual pairs of skeleton pose and deformed garment at 60 Hz
+in each LOD. Each suit is then skinned against those same bone transforms
+and compared to the same live coat and hakama surfaces.
+
+```sh
+mkdir -p /tmp/wafuku-poses
+godot --headless --fixed-fps 60 --script tools/single_humanoid/capture_fit_motion.gd -- \
+  near /tmp/wafuku-poses/motion 60 --both-lods
+blender -b /tmp/Traveler-Adult-Form.blend --disable-autoexec --python-exit-code 1 \
+  -P tools/single_humanoid/measure_wafuku_fit.py -- \
+  /tmp/Traveler-Hand-Fit.blend /tmp/wafuku-measures.json --replay /tmp/wafuku-poses
+```
+
+Omit `--replay` to measure body size alone. The replay measures intersecting
+triangle pairs, with the existing colliders driving both cloth samples.
+Use the counts as a fit screen before any collider or visible-body change.
+
+| Replay phase (60 Hz tick) | Coat near | Coat far | Hakama near | Hakama far |
+| --- | ---: | ---: | ---: | ---: |
+| Standing (14) | 3,534 → 3,172 | 2,757 → 2,248 | 0 → 0 | 0 → 0 |
+| Walk (77) | 3,270 → 2,979 | 2,351 → 2,133 | 0 → 29 | 0 → 44 |
+| Reversal (231) | 3,667 → 3,449 | 2,812 → 2,557 | 0 → 279 | 0 → 198 |
+| Jump (255) | 4,004 → 3,864 | 3,052 → 2,733 | 84 → 311 | 0 → 235 |
+
+The jacket has fewer overlapping face pairs at these eight sampled poses.
+The hakama needs new clearance evaluation at the hip and thighs before
+the adult form can act as a fitting collider. These screen results concern
+the sampled current cloth pose and report no contact depth.
