@@ -1,5 +1,5 @@
 extends "res://tests/motion_lab.gd"
-## The reviewed donor's wrists stay in bind pose throughout the short jump.
+## The donor animates the weighted hand beyond its static wrist pivot.
 ## Run through catalog selection and check the final 91-bone skeleton.
 
 func run() -> void:
@@ -24,19 +24,27 @@ func run() -> void:
 		stage.near_view=near
 		stage.update_view()
 		var rig: Skeleton3D = stage.actor.rig
-		var peak := 0.
+		var landing := []
+		var first := {}
+		var rotation_range := {"Left":0., "Right":0.}
 		for tick in 71:
 			stage.clock=minf(float(stage.clip.length),tick/60.)
 			stage.sample_joints()
 			for side in ["Left","Right"]:
-				var wrist := rig.get_bone_global_pose(rig.find_bone(side+"Hand")).origin
+				var hand := rig.find_bone(side+"Hand")
+				var wrist := rig.get_bone_global_pose(hand).origin
+				var rotation := rig.get_bone_pose_rotation(hand)
+				if tick==0: first[side]=rotation
+				rotation_range[side]=maxf(rotation_range[side],rad_to_deg(rotation.angle_to(first[side])))
 				var elbow := rig.get_bone_global_pose(rig.find_bone(side+"LowerArm")).origin
 				var knuckle := rig.get_bone_global_pose(rig.find_bone(side+"MiddleProximal")).origin
-				peak=maxf(peak,rad_to_deg((wrist-elbow).angle_to(knuckle-wrist)))
+				if tick==70: landing.append(rad_to_deg((wrist-elbow).angle_to(knuckle-wrist)))
 		stage.draw_pose(1./60.)
 		var native: Array = stage.actor.panel_status()
-		check(stage.actor.close==near and rig.get_bone_count()==91 and peak<16.,
-			"short jump wrist follows forearm at all 71 samples, peak %.2f°, near %s" %[peak,near])
+		check(stage.actor.close==near and rig.get_bone_count()==91 and landing.size()==2
+			and landing.min()>40. and landing.max()<58.
+			and rotation_range.Left>20. and rotation_range.Right>20.,
+			"source hand swing retained across 71 samples, landing %s degrees, swing %s, near %s" %[landing,rotation_range,near])
 		check(native.size()==5 and native[0]=="panel-sweep-v1" and native[2]==native[0]
 			and mini(native[1],native[3])>0,"native sleeves run with the rebaked hands")
 	quit(int(failed))

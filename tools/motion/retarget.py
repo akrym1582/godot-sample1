@@ -273,18 +273,29 @@ def bake(args, profile_data, source, action, source_map, rig, target_map):
         tweak = Euler(tuple(math.radians(x) for x in degrees),"XYZ").to_quaternion()
         correction[key] = source_rest.inverted() @ swing @ target_rest[key].to_quaternion() @ tweak
 
-    # This mode is only valid for a source with wrists held in bind pose.
-    # The parent rig already carries their motion. Transferring absolute hand
-    # orientation would import an unanimated donor basis into the target.
-    neutral_hands = {side+"Hand" for side in SIDES} if args.neutral_static_wrists else set()
-    poses, path, headings = [], [], []
+    # KayKit separates the wrist pivot and the weighted hand. Collapse
+    # the two rotations in the forearm frame, while keeping the wrist pivot.
+    hand_chain = {}
+    if args.kaykit_split_hands:
+        for side, suffix in zip(SIDES, ("l", "r")):
+            hand = side+"Hand"
+            arm = side+"LowerArm"
+            wrist = source.pose.bones[source_map[hand]]
+            weighted = source.pose.bones.get("hand."+suffix)
+            if weighted is None or weighted.parent != wrist or wrist.parent.name != source_map[arm]:
+                fail("Expected KayKit forearm, wrist and weighted hand chain at "+side)
+            forearm = wrist.parent
+            rest_relative = (forearm.bone.matrix_local.to_quaternion().inverted()
+                             @ weighted.bone.matrix_local.to_quaternion())
+            hand_chain[hand] = (forearm, weighted, rest_relative, correction[arm])
+    poses, path, headings, hand_deltas = [], [], [], []
     for i in range(count+1):
         frame_set(scene, start+(end-start)*i/count)
         objq = armature_basis(source.matrix_world)
-        for key in neutral_hands:
-            local = source.pose.bones[source_map[key]].matrix_basis.to_quaternion().normalized()
-            if abs(local.w) < math.cos(math.radians(.25)*.5):
-                fail("Wrist animation differs from bind pose at "+key)
+        hand_deltas.append({})
+        for key, (forearm, weighted, rest_relative, frame) in hand_chain.items():
+            relative = forearm.matrix.to_quaternion().inverted() @ weighted.matrix.to_quaternion()
+            hand_deltas[-1][key] = frame.inverted() @ relative @ rest_relative.inverted() @ frame
         sampled = {key: axis @ objq @ source.pose.bones[name].matrix.to_quaternion()
                    for key,name in source_map.items()}
         poses.append({key: (sampled[key]@correction[key]).normalized() for key in mapped})
@@ -328,8 +339,8 @@ def bake(args, profile_data, source, action, source_map, rig, target_map):
             if parent:
                 rest_local = parent.bone.matrix_local.to_quaternion().inverted() @ rest_local
             rotation = (rest_local.inverted() @ parent_world.inverted() @ inverse_yaw @ targets[key]).normalized()
-            if key in neutral_hands:
-                rotation = Quaternion()
+            if key in hand_chain:
+                rotation = (rest_local.inverted() @ hand_deltas[i][key] @ rest_local).normalized()
             if key in previous and rotation.dot(previous[key])<0:
                 rotation.negate()
             bone.rotation_quaternion = rotation
@@ -337,7 +348,7 @@ def bake(args, profile_data, source, action, source_map, rig, target_map):
             previous[key] = rotation.copy()
             if i == 0:
                 first[key] = rotation.copy()
-            world[name] = parent_world @ rest_local if key in neutral_hands else inverse_yaw @ targets[key]
+            world[name] = parent_world @ rest_local @ rotation if key in hand_chain else inverse_yaw @ targets[key]
         bpy.context.view_layer.update()
         for name in mapped.values():
             bone = rig.pose.bones[name]
@@ -443,8 +454,8 @@ def main():
     parser.add_argument("--scale",type=float,help="Explicit source Blender world units to target metres.")
     parser.add_argument("--height-offset",type=float,default=0.,help="Static vertical pelvis correction in target metres.")
     parser.add_argument("--fingers",action="store_true")
-    parser.add_argument("--neutral-static-wrists", action="store_true",
-                        help="Use target wrist rest if both donor wrist rotations stay at their bind poses.")
+    parser.add_argument("--kaykit-split-hands", action="store_true",
+                        help="Collapse each KayKit wrist/weighted-hand chain in the forearm frame.")
     parser.add_argument("--planar",choices=["detrend","lock"],default="detrend")
     parser.add_argument("--root-yaw",choices=["extract","keep"],default="extract")
     parser.add_argument("--trajectory",action="store_true")
@@ -452,8 +463,8 @@ def main():
     args = parser.parse_args(sys.argv[sys.argv.index("--")+1:])
     if bpy.app.version != (4,3,2):
         fail("Use Blender 4.3.2 for reproducible conversion.")
-    if args.neutral_static_wrists and args.fingers:
-        fail("Static wrist mode is for sources without articulated finger tracks.")
+    if args.kaykit_split_hands and args.fingers:
+        fail("KayKit split hand mode does not map articulated finger tracks.")
     if args.crop and not all(math.isfinite(v) for v in args.crop):
         fail("Crop bounds must be finite.")
     if args.scale is not None and (not math.isfinite(args.scale) or args.scale<=0):

@@ -306,7 +306,7 @@
       "source": "Knight.glb",
       "note": "Retarget study · floor timing unadjusted",
       "action": "Jump_Full_Short_Rig",
-      "neutral_static_wrists": true,
+      "kaykit_split_hands": true,
       "stage_lift": -0.013
     },
     {
