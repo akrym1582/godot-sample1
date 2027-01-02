@@ -304,10 +304,69 @@ func game_test(lab, cache: Dictionary) -> void:
 		print("HYBRID_GAME ",near," peak=",peak," launches=",launches," guided_ticks=",active,
 			" airborne_without_guide=",suppressed_in_air," native=",after)
 
+func initialize_study(lab, cache: Dictionary, out: String) -> void:
+	assert(cache.cloth_sha256==manifest_hash())
+	var stage=lab.stage
+	var surface=stage.actor.coat.continuous
+	var take: Array=cache.clips.Resting
+	var seed := unpack(take.back())
+	var capture := DisplayServer.get_name()!="headless"
+	for near in [true,false]:
+		stage.near_view=near
+		stage.update_view()
+		if capture:
+			stage.camera.size=1.65
+			stage.camera.position.y+=.29
+			stage.camera.look_at(Vector3.UP*1.27)
+		var baseline := {}
+		for use_seed in [false,true]:
+			select(lab,"Resting")
+			stage.clock=stage.clip.length
+			stage.actor.coat.pos.clear()
+			surface.research_initial=seed.duplicate() if use_seed else PackedVector3Array()
+			surface.research_seeded=0
+			var before: Array=stage.actor.panel_status()
+			for tick in 151:
+				surface.research_wind=Vector3(4.,0.,2.) if tick>=60 and tick<105 else Vector3.ZERO
+				stage.draw_pose(1./60.)
+				if tick not in [0,10,60,100,150]: continue
+				var delta := 0.
+				var overlap := 0.
+				var initial_gap := 0.
+				var edge_ratio := 0.
+				for i in surface.pos.size():
+					if not use_seed: continue
+					delta+=surface.pos[i].distance_squared_to(baseline[tick][i])
+				if not use_seed: baseline[tick]=surface.pos.duplicate()
+				for i in surface.pos.size():
+					var point: Vector3=surface.pos[i]
+					assert(point.is_finite())
+					if surface.inverse_mass[i]>0.:
+						overlap=maxf(overlap,penetration(point,surface.prior_limbs))
+					else:
+						initial_gap=maxf(initial_gap,point.distance_to(surface.target[i]))
+				for edges in surface.steps_by_side:
+					for edge in edges:
+						var ratio: float=surface.pos[int(edge.x)].distance_to(surface.pos[int(edge.y)])/edge.z
+						edge_ratio=maxf(edge_ratio,ratio)
+				print("SEED near=",near," source=",use_seed," tick=",tick," sites=",surface.research_seeded,
+					" delta_mm=",sqrt(delta/surface.pos.size())*1000.," arm_mm=",overlap*1000.,
+					" pin_mm=",initial_gap*1000.," longest_edge=",edge_ratio)
+				if capture:
+					await process_frame
+					RenderingServer.force_draw()
+					var viewport := stage.space.get_parent() as SubViewport
+					var file := "seed-%s-%s-%03d.jpg"%[near,use_seed,tick]
+					assert(viewport.get_texture().get_image().save_jpg(out.path_join(file),.89)==OK)
+			var after: Array=stage.actor.panel_status()
+			check(after[1]>before[1] and after[3]>before[3],"live D throughout initialization comparison")
+			check(surface.research_seeded==(2 if use_seed else 0),"matched static seed consumed once")
+		surface.research_wind=Vector3.ZERO
+
 func run() -> void:
 	var args := OS.get_cmdline_user_args()
 	assert(args.size()>=2)
-	root.size=Vector2i(680,820) if args[0].begins_with("capture") else Vector2i(480,540)
+	root.size=Vector2i(680,820) if args[0].begins_with("capture") or args[0]=="seed" else Vector2i(480,540)
 	change_scene_to_file("res://motion_lab/boot.tscn")
 	await scene_changed
 	await wait_layout()
@@ -318,6 +377,7 @@ func run() -> void:
 		var cache: Dictionary=JSON.parse_string(FileAccess.get_file_as_string(args[1]))
 		if args[0]=="stress": stress(lab,cache)
 		elif args[0]=="game": await game_test(lab,cache)
+		elif args[0]=="seed": await initialize_study(lab,cache,args[2])
 		else:
 			var capture: bool=args[0].begins_with("capture")
 			if capture: RenderingServer.render_loop_enabled=false

@@ -35,6 +35,27 @@ def capsule_faces():
     return indices
 
 
+def audit_pins(frames, pins):
+    topology=np.asarray(capsule_faces())
+    for index, frame in enumerate(frames):
+        points=z_up(frame["pins" if index else "start"])[pins]
+        bodies={"torso": capsule(frame["torso"],.119)}
+        for side, arm in enumerate(frame["arms"]):
+            for segment, radius in enumerate((.045,.032,.026)):
+                bodies[f"arm{side}:{segment}"]=capsule(arm[segment:segment+2],radius)
+        found=[]
+        for name, vertices in bodies.items():
+            a,b,c=vertices[topology].transpose(1,0,2)
+            normal=np.cross(b-a,c-a)
+            normal/=np.linalg.norm(normal,axis=1)[:,None]
+            normal*=np.where(np.sum((a-vertices.mean(axis=0))*normal,axis=-1)<0.,-1.,1.)[:,None]
+            distance=np.max(np.sum((points[:,None,:]-a)*normal,axis=-1),axis=1)
+            for vertex, depth in zip(pins,distance):
+                if depth<0.: found.append((round(float(depth)*1000.,2),vertex,name))
+        if found:
+            print("PIN_PROXY",index+1,sorted(found),flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("driver", type=Path)
@@ -42,12 +63,18 @@ def main():
     parser.add_argument("--clip", default="Female1Turn")
     parser.add_argument("--frames", type=int, default=0, help="Run a prefix for a short smoke test.")
     parser.add_argument("--vat", type=Path)
-    parser.add_argument("--omit-colliders", action="store_true", help="Diagnostic only; removes all body contact.")
+    body = parser.add_mutually_exclusive_group()
+    body.add_argument("--omit-colliders", action="store_true", help="Diagnostic only; removes all body contact.")
+    body.add_argument("--omit-torso", action="store_true", help="Diagnostic only; keep the two arms.")
+    parser.add_argument("--pin-audit", action="store_true", help="Report enclosed pin targets without baking.")
     args = parser.parse_args()
     source = json.loads(args.driver.read_text())
     frames = source["clips"][args.clip][:args.frames or None]
-    scene = pk.Scene(fps=source["fps"])
     pins = source["pinned"]
+    if args.pin_audit:
+        audit_pins(frames,pins)
+        return
+    scene = pk.Scene(fps=source["fps"])
     start = z_up(frames[0]["start"])
     targets = z_up([frame["pins"] for frame in frames])[:,pins,:]
     targets[0] = start[pins]
@@ -61,9 +88,10 @@ def main():
                 poses = [capsule(f["arms"][side][segment:segment+2],radius) for f in frames]
                 limb = scene.mesh(f"arm {side} segment {segment}",poses[0],capsule_faces(),convex=False,static=True)
                 scene.collider(limb,dict(enumerate(poses,1)))
-        poses = [capsule(f["torso"],.119) for f in frames]
-        torso = scene.mesh("torso",poses[0],capsule_faces(),convex=False,static=True)
-        scene.collider(torso,dict(enumerate(poses,1)))
+        if not args.omit_torso:
+            poses = [capsule(f["torso"],.119) for f in frames]
+            torso = scene.mesh("torso",poses[0],capsule_faces(),convex=False,static=True)
+            scene.collider(torso,dict(enumerate(poses,1)))
     scene.bake(args.output,frames=len(frames),threads=3)
     take = pk.Take(args.output)
     print("PHYSIKA_CPU_RESULT",take.manifest.get("cloth_device"),len(take.array(len(frames)-1,"cloth","P",width=3)))

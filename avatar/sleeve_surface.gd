@@ -104,6 +104,8 @@ var research_gain := 0.
 var research_free_only := false
 var research_wind := Vector3.ZERO
 var research_floor := Plane()
+var research_initial := PackedVector3Array()
+var research_seeded := 0
 
 func _init(data: Dictionary, first_bind: int, opening_study := false, native_bag := false) -> void:
 	packaged_bag = native_bag
@@ -475,6 +477,19 @@ func tick(frames: Array[Transform3D], belt: Transform3D, cuff: Array[Transform3D
 			support_error=maxf(support_error,band[1])
 			adjusted_error=maxf(adjusted_error,band[2])
 			support_shift=maxf(support_shift,band[3])
+		if reset and research_initial.size()==rest.size():
+			var gap := 0.
+			var count := 0
+			for i in range(part.x,part.y):
+				if inverse_mass[i]==0.:
+					gap+=target[i].distance_squared_to(research_initial[i])
+					count+=1
+			if count>0 and sqrt(gap/count)<.020:
+				for i in range(part.x,part.y):
+					if inverse_mass[i]>0.:
+						pos[i]=research_initial[i]
+						previous[i]=pos[i]
+				research_seeded+=1
 		if cache_only:
 			continue
 		if sync_contact:
@@ -670,6 +685,7 @@ func tick(frames: Array[Transform3D], belt: Transform3D, cuff: Array[Transform3D
 					var change := projected-sep
 					pos[i]+=change
 					previous[i]+=change
+	if reset: research_initial.clear()
 	if cache_only:
 		pos=research_guide.duplicate()
 		previous=pos.duplicate()

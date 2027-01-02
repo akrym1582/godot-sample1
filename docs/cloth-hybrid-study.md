@@ -125,3 +125,42 @@ A thin baked reference is useful for authored shots or as a confidence
 gated idle guide. These results do not support replacing the normal
 sleeve solver. Android, game-physics rate changes, arbitrary live terrain,
 and a Godot VAT renderer were not evaluated here.
+
+### One-time relaxed start and VAT verification
+
+The one-time start places free sites at the final relaxed Blender pose,
+with equal current and previous positions. It accepts the pose per sleeve
+only when the sewn and cuff supports match within a 20 mm RMS gate, and
+then clears the reference. Fixed sites still come from the current rig.
+There is no ongoing pose guide. On both display LODs, live D kept the
+pins precisely on target and ran through the subsequent gust. The first
+displayed step reduced the longest material-edge ratio from 1.485 to
+1.320 and the sampled arm proxy overlap from 1.28 to 0 mm. The two cloth
+histories still differed by 34.1 mm RMS after 2.5 seconds. Matched images
+show a softer initial lower fold and only a modest visual difference
+after the gust. This is an idle initialization result rather than a
+validated production spawn, turn, equipment contact or terrain change.
+
+```sh
+godot --headless --fixed-fps 60 --script tools/cloth/hybrid/replay.gd -- seed /tmp/cloth-study/cache.json /tmp
+```
+
+The real 330-point Physika sleeve VAT for the no-body diagnostic was
+also played with Physika's [official Godot sample](https://github.com/voyager-so/physika/tree/45bb95d3294d7770b04d9fcbb96c154c32f08d44/examples/vat/godot).
+Its readback shader matched 330 of 330 positions within 0.1 mm at each
+of frames 0, 12 and 23. The renderer was desktop Mesa llvmpipe using
+Compatibility. This verifies the position playback format without
+demonstrating runtime collision, mobile performance, or physical
+normal fidelity. Generate reference frames directly from the take and
+run the official sample at the pinned revision:
+
+```sh
+python3 tools/cloth/hybrid/verify_physika_vat.py /tmp/sleeve.vsim /tmp/sleeve.vat /tmp/sleeve-reference
+godot --resolution 256x256 --path /path/to/physika/examples/vat/godot -- /tmp/sleeve.vat /tmp/sleeve-reference
+```
+
+The capsule geometry diagnostic found pins 0 and 5 inside the actual
+triangulated torso envelope in frame 9 by 7.89 and 1.30 mm. Neither
+arm envelope enclosed those pins at that frame. This is an identified
+inconsistency in the approximation. Physika's error is for prescribed
+surface conflict and does not identify the exact failing pair.
