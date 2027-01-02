@@ -9,6 +9,7 @@ import bpy
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 import numpy as np
+from scipy.spatial import ConvexHull
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from fit_body import BODY, RIG, points, weights
@@ -16,9 +17,10 @@ from master_io import AXES
 from review_fit_body import aim_joint, evaluated, point, set_pose, tree
 
 
-def cross_section(vertices, triangles, height):
+def cross_section(vertices, triangles, height, *, tape=False):
     """Trace each closed horizontal intersection and return the largest loop."""
     segments = {}
+    positions = {}
     below = vertices[triangles, 2] < height
     touching = triangles[np.any(below, axis=1) & ~np.all(below, axis=1)]
     for triangle in touching:
@@ -30,30 +32,41 @@ def cross_section(vertices, triangles, height):
                 continue
             crossings[tuple(sorted((a, b)))] = u + (v - u) * (height - u[2]) / (v[2] - u[2])
         if len(crossings) == 2:
+            positions.update(crossings)
             a, b = crossings
             length = np.linalg.norm(crossings[b] - crossings[a])
             segments.setdefault(a, []).append((b, length))
             segments.setdefault(b, []).append((a, length))
-    longest = 0.0
+    longest = (0.0, 0.0, 0.0)
     visited = set()
     for start in segments:
         if start in visited:
             continue
         frontier = [start]
         length = 0.0
+        section = []
         while frontier:
             node = frontier.pop()
             if node in visited:
                 continue
             visited.add(node)
+            section.append(node)
             for adjacent, distance in segments[node]:
                 length += distance
                 if adjacent not in visited:
                     frontier.append(adjacent)
-        longest = max(longest, length / 2)
-    if longest <= 0.0:
+        perimeter = length / 2
+        section_points = np.asarray([positions[node][:2] for node in section])
+        if tape:
+            if len(section_points) < 3:
+                continue
+            hull = ConvexHull(section_points)
+            perimeter = float(hull.area)
+        if perimeter > longest[0]:
+            longest = (perimeter, *np.ptp(section_points, axis=0))
+    if longest[0] <= 0.0:
         raise ValueError(f"No closed body section at {height:.3f} m")
-    return longest
+    return longest if tape else longest[0]
 
 
 def surface_mark(mesh, center, direction):
@@ -62,6 +75,19 @@ def surface_mark(mesh, center, direction):
     if p is None:
         raise ValueError(f"Could not locate the skin landmark at {center[:]} along {direction[:]}")
     return p
+
+
+def chest_tape(vertices, triangles, height, trunk):
+    edges = np.concatenate((triangles[:, :2], triangles[:, 1:], triangles[:, [2, 0]]))
+    a, b = np.unique(np.sort(edges, axis=1), axis=0).T
+    crosses = (vertices[a, 2] < height) != (vertices[b, 2] < height)
+    a, b = a[crosses], b[crosses]
+    u, v = vertices[a], vertices[b]
+    fraction = (height - u[:, 2]) / (v[:, 2] - u[:, 2])
+    trunk_weight = trunk[a] + fraction * (trunk[b] - trunk[a])
+    sample = (u + fraction[:, None] * (v - u))[trunk_weight >= .65, :2]
+    hull = ConvexHull(sample)
+    return float(hull.area), *np.ptp(sample, axis=0)
 
 
 def wrist_vertex(obj, neutral, rig, side, sign):
@@ -85,21 +111,39 @@ def wrist_vertex(obj, neutral, rig, side, sign):
     return band[np.linalg.norm(neutral[band] - desired, axis=1).argmin()]
 
 
-def fitting_measurements(obj, rig):
+def fitting_measurements(obj, rig, *, tape=False):
     set_pose(rig, "bind")
     neutral = evaluated(obj)
     obj.data.calc_loop_triangles()
     triangles = np.array([t.vertices[:] for t in obj.data.loop_triangles])
+    chest_pose = neutral
+    if tape:
+        # Move the arms out of the measuring plane while the trunk stays
+        # neutral. A joined arm and torso contour overstates the chest tape.
+        for side, sign in (("Left", 1), ("Right", -1)):
+            aim_joint(rig, side + "UpperArm", side + "LowerArm", (sign, 0, -.25))
+            aim_joint(rig, side + "LowerArm", side + "Hand", (sign, 0, -.25))
+        chest_pose = evaluated(obj)
+        set_pose(rig, "bind")
+        trunk_names = ["Spine", "Chest", "UpperChest", "Neck", "LeftShoulder", "RightShoulder"]
+        names = list(rig.data.bones.keys())
+        trunk_weight = weights(obj, names)[:, [names.index(name) for name in trunk_names]].sum(axis=1)
     parts = {}
     for name, limits, choose in (
-        ("chest", (1.23, 1.37), max),
+        ("chest", (1.23, 1.365 if tape else 1.37), max),
         ("waist", (1.08, 1.22), min),
         ("hip", (.84, 1.06), max),
     ):
-        candidates = [(cross_section(neutral, triangles, z), z)
-                      for z in np.linspace(*limits, 25) + 1e-6]
-        circumference, height = choose(candidates)
+        heights = np.linspace(*limits, 25) + 1e-6
+        if tape and name == "chest":
+            candidates = [(chest_tape(chest_pose, triangles, z, trunk_weight), z) for z in heights]
+        else:
+            candidates = [(cross_section(neutral, triangles, z, tape=tape), z) for z in heights]
+        section, height = choose(candidates)
+        circumference = section[0] if tape else section
         parts[name] = {"perimeter_cm": 100 * circumference, "height_cm": 100 * height}
+        if tape:
+            parts[name].update(width_cm=100 * section[1], depth_cm=100 * section[2])
     posed = rig.pose.bones
     neck_base = point(posed["Neck"]).lerp(point(posed["UpperChest"]), .14)
     neutral_tree, _ = tree(obj, neutral)
