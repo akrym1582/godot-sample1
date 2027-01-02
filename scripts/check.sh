@@ -22,6 +22,7 @@ if [[ ${1:-} != research ]]; then
   run --quit-after 5
   run --fixed-fps 60 --script res://tests/tailored_bag_ui.gd
   run --fixed-fps 60 --script res://tests/motion_fingers.gd
+  run --fixed-fps 60 --script res://tests/kaykit_jump.gd
   if [[ ${1:-} != ui ]]; then
     ISLAND_TEST_BUDGET=360 run --fixed-fps 60 --script res://tests/cloth_transfer.gd -- near build/native 60 --both-lods
   fi

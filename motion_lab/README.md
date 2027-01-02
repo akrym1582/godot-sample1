@@ -57,3 +57,31 @@ At the end of the two-second holds, the new clips had zero sampled hand
 or forearm triangle intersections on both LODs. The roll still had
 transient forearm intersections in motion. No garment parameters were
 changed between the two comparisons.
+
+### KayKit short jump wrists
+
+`Jump_Full_Short` in the pinned Knight GLB has two wrist rotation tracks
+and no articulated finger tracks. Its wrists stay in bind pose. Relative
+to the lower arm, the donor's wrist-to-hand direction is about 3.1° at
+landing. The released 0.34 and 0.35 clips instead gave the Traveler about
+82°/81° of bend in the held landing. The source hand axes had been carried
+through the global retarget while its forearm had been direction-aligned.
+This clip now bakes the Traveler's local wrist rest beneath the same
+animated forearms. The offline bake refuses this mode if either source
+wrist departs its bind rotation by over 0.25° or finger transfer is enabled.
+No other clip opts in. The model's finger rest pose remains unchanged.
+
+For the existing animation bank, rebake the named source with
+`--neutral-static-wrists` and update the two existing rotation tracks
+only, preserving the existing key times and every non-wrist track.
+The general bank builder reads the same option from this clip's catalog
+entry. Run the normal UI gate to check 71 sampled poses in both LODs.
+
+In the shipped 0.35 package, the sleeve data and the shared animation
+bank both passed their expected hashes. The jump intentionally ends with
+the upper arms held out. The visible sleeve comparison at this pose is
+small, with an upper cage width of about 984 → 960 mm around 1.20 m high
+after an additional two seconds of forced simulation. In normal Once
+playback, clip playback and costume simulation stop together at the last
+pose. The extra hold was for diagnosis. The hand correction does not
+change the physics, cloth data or locked end-pose behavior.
