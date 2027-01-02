@@ -367,7 +367,7 @@ stylized proportions still dominate the midsection. Use these measurements
 to compare the prototypes. A finished size requires checking the proportions
 and fit on the intended body.
 
-Body size, wearing ease, and seam allowances are separate measurements:
+Record body size, wearing ease, and seam allowances independently.
 
 - The independent outer-cut pattern declares a 40.0 cm bolt and a 516.5 cm
   layout. Read `Migoro` as the bodice, `Sode` as the sleeve, `Okumi` as the
@@ -382,8 +382,7 @@ Body size, wearing ease, and seam allowances are separate measurements:
 - The raw blocks account for a nominal 1.0 cm turn in the cut-layout
   convention. The collar additionally carries a 3.4 cm underside fold
   in that prototype. Wearing ease remains unassigned pending the
-  measurements of a matched finished garment. Subtracting the body
-  circumference from a flat panel width does not measure ease.
+  measurements of a matched finished garment at the corresponding body section.
   The order of assembly follows the reference distinctions for the
   bodice, overlap, collar and sleeves. [Ohhara Gakuen sewing guide](https://www.ohhara.ac.jp/course/sewing/)
 
