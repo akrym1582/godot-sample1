@@ -97,7 +97,7 @@
     "RightEye",
     "Jaw"
   ],
-  "source": "Traveler-Face-Polish.blend",
+  "source": "Traveler-Game-Master.blend",
   "source_sha256": "32eb4d257021a82d901ac0cdaf1f6ce10d60240169146ad4af4d1166d2b49aba",
   "lod": {
     "Near": "Traveler.glb",
