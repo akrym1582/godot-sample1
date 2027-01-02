@@ -1,5 +1,6 @@
 extends SubViewportContainer
 
+const WristProfile := preload("res://avatar/wrist_profile.gd")
 const Hero := preload("res://avatar/humanoid_traveler.gd")
 const ANGLES := [.48,0.,PI*.5,PI]
 var actor: Hero
@@ -16,6 +17,8 @@ var near_view := true
 var bindings: Array[int] = []
 var prior_heading := Vector3.ZERO
 var jump_hands := false
+var passive_wrists := false
+var wrist_profile: WristProfile
 
 func _ready() -> void:
 	stretch = true
@@ -70,6 +73,7 @@ func load_model(registration: Dictionary) -> void:
 		space.remove_child(actor)
 		actor.queue_free()
 	actor = next
+	wrist_profile=WristProfile.new(actor.motion.pose_space,actor.motion.ids)
 	update_view()
 
 func update_view() -> void:
@@ -79,9 +83,10 @@ func update_view() -> void:
 	camera.look_at(aim)
 	actor.update_detail(radius)
 
-func select(next: Animation, at: float, cycle: bool, lift: float, relax_wrists := false) -> void:
+func select(next: Animation, at: float, cycle: bool, lift: float, relax_wrists := false, passive := false) -> void:
 	clip = next
 	jump_hands = relax_wrists
+	passive_wrists=passive
 	clock = clampf(at,0.,clip.length)
 	looping = cycle
 	playing = true
@@ -127,6 +132,8 @@ func sample_joints() -> void:
 		var phase := clock / clip.length
 		var weight := smoothstep(0.,.16,phase)*(1.-smoothstep(.80,1.,phase))
 		for side in ["L","R"]: actor.motion.jump_wrists.relax(side,weight)
+	if passive_wrists:
+		for side in ["L","R"]: wrist_profile.relax(side)
 	actor.rig.force_update_all_bone_transforms()
 
 func draw_pose(dt: float) -> void:

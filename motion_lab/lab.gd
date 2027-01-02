@@ -376,8 +376,10 @@ func get_clip(entry: Dictionary) -> Animation:
 
 func apply(entry: Dictionary, fraction: float) -> void:
 	var action := get_clip(entry)
-	stage.select(action,action.length*fraction,entry.loop,float(entry.get("stage_lift",0.)),StringName(entry.id) in WRIST_STUDIES)
 	var origin: Dictionary = catalog.sources[entry.source]
+	var passive := bool(entry.get("passive_wrists",false)) and not bool(origin.get("finger_tracks",false))
+	stage.select(action,action.length*fraction,entry.loop,float(entry.get("stage_lift",0.)),
+		StringName(entry.id) in WRIST_STUDIES,passive)
 	source_text.text = origin.kind+"  ·  "+origin.license
 	note.text = entry.note
 	var can_compare: bool = entry.source!="Actions.glb" and REFERENCES.has(entry.category)
